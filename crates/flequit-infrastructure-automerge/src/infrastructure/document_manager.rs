@@ -354,10 +354,27 @@ impl DocumentManager {
     ///
     /// 削除されたファイルは .deleted/ サブフォルダに移動され、
     /// アプリケーションから復元または完全削除（ゴミ箱移動）が可能です。
+    ///
+    /// Automerge-Repo の保存待ちの変更がファイルを作り直さないよう、
+    /// このドキュメントへの書き込みを止めてからファイルを動かす。
     pub fn delete(&mut self, doc_type: DocumentType) -> Result<(), AutomergeError> {
         // メモリ内のドキュメントを削除
-        self.documents.remove(&doc_type);
+        let cached_id = self
+            .documents
+            .remove(&doc_type)
+            .map(|doc| doc.handle.document_id());
+        let mapped_id = self
+            .file_storage
+            .find_document_id_by_filename(&doc_type.filename());
 
+        self.file_storage
+            .retire_documents(cached_id.into_iter().chain(mapped_id), || {
+                self.move_to_deleted(&doc_type)
+            })
+    }
+
+    /// ドキュメントのファイルを .deleted/ フォルダへ移し、メタデータを書く
+    fn move_to_deleted(&self, doc_type: &DocumentType) -> Result<(), AutomergeError> {
         let source_path = self.base_path.join(doc_type.filename());
         if !source_path.exists() {
             return Ok(()); // ファイルが存在しなければ何もしない
@@ -600,5 +617,27 @@ mod tests {
         // 存在しないキーを読み込み
         let loaded_value: Option<String> = doc.load_data("nonexistent_key").await.unwrap();
         assert_eq!(loaded_value, None);
+    }
+
+    /// 保存した直後に消しても、保存待ちの変更がファイルを作り直さない
+    #[tokio::test]
+    async fn deleting_right_after_a_save_leaves_no_file_behind() {
+        let temp_dir = TempDir::new().unwrap();
+        let mut manager = DocumentManager::new(temp_dir.path()).unwrap();
+        let doc_type = DocumentType::Project(ProjectId::new());
+        let path = temp_dir.path().join(doc_type.filename());
+
+        let doc = manager.get_or_create(&doc_type).await.unwrap();
+        doc.save_data("name", &"first").await.unwrap();
+        doc.save_data("name", &"second").await.unwrap();
+        manager.delete(doc_type).unwrap();
+
+        // 止めると保存待ちの変更を書き終えてから終わる
+        assert!(
+            manager
+                .stop_handle()
+                .stop(std::time::Duration::from_secs(10))
+        );
+        assert!(!path.exists(), "deleted document was written again");
     }
 }

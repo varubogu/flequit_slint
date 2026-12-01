@@ -1,10 +1,10 @@
 use crate::errors::automerge_error::AutomergeError;
 use automerge_repo::{DocumentId, Storage, StorageError};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard};
 
 /// ファイル名マッピング（DocumentId ↔ ファイル名の双方向マッピング）
 /// 起動時にファイルをスキャンして動的に構築され、メモリ内のみに保持される（永続化しない）
@@ -46,6 +46,14 @@ pub struct FileStorage {
     base_path: PathBuf,
     /// メモリ内のマッピング（永続化しない）
     mapping: Arc<RwLock<FileNameMapping>>,
+    /// 削除したドキュメントの ID（UUID 文字列）。メモリ内のみに保持する
+    ///
+    /// Automerge-Repo は変更を別スレッドで保存するので、ドキュメントを削除した後にも
+    /// 保存待ちの変更を書き込みに来る。ここに載ったドキュメントへの書き込みは捨てる。
+    /// 書き込みは読み取りロックを持ったまま行い、削除は書き込みロックを持ったまま
+    /// ファイルを片付けるので、書き込み中のファイルを動かしたり、動かした後に
+    /// 作り直したりしない。
+    deleted_ids: Arc<RwLock<HashSet<String>>>,
 }
 
 impl FileStorage {
@@ -151,6 +159,7 @@ impl FileStorage {
         Ok(Self {
             base_path,
             mapping: Arc::new(RwLock::new(mapping)),
+            deleted_ids: Arc::new(RwLock::new(HashSet::new())),
         })
     }
 
@@ -280,6 +289,45 @@ impl FileStorage {
         }
     }
 
+    /// ファイル名から DocumentId を引く。マッピングが無ければ `None`
+    pub fn find_document_id_by_filename(&self, filename: &str) -> Option<DocumentId> {
+        let mapping = self.mapping.read().unwrap_or_else(PoisonError::into_inner);
+        mapping.get_id_by_filename(&filename.replace(".automerge", ""))
+    }
+
+    /// ドキュメントを削除済みにしてから `remove_file` でファイルを片付ける
+    ///
+    /// 書き込み中のものが終わるのを待ってから削除済みにするので、`remove_file` の
+    /// 後でこれらのドキュメントのファイルが書かれることはない。
+    /// 同じファイル名で作り直したドキュメントは別の ID になるので、普通に保存される。
+    pub fn retire_documents<T>(
+        &self,
+        ids: impl IntoIterator<Item = DocumentId>,
+        remove_file: impl FnOnce() -> T,
+    ) -> T {
+        let mut deleted_ids = self
+            .deleted_ids
+            .write()
+            .unwrap_or_else(PoisonError::into_inner);
+        deleted_ids.extend(ids.into_iter().map(|id| id.to_string()));
+        remove_file()
+    }
+
+    /// ドキュメントのファイルに書いてよければ、書き終えるまで持っておくロックを返す
+    ///
+    /// 削除済みのドキュメントなら `None`（書かずに捨てる）。
+    fn write_permit(&self, id: &DocumentId) -> Option<RwLockReadGuard<'_, HashSet<String>>> {
+        let deleted_ids = self
+            .deleted_ids
+            .read()
+            .unwrap_or_else(PoisonError::into_inner);
+        if deleted_ids.contains(&id.to_string()) {
+            tracing::debug!("Skipping write to deleted document {}", id.as_uuid_str());
+            return None;
+        }
+        Some(deleted_ids)
+    }
+
     /// ファイル名からDocumentIdを取得（逆引き）
     pub fn get_document_id_by_filename(
         &self,
@@ -385,6 +433,10 @@ impl FileStorage {
             path
         );
 
+        let Some(_permit) = self.write_permit(&id) else {
+            return Ok(());
+        };
+
         // ファイル名からマッピングを確保（ファイル書き込み時に必ずマッピングを保持）
         self.ensure_mapping_from_path(&path, id.clone());
 
@@ -452,6 +504,10 @@ impl FileStorage {
             full_doc.len(),
             path
         );
+
+        let Some(_permit) = self.write_permit(&id) else {
+            return Ok(());
+        };
 
         // ファイル名からマッピングを確保（ファイル書き込み時に必ずマッピングを保持）
         self.ensure_mapping_from_path(&path, id.clone());
@@ -551,6 +607,10 @@ impl Storage for FileStorage {
         let path = self.document_path(&id);
         let file_storage = self.clone();
         Box::pin(async move {
+            let Some(_permit) = file_storage.write_permit(&id) else {
+                return Ok(());
+            };
+
             // ファイル名からマッピングを確保
             file_storage.ensure_mapping_from_path(&path, id.clone());
 
@@ -610,6 +670,10 @@ impl Storage for FileStorage {
         let path = self.document_path(&id);
         let file_storage = self.clone();
         Box::pin(async move {
+            let Some(_permit) = file_storage.write_permit(&id) else {
+                return Ok(());
+            };
+
             // ファイル名からマッピングを確保
             file_storage.ensure_mapping_from_path(&path, id.clone());
 
@@ -628,5 +692,57 @@ impl Storage for FileStorage {
                 }
             }
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    const FILENAME: &str = "project_test";
+
+    fn storage_with_document(dir: &TempDir, seed: &str) -> (FileStorage, DocumentId, PathBuf) {
+        let storage = FileStorage::new(dir.path()).unwrap();
+        let id = FileStorage::generate_document_id_from_filename(seed);
+        storage.set_mapping(id.clone(), FILENAME.to_string());
+        let path = storage.document_path(&id);
+        (storage, id, path)
+    }
+
+    #[tokio::test]
+    async fn retired_documents_are_not_written() {
+        let dir = TempDir::new().unwrap();
+        let (storage, id, path) = storage_with_document(&dir, "retired");
+
+        storage.retire_documents([id.clone()], || ());
+
+        Storage::append(&storage, id.clone(), vec![1, 2, 3])
+            .await
+            .unwrap();
+        Storage::compact(&storage, id.clone(), vec![4, 5, 6])
+            .await
+            .unwrap();
+        storage.append(id.clone(), vec![7]).await.unwrap();
+        storage.compact(id, vec![8]).await.unwrap();
+        assert!(!path.exists());
+    }
+
+    #[tokio::test]
+    async fn a_new_document_under_a_retired_filename_is_written() {
+        let dir = TempDir::new().unwrap();
+        let (storage, old_id, _) = storage_with_document(&dir, "old");
+        storage.retire_documents([old_id], || ());
+
+        let new_id = FileStorage::generate_document_id_from_filename("new");
+        storage.set_mapping(new_id.clone(), FILENAME.to_string());
+        Storage::append(&storage, new_id.clone(), vec![1, 2, 3])
+            .await
+            .unwrap();
+
+        assert_eq!(
+            std::fs::read(storage.document_path(&new_id)).unwrap(),
+            vec![1, 2, 3]
+        );
     }
 }
