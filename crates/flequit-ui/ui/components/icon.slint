@@ -29,6 +29,8 @@ export enum IconName {
     warning,
     check,
     circle,
+    grid,
+    kanban,
 }
 
 // A recoloured SVG glyph.
@@ -70,6 +72,8 @@ export component Icon inherits Image {
         : root.name == IconName.warning ? @image-url("../assets/icons/warning.svg")
         : root.name == IconName.check ? @image-url("../assets/icons/check.svg")
         : root.name == IconName.circle ? @image-url("../assets/icons/circle.svg")
+        : root.name == IconName.grid ? @image-url("../assets/icons/grid.svg")
+        : root.name == IconName.kanban ? @image-url("../assets/icons/kanban.svg")
         : @image-url("../assets/icons/plus.svg");
 
     visible: root.name != IconName.none;

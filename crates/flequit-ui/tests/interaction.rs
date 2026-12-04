@@ -12,6 +12,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use flequit_ui::bindings::BoardColumn;
 use flequit_ui::bindings::DueUnit;
 use flequit_ui::bindings::{
     Actions, AddTargetItem, AddTargetProjectItem, AncestorItem, AppState, AppWindow,
@@ -20,7 +21,7 @@ use flequit_ui::bindings::{
     RecurrenceEnd, RecurrenceMonthlyMode, RecurrencePresetSetting, RecurrenceState, RecurrenceUnit,
     RecurrenceWeekOfMonth, ReminderItem, ReminderPresetSetting, ReminderUnit, SearchSuggestion,
     SearchSuggestionKind, SettingsCategory, SettingsState, SubTaskItem, TagItem, TagManagerStart,
-    TaskItem, TaskListItem, TaskPriority, TaskSort, TaskStatus, Theme, ThemeMode,
+    TaskItem, TaskListItem, TaskPriority, TaskSort, TaskStatus, TaskView, Theme, ThemeMode,
 };
 use i_slint_backend_testing::ElementHandle;
 use slint::{Brush, Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -1981,6 +1982,298 @@ fn the_completed_checkbox_reaches_its_handler() {
     assert_eq!(seen.borrow().as_slice(), [false]);
 }
 
+fn the_view_switch_reaches_its_handler() {
+    let window = window_with_content();
+    let seen = Rc::new(RefCell::new(Vec::<TaskView>::new()));
+    {
+        let seen = Rc::clone(&seen);
+        window
+            .global::<Actions>()
+            .on_change_task_view(move |view| seen.borrow_mut().push(view));
+    }
+
+    for (label, expected) in [
+        ("Show as Grid", TaskView::Grid),
+        ("Show as Kanban", TaskView::Kanban),
+        ("Show as List", TaskView::List),
+    ] {
+        assert!(
+            activate(&window, label),
+            "the view button {label:?} is not reachable; visible labels: {:?}",
+            accessible_labels(&window)
+        );
+        assert_eq!(seen.borrow().last(), Some(&expected));
+    }
+
+    // A narrow window moves the orderings to a line of their own; every
+    // control stays reachable.
+    resize(&window, 400.0, 800.0);
+    assert!(activate(&window, "Show as Grid"));
+    assert!(activate(&window, "Sort by Name"));
+    assert!(activate(&window, "Show completed"));
+    resize(&window, 1200.0, 800.0);
+}
+
+/// Shows the board with one card per `(id, title, column)`, as the ViewModel
+/// would publish it.
+fn show_board(window: &AppWindow, cards: &[(&str, &str, usize)]) {
+    let state = window.global::<AppState>();
+    let statuses = [
+        TaskStatus::NotStarted,
+        TaskStatus::InProgress,
+        TaskStatus::Waiting,
+        TaskStatus::Completed,
+        TaskStatus::Cancelled,
+    ];
+    let tasks: Vec<TaskItem> = cards
+        .iter()
+        .map(|(id, title, column)| TaskItem {
+            status: statuses[*column],
+            ..task_item(id, title)
+        })
+        .collect();
+    let columns: Vec<BoardColumn> = statuses
+        .iter()
+        .enumerate()
+        .map(|(index, status)| BoardColumn {
+            status: *status,
+            rows: ModelRc::new(VecModel::from(
+                cards
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, (_, _, column))| *column == index)
+                    .map(|(row, _)| row as i32)
+                    .collect::<Vec<_>>(),
+            )),
+            collapsed: *status == TaskStatus::Cancelled,
+        })
+        .collect();
+    state.set_tasks(ModelRc::new(VecModel::from(tasks)));
+    state.set_board_columns(ModelRc::new(VecModel::from(columns)));
+    state.set_task_view(TaskView::Kanban);
+    settle();
+}
+
+fn grid_cards_reach_their_handlers() {
+    let window = window_with_content();
+    let state = window.global::<AppState>();
+    state.set_tasks(ModelRc::new(VecModel::from(vec![
+        task_item("t1", "Buy milk"),
+        task_item("t2", "Pick up bread"),
+        task_item("t3", "Call the bank"),
+    ])));
+    state.set_task_view(TaskView::Grid);
+    settle();
+
+    let selected = Rc::new(RefCell::new(Vec::<String>::new()));
+    let moved = Rc::new(RefCell::new(Vec::<(String, i32)>::new()));
+    {
+        let selected = Rc::clone(&selected);
+        let moved = Rc::clone(&moved);
+        let actions = window.global::<Actions>();
+        actions.on_select_task(move |id| selected.borrow_mut().push(id.to_string()));
+        actions.on_move_task_by(move |id, delta| moved.borrow_mut().push((id.to_string(), delta)));
+    }
+
+    let card = ElementHandle::find_by_accessible_label(&window, "Pick up bread")
+        .find(|element| {
+            element.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::ListItem)
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "the card is not reachable; visible labels: {:?}",
+                accessible_labels(&window)
+            )
+        });
+    card.invoke_accessible_default_action();
+    assert_eq!(selected.borrow().as_slice(), ["t2"]);
+
+    // The grip steps one card at a time, as the list's does.
+    assert!(adjust(&window, "Reorder Call the bank", false));
+    assert_eq!(moved.borrow().as_slice(), [("t3".to_string(), -1)]);
+
+    // The third card wraps onto a second row in a window too narrow for three.
+    resize(&window, 400.0, 800.0);
+    let first = ElementHandle::find_by_accessible_label(&window, "Reorder Buy milk")
+        .next()
+        .expect("the first card is not reachable");
+    let third = ElementHandle::find_by_accessible_label(&window, "Reorder Call the bank")
+        .next()
+        .expect("the third card is not reachable");
+    assert!(
+        third.absolute_position().y > first.absolute_position().y,
+        "the cards do not wrap onto a second row"
+    );
+    resize(&window, 1200.0, 800.0);
+}
+
+fn a_long_grid_only_instantiates_visible_cards() {
+    let window = window_with_content();
+    window.global::<AppState>().set_task_view(TaskView::Grid);
+
+    let instantiated = |count: usize| {
+        let tasks: Vec<TaskItem> = (0..count)
+            .map(|index| task_item(&format!("t{index}"), &format!("Task {index}")))
+            .collect();
+        window
+            .global::<AppState>()
+            .set_tasks(ModelRc::new(VecModel::from(tasks)));
+        settle();
+        i_slint_backend_testing::ElementQuery::from_root(&window)
+            .match_descendants()
+            .match_accessible_role(i_slint_backend_testing::AccessibleRole::ListItem)
+            .find_all()
+            .len()
+    };
+
+    let small = instantiated(500);
+    let large = instantiated(5_000);
+
+    assert!(small > 0, "no card was instantiated at all");
+    assert!(
+        large <= small && small < 500,
+        "{small} cards for 500 tasks and {large} for 5000; the grid is no longer virtualised"
+    );
+}
+
+fn board_cards_change_status_by_column() {
+    let window = window_with_content();
+    show_board(
+        &window,
+        &[("t1", "Buy milk", 0), ("t2", "Pick up bread", 1)],
+    );
+
+    let statuses = Rc::new(RefCell::new(Vec::<(String, TaskStatus)>::new()));
+    let toggled = Rc::new(RefCell::new(Vec::<i32>::new()));
+    {
+        let statuses = Rc::clone(&statuses);
+        let toggled = Rc::clone(&toggled);
+        let actions = window.global::<Actions>();
+        actions.on_update_task_status(move |id, status| {
+            statuses.borrow_mut().push((id.to_string(), status));
+        });
+        actions.on_toggle_board_column(move |index| toggled.borrow_mut().push(index));
+    }
+
+    // The grip steps a card one column to the right or left; there is nothing
+    // left of the first column.
+    assert!(
+        adjust(&window, "Change the status of Buy milk", true),
+        "the card's grip is not reachable; visible labels: {:?}",
+        accessible_labels(&window)
+    );
+    assert!(adjust(&window, "Change the status of Buy milk", false));
+    assert!(adjust(&window, "Change the status of Pick up bread", false));
+    assert_eq!(
+        statuses.borrow().as_slice(),
+        [
+            ("t1".to_string(), TaskStatus::InProgress),
+            ("t2".to_string(), TaskStatus::NotStarted),
+        ]
+    );
+
+    // Headers name the column and its count, and fold it. The columns past
+    // the window's edge are scrolled out of reach, so a visible one is used.
+    assert!(
+        activate(&window, "Waiting column, 0 tasks"),
+        "the column header is not reachable; visible labels: {:?}",
+        accessible_labels(&window)
+    );
+    assert_eq!(toggled.borrow().as_slice(), [2]);
+
+    // A folded column hides its cards but keeps its header.
+    let state = window.global::<AppState>();
+    let columns = state.get_board_columns();
+    let mut first = columns.row_data(0).expect("the first column exists");
+    first.collapsed = true;
+    columns.set_row_data(0, first);
+    settle();
+    let labels = accessible_labels(&window);
+    assert!(
+        labels
+            .iter()
+            .any(|label| label == "Not started column, 1 tasks")
+    );
+    assert!(
+        !labels
+            .iter()
+            .any(|label| label == "Change the status of Buy milk"),
+        "a folded column still shows its cards"
+    );
+}
+
+/// A column recognises a card dragged over it from the pointer position, as a
+/// sidebar list does.
+fn a_board_column_becomes_a_drop_target() {
+    let window = window_with_content();
+    show_board(
+        &window,
+        &[("t1", "Buy milk", 0), ("t2", "Pick up bread", 1)],
+    );
+    let state = window.global::<AppState>();
+
+    let header = ElementHandle::find_by_accessible_label(&window, "Waiting column, 0 tasks")
+        .next()
+        .expect("the Waiting column is not reachable");
+    let position = header.absolute_position();
+    let size = header.size();
+
+    state.set_dragging_task_id(SharedString::from("t1"));
+    state.set_dragging_project_id(SharedString::from("p1"));
+    state.set_drag_x(position.x + size.width / 2.0);
+    state.set_drag_y(position.y + size.height / 2.0);
+    settle();
+    assert_eq!(state.get_drop_column(), 2);
+
+    // Off the board, no column claims the drop.
+    state.set_drag_y(position.y - 4.0 * size.height);
+    settle();
+    assert_eq!(state.get_drop_column(), -1);
+
+    state.set_dragging_task_id(SharedString::default());
+    settle();
+}
+
+/// The narrow layout shows one column at a time, picked from a row of tabs.
+fn the_narrow_board_shows_one_column_at_a_time() {
+    let window = window_with_content();
+    resize(&window, 400.0, 800.0);
+    show_board(
+        &window,
+        &[("t1", "Buy milk", 0), ("t2", "Pick up bread", 1)],
+    );
+
+    let labels = accessible_labels(&window);
+    assert!(
+        labels
+            .iter()
+            .any(|label| label == "Change the status of Buy milk")
+    );
+    assert!(
+        !labels
+            .iter()
+            .any(|label| label == "Change the status of Pick up bread"),
+        "a second column is showing in the narrow layout"
+    );
+
+    assert!(
+        activate(&window, "In progress column, 1 tasks"),
+        "the column tab is not reachable; visible labels: {labels:?}"
+    );
+    let labels = accessible_labels(&window);
+    assert!(
+        labels
+            .iter()
+            .any(|label| label == "Change the status of Pick up bread")
+    );
+    assert!(
+        !labels
+            .iter()
+            .any(|label| label == "Change the status of Buy milk")
+    );
+    resize(&window, 1200.0, 800.0);
+}
+
 /// Activates the first button carrying `label`, skipping plain text that
 /// happens to read the same.
 fn activate_button(window: &AppWindow, label: &str) -> bool {
@@ -3067,6 +3360,12 @@ fn the_shell_responds_to_user_actions() {
     the_sort_bar_reaches_its_handler();
     the_completed_checkbox_reaches_its_handler();
     the_drag_handle_reaches_its_handler();
+    the_view_switch_reaches_its_handler();
+    grid_cards_reach_their_handlers();
+    a_long_grid_only_instantiates_visible_cards();
+    board_cards_change_status_by_column();
+    a_board_column_becomes_a_drop_target();
+    the_narrow_board_shows_one_column_at_a_time();
     the_quick_add_details_show_only_while_adding();
     the_quick_add_destination_is_a_path_of_crumbs();
     the_quick_add_due_date_reaches_its_handlers();

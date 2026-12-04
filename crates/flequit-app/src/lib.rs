@@ -32,7 +32,7 @@ use flequit_settings::{
     ReminderPreset as StoredReminderPreset, Settings, SettingsManager,
     SettingsRecurrenceUnit as StoredRecurrenceUnit, SettingsReminderUnit as StoredReminderUnit,
 };
-use flequit_ui::bindings::{RecurrenceUnit, ReminderUnit, ThemeMode};
+use flequit_ui::bindings::{RecurrenceUnit, ReminderUnit, TaskView, ThemeMode};
 use flequit_ui::{
     AppViewModel, AppWindow, CustomDueFilter, CustomDueUnit, DateTimeFormatKind,
     DateTimeFormatPreference, DueButtonPreference, RecurrencePreset, ReminderPreset,
@@ -316,6 +316,12 @@ fn to_user_settings(settings: &Settings) -> UserSettings {
         background_color: settings.background_color.clone(),
         search_query: settings.search_query.clone(),
         recent_add_targets: settings.recent_task_destinations.clone(),
+        // Older files have no entry, and an unknown value is read as the list.
+        task_view: match settings.task_view.as_str() {
+            "grid" => TaskView::Grid,
+            "kanban" => TaskView::Kanban,
+            _ => TaskView::List,
+        },
     }
     .normalize()
 }
@@ -378,6 +384,12 @@ fn apply_user_settings(stored: &mut Settings, settings: UserSettings) {
     stored.background_color = settings.background_color;
     stored.search_query = settings.search_query;
     stored.recent_task_destinations = settings.recent_add_targets;
+    stored.task_view = match settings.task_view {
+        TaskView::List => "list",
+        TaskView::Grid => "grid",
+        TaskView::Kanban => "kanban",
+    }
+    .to_string();
     stored.due_date_buttons = settings
         .due_buttons
         .into_iter()
@@ -748,6 +760,36 @@ mod tests {
 
         assert_eq!(restored.search_query, "(@due:today | @project:{p1}) -#hold");
         assert_eq!(restored.recent_add_targets, ["l2", "l1"]);
+    }
+
+    #[test]
+    fn the_task_view_survives_a_restart() {
+        let mut stored = Settings::default();
+        let settings = UserSettings {
+            task_view: TaskView::Kanban,
+            ..to_user_settings(&stored)
+        };
+
+        apply_user_settings(&mut stored, settings);
+
+        assert_eq!(stored.task_view, "kanban");
+        assert_eq!(to_user_settings(&stored).task_view, TaskView::Kanban);
+    }
+
+    #[test]
+    fn a_missing_or_unknown_task_view_opens_the_list() {
+        for value in ["", "calendar"] {
+            let stored = Settings {
+                task_view: value.to_string(),
+                ..Settings::default()
+            };
+
+            assert_eq!(
+                to_user_settings(&stored).task_view,
+                TaskView::List,
+                "{value:?}"
+            );
+        }
     }
 
     #[test]

@@ -2399,3 +2399,33 @@ msgstr ""
 msgctxt "Sort"
 msgid "Show completed"
 msgstr ""
+
+#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
+msgctxt "TaskView"
+msgid "Show as {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
+msgctxt "TaskView"
+msgid "List"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
+msgctxt "TaskView"
+msgid "Grid"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
+msgctxt "TaskView"
+msgid "Kanban"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/task-list/task-board.slint
+msgctxt "TaskBoard"
+msgid "{0} column, {1} tasks"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/task-list/task-board.slint
+msgctxt "TaskBoard"
+msgid "Change the status of {0}"
+msgstr ""

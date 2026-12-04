@@ -1,7 +1,7 @@
 use std::future::Future;
 use std::pin::Pin;
 
-use crate::bindings::{RecurrenceUnit, ReminderUnit, ThemeMode};
+use crate::bindings::{RecurrenceUnit, ReminderUnit, TaskView, ThemeMode};
 use crate::viewmodels::tag_suggestion;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -289,6 +289,8 @@ pub struct UserSettings {
     pub search_query: String,
     /// Task lists recently used as the quick-add destination, newest first.
     pub recent_add_targets: Vec<String>,
+    /// How the task list shows its tasks, restored at startup.
+    pub task_view: TaskView,
 }
 
 const DEFAULT_TAG_SUGGESTIONS: i32 = tag_suggestion::DEFAULT_LIMIT as i32;
@@ -326,6 +328,7 @@ impl Default for UserSettings {
             background_color: "default".to_string(),
             search_query: String::new(),
             recent_add_targets: Vec::new(),
+            task_view: TaskView::List,
         }
     }
 }

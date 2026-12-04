@@ -2325,3 +2325,33 @@ msgstr "リマインダー候補の名前"
 msgctxt "Settings"
 msgid "Save reminder preset"
 msgstr "リマインダー候補を保存"
+
+#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
+msgctxt "TaskView"
+msgid "Show as {0}"
+msgstr "{0}で表示"
+
+#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
+msgctxt "TaskView"
+msgid "List"
+msgstr "リスト"
+
+#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
+msgctxt "TaskView"
+msgid "Grid"
+msgstr "グリッド"
+
+#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
+msgctxt "TaskView"
+msgid "Kanban"
+msgstr "カンバン"
+
+#: crates/flequit-ui/ui/views/task-list/task-board.slint
+msgctxt "TaskBoard"
+msgid "{0} column, {1} tasks"
+msgstr "{0}の列、{1} 件"
+
+#: crates/flequit-ui/ui/views/task-list/task-board.slint
+msgctxt "TaskBoard"
+msgid "Change the status of {0}"
+msgstr "{0}の状態を変更"

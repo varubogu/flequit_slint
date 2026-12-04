@@ -1,0 +1,281 @@
+import { ListView, ScrollView } from "std-widgets.slint";
+import { Theme } from "../../globals/theme.slint";
+import { Layout } from "../../globals/layout.slint";
+import { AppState } from "../../globals/app-state.slint";
+import { Actions } from "../../globals/actions.slint";
+import { I18n } from "../../globals/i18n.slint";
+import { BoardColumn, TaskItem, TaskStatus } from "../../globals/types.slint";
+import { TaskCard } from "../../components/task-card.slint";
+
+// One status column: a header that folds it, and its cards.
+component BoardColumnView inherits Rectangle {
+    in property <BoardColumn> column;
+    // Position in `AppState.board-columns`.
+    in property <int> index;
+    // The narrow layout shows one column at a time under a row of tabs, which
+    // already name it.
+    in property <bool> show-header: true;
+
+    callback request-focus();
+
+    // Whether the column it would move to exists, for the grip's keyboard steps.
+    private property <bool> has-left: root.index > 0;
+    private property <bool> has-right: root.index < AppState.board-columns.length - 1;
+
+    // A card is being dragged over this column. Published rather than read
+    // back on release, because the pointer stays grabbed by the card.
+    private property <bool> drop-target: AppState.is-dragging
+        && AppState.drag-x >= self.absolute-position.x
+        && AppState.drag-x < self.absolute-position.x + self.width
+        && AppState.drag-y >= self.absolute-position.y
+        && AppState.drag-y < self.absolute-position.y + self.height;
+
+    changed drop-target => {
+        if (self.drop-target) {
+            AppState.drop-column = root.index;
+        } else if (AppState.drop-column == root.index) {
+            AppState.drop-column = -1;
+        }
+    }
+
+    function start-drag(task: TaskItem, x: length, y: length) {
+        AppState.dragging-task-id = task.id;
+        AppState.dragging-project-id = task.project-id;
+        AppState.drop-list-id = "";
+        AppState.drop-project-id = "";
+        AppState.drop-column = -1;
+        AppState.drag-x = x;
+        AppState.drag-y = y;
+    }
+
+    // Dropped on another column: the task takes on that column's status, the
+    // same change the detail pane's status field makes.
+    function finish-drag(task: TaskItem) {
+        if (AppState.drop-list-id != "") {
+            Actions.move-task-to-list(task.id, AppState.drop-list-id);
+        } else if (AppState.drop-project-id != "") {
+            Actions.move-task-to-project(task.id);
+        } else if (AppState.drop-column >= 0
+            && AppState.board-columns[AppState.drop-column].status != task.status) {
+            Actions.update-task-status(task.id,
+                AppState.board-columns[AppState.drop-column].status);
+        }
+        AppState.dragging-task-id = "";
+        AppState.dragging-project-id = "";
+        AppState.drop-list-id = "";
+        AppState.drop-project-id = "";
+        AppState.drop-column = -1;
+    }
+
+    background: Theme.surface;
+    border-radius: Theme.radius-md;
+    border-width: self.drop-target ? 1px : 0px;
+    border-color: Theme.accent;
+
+    VerticalLayout {
+        padding: Theme.space-xs;
+        spacing: Theme.space-xs;
+
+        if root.show-header: Rectangle {
+            height: Layout.touch-target;
+            border-radius: Theme.radius-sm;
+            background: header-touch.has-hover ? Theme.surface-hover : transparent;
+
+            HorizontalLayout {
+                padding-left: Theme.space-xs;
+                padding-right: Theme.space-sm;
+                spacing: Theme.space-xs;
+
+                Text {
+                    text: root.column.collapsed ? "▸" : "▾";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-size-base;
+                    vertical-alignment: center;
+                }
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: I18n.status-label(root.column.status);
+                    overflow: elide;
+                    vertical-alignment: center;
+                    color: Theme.text;
+                    font-size: Theme.font-size-base;
+                    font-weight: 600;
+                }
+
+                Text {
+                    text: root.column.rows.length;
+                    color: Theme.text-muted;
+                    font-size: Theme.font-size-sm;
+                    vertical-alignment: center;
+                }
+            }
+
+            header-touch := TouchArea {
+                clicked => { Actions.toggle-board-column(root.index); }
+            }
+            accessible-role: button;
+            accessible-expandable: true;
+            accessible-expanded: !root.column.collapsed;
+            accessible-label: @tr("TaskBoard" => "{0} column, {1} tasks",
+                I18n.status-label(root.column.status), root.column.rows.length);
+            accessible-action-default => { Actions.toggle-board-column(root.index); }
+        }
+
+        if !root.column.collapsed || !root.show-header: ListView {
+            vertical-stretch: 1;
+
+            for row in root.column.rows: TaskCard {
+                task: AppState.tasks[row];
+                selected: AppState.selected-task-id == self.task.id;
+                dragging: AppState.dragging-task-id == self.task.id;
+                drag-label: @tr("TaskBoard" => "Change the status of {0}", self.task.title);
+                clicked => {
+                    root.request-focus();
+                    Actions.select-task(self.task.id);
+                }
+                toggle-completed => { Actions.toggle-task-completed(self.task.id); }
+                edit-requested => {
+                    root.request-focus();
+                    Actions.select-task(self.task.id);
+                }
+                delete-requested => { Actions.delete-task(self.task.id); }
+                drag-started(x, y) => { root.start-drag(self.task, x, y); }
+                dragged(x, y) => {
+                    AppState.drag-x = x;
+                    AppState.drag-y = y;
+                }
+                drag-finished => { root.finish-drag(self.task); }
+                move-earlier => {
+                    if (root.has-left) {
+                        Actions.update-task-status(self.task.id,
+                            AppState.board-columns[root.index - 1].status);
+                    }
+                }
+                move-later => {
+                    if (root.has-right) {
+                        Actions.update-task-status(self.task.id,
+                            AppState.board-columns[root.index + 1].status);
+                    }
+                }
+            }
+        }
+
+        // A folded column still takes the height, so it stays a drop target.
+        if root.column.collapsed && root.show-header: Rectangle {
+            vertical-stretch: 1;
+        }
+    }
+}
+
+// A tab naming one column in the narrow layout.
+component ColumnTab inherits Rectangle {
+    in property <BoardColumn> column;
+    in property <bool> selected;
+    callback clicked();
+
+    height: Layout.touch-target;
+    min-width: Layout.touch-target;
+    horizontal-stretch: 1;
+    border-radius: Theme.radius-sm;
+    background: root.selected ? Theme.surface-selected
+        : tab-touch.has-hover ? Theme.surface-hover
+        : transparent;
+
+    HorizontalLayout {
+        padding-left: Theme.space-xs;
+        padding-right: Theme.space-xs;
+        spacing: Theme.space-xs;
+        alignment: center;
+
+        Text {
+            text: I18n.status-label(root.column.status);
+            overflow: elide;
+            vertical-alignment: center;
+            color: root.selected ? Theme.text : Theme.text-muted;
+            font-size: Theme.font-size-sm;
+        }
+
+        Text {
+            text: root.column.rows.length;
+            color: Theme.text-muted;
+            font-size: Theme.font-size-sm;
+            vertical-alignment: center;
+        }
+    }
+
+    tab-touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+    accessible-role: tab;
+    accessible-item-selected: root.selected;
+    accessible-item-selectable: true;
+    accessible-label: @tr("TaskBoard" => "{0} column, {1} tasks",
+        I18n.status-label(root.column.status), root.column.rows.length);
+    accessible-action-default => { root.clicked(); }
+}
+
+// The kanban view: top-level tasks in one column per status.
+//
+// The columns hold positions in `AppState.tasks` (see `BoardColumn`), so a
+// card shows the same row the list would. Wide windows show every column and
+// scroll sideways when they do not fit; the narrow layout shows one column at
+// a time under a row of tabs.
+export component TaskBoard inherits Rectangle {
+    callback request-focus();
+
+    // The column the narrow layout shows. Session state of the view.
+    private property <int> shown-column: 0;
+
+    // Neither layout scrolls a single list, so a request is only consumed.
+    private property <int> scroll-request: AppState.scroll-to-index;
+    changed scroll-request => {
+        if (self.scroll-request >= 0) {
+            AppState.scroll-to-index = -1;
+        }
+    }
+
+    if !Layout.is-compact: ScrollView {
+        width: 100%;
+        height: 100%;
+        viewport-width: columns.preferred-width;
+        viewport-height: self.visible-height;
+
+        columns := HorizontalLayout {
+            height: parent.visible-height;
+            padding: Theme.space-sm;
+            spacing: Theme.space-sm;
+            alignment: start;
+
+            for column[index] in AppState.board-columns: BoardColumnView {
+                width: column.collapsed ? Layout.board-folded-width : Layout.board-column-width;
+                column: column;
+                index: index;
+                request-focus => { root.request-focus(); }
+            }
+        }
+    }
+
+    if Layout.is-compact: VerticalLayout {
+        padding: Theme.space-sm;
+        spacing: Theme.space-xs;
+
+        HorizontalLayout {
+            spacing: Theme.space-xs;
+
+            for column[index] in AppState.board-columns: ColumnTab {
+                column: column;
+                selected: root.shown-column == index;
+                clicked => { root.shown-column = index; }
+            }
+        }
+
+        BoardColumnView {
+            vertical-stretch: 1;
+            column: AppState.board-columns[root.shown-column];
+            index: root.shown-column;
+            show-header: false;
+            request-focus => { root.request-focus(); }
+        }
+    }
+}

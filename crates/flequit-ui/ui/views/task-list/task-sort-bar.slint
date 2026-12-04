@@ -3,7 +3,8 @@ import { Theme } from "../../globals/theme.slint";
 import { Layout } from "../../globals/layout.slint";
 import { AppState } from "../../globals/app-state.slint";
 import { Actions } from "../../globals/actions.slint";
-import { TaskSort } from "../../globals/types.slint";
+import { TaskSort, TaskView } from "../../globals/types.slint";
+import { Icon, IconName } from "../../components/icon.slint";
 
 component SortButton inherits Rectangle {
     in property <string> label;
@@ -37,55 +38,143 @@ component SortButton inherits Rectangle {
     accessible-action-default => { root.clicked(); }
 }
 
-// Ordering control above the task list.
-//
-// "Manual" is the stored order and the only one drag and drop can rearrange;
-// the others are derived views of the same tasks. The checkbox leaves
-// completed tasks out without touching the search query.
-export component TaskSortBar inherits Rectangle {
-    height: Layout.touch-target + 2 * Theme.space-xs;
-    background: Theme.surface;
+// One of the view choices: an icon, with its name for assistive technology.
+component ViewButton inherits Rectangle {
+    in property <IconName> icon;
+    in property <string> label;
+    in property <bool> selected: false;
+    callback clicked();
 
-    HorizontalLayout {
+    width: Layout.touch-target;
+    height: Layout.touch-target;
+    background: root.selected ? Theme.surface-selected
+        : view-touch.has-hover ? Theme.surface-hover
+        : transparent;
+    border-radius: Theme.radius-sm;
+
+    Icon {
+        name: root.icon;
+        tint: root.selected ? Theme.text : Theme.text-muted;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+
+    view-touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+    accessible-role: button;
+    accessible-label: @tr("TaskView" => "Show as {0}", root.label);
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.clicked(); }
+}
+
+component ViewSwitch inherits HorizontalLayout {
+    spacing: 0px;
+
+    ViewButton {
+        icon: IconName.list;
+        label: @tr("TaskView" => "List");
+        selected: AppState.task-view == TaskView.list;
+        clicked => { Actions.change-task-view(TaskView.list); }
+    }
+
+    ViewButton {
+        icon: IconName.grid;
+        label: @tr("TaskView" => "Grid");
+        selected: AppState.task-view == TaskView.grid;
+        clicked => { Actions.change-task-view(TaskView.grid); }
+    }
+
+    ViewButton {
+        icon: IconName.kanban;
+        label: @tr("TaskView" => "Kanban");
+        selected: AppState.task-view == TaskView.kanban;
+        clicked => { Actions.change-task-view(TaskView.kanban); }
+    }
+}
+
+component SortButtons inherits HorizontalLayout {
+    spacing: Theme.space-xs;
+
+    SortButton {
+        label: @tr("Sort" => "Manual");
+        action-label: @tr("Sort" => "Sort by {0}", self.label);
+        selected: AppState.task-sort == TaskSort.manual;
+        clicked => { Actions.change-task-sort(TaskSort.manual); }
+    }
+
+    SortButton {
+        label: @tr("Sort" => "Due date");
+        action-label: @tr("Sort" => "Sort by {0}", self.label);
+        selected: AppState.task-sort == TaskSort.due;
+        clicked => { Actions.change-task-sort(TaskSort.due); }
+    }
+
+    SortButton {
+        label: @tr("Sort" => "Priority");
+        action-label: @tr("Sort" => "Sort by {0}", self.label);
+        selected: AppState.task-sort == TaskSort.priority;
+        clicked => { Actions.change-task-sort(TaskSort.priority); }
+    }
+
+    SortButton {
+        label: @tr("Sort" => "Name");
+        action-label: @tr("Sort" => "Sort by {0}", self.label);
+        selected: AppState.task-sort == TaskSort.title;
+        clicked => { Actions.change-task-sort(TaskSort.title); }
+    }
+}
+
+component ShowCompleted inherits CheckBox {
+    horizontal-stretch: 0;
+    text: @tr("Sort" => "Show completed");
+    checked: AppState.show-completed-tasks;
+    toggled => { Actions.change-show-completed-tasks(self.checked); }
+}
+
+// View and ordering controls above the task list.
+//
+// The view only changes how the same tasks are shown. "Manual" is the stored
+// order and the only one drag and drop can rearrange; the others are derived
+// views of the same tasks. The checkbox leaves completed tasks out without
+// touching the search query. A narrow window puts the orderings on a second
+// line, since all of it does not fit on one.
+export component TaskSortBar inherits Rectangle {
+    background: Theme.surface;
+    height: bar.preferred-height;
+
+    bar := VerticalLayout {
         padding-left: Theme.space-sm;
         padding-right: Theme.space-sm;
         padding-top: Theme.space-xs;
         padding-bottom: Theme.space-xs;
         spacing: Theme.space-xs;
 
-        SortButton {
-            label: @tr("Sort" => "Manual");
-            action-label: @tr("Sort" => "Sort by {0}", self.label);
-            selected: AppState.task-sort == TaskSort.manual;
-            clicked => { Actions.change-task-sort(TaskSort.manual); }
+        if !Layout.is-compact: HorizontalLayout {
+            spacing: Theme.space-sm;
+
+            ViewSwitch { }
+
+            SortButtons {
+                horizontal-stretch: 1;
+            }
+
+            ShowCompleted { }
         }
 
-        SortButton {
-            label: @tr("Sort" => "Due date");
-            action-label: @tr("Sort" => "Sort by {0}", self.label);
-            selected: AppState.task-sort == TaskSort.due;
-            clicked => { Actions.change-task-sort(TaskSort.due); }
+        if Layout.is-compact: HorizontalLayout {
+            spacing: Theme.space-sm;
+
+            ViewSwitch { }
+
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+
+            ShowCompleted { }
         }
 
-        SortButton {
-            label: @tr("Sort" => "Priority");
-            action-label: @tr("Sort" => "Sort by {0}", self.label);
-            selected: AppState.task-sort == TaskSort.priority;
-            clicked => { Actions.change-task-sort(TaskSort.priority); }
-        }
-
-        SortButton {
-            label: @tr("Sort" => "Name");
-            action-label: @tr("Sort" => "Sort by {0}", self.label);
-            selected: AppState.task-sort == TaskSort.title;
-            clicked => { Actions.change-task-sort(TaskSort.title); }
-        }
-
-        CheckBox {
-            horizontal-stretch: 0;
-            text: @tr("Sort" => "Show completed");
-            checked: AppState.show-completed-tasks;
-            toggled => { Actions.change-show-completed-tasks(self.checked); }
-        }
+        if Layout.is-compact: SortButtons { }
     }
 }

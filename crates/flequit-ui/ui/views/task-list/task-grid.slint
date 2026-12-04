@@ -1,0 +1,139 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../../globals/theme.slint";
+import { Layout } from "../../globals/layout.slint";
+import { AppState } from "../../globals/app-state.slint";
+import { Actions } from "../../globals/actions.slint";
+import { TaskItem, TaskSort } from "../../globals/types.slint";
+import { TaskCard } from "../../components/task-card.slint";
+
+// The grid view: top-level tasks as cards, filled in left to right.
+//
+// Slint has no wrapping layout, so the cards are cut into rows here: as many
+// columns of at least `Layout.card-min-width` as fit, one ListView row per
+// row of cards. `AppState.tasks` holds top-level tasks only in this view, so
+// card `n` is row `n` of the model and every row-based action applies as is.
+export component TaskGrid inherits Rectangle {
+    callback request-focus();
+
+    private property <length> gap: Theme.space-sm;
+    private property <length> inner-width: self.width - 2 * root.gap;
+    private property <int> columns: Math.max(1,
+        Math.floor((root.inner-width + root.gap) / (Layout.card-min-width + root.gap)));
+    private property <int> row-count: Math.ceil(AppState.tasks.length / root.columns);
+    private property <length> card-width:
+        (root.inner-width - (root.columns - 1) * root.gap) / root.columns;
+
+    private property <bool> reorderable: AppState.task-sort == TaskSort.manual;
+    private property <bool> reordering: AppState.is-dragging
+        && AppState.drop-list-id == ""
+        && AppState.drop-project-id == ""
+        && root.reorderable;
+
+    // The card under the pointer. Rows are assumed to be uniform, as the list
+    // assumes of its rows.
+    private property <length> estimated-row-height:
+        root.row-count > 0 ? grid.viewport-height / root.row-count : 0px;
+    private property <int> drop-row: root.estimated-row-height <= 0px ? 0
+        : Math.floor((AppState.drag-y - grid.absolute-position.y - grid.viewport-y)
+            / root.estimated-row-height);
+    private property <int> drop-column: Math.clamp(
+        Math.floor((AppState.drag-x - grid.absolute-position.x - root.gap)
+            / (root.card-width + root.gap)),
+        0, root.columns - 1);
+    private property <int> drop-index: Math.clamp(
+        root.drop-row * root.columns + root.drop-column, 0, AppState.tasks.length - 1);
+
+    function start-drag(task: TaskItem, x: length, y: length) {
+        AppState.dragging-task-id = task.id;
+        AppState.dragging-project-id = task.project-id;
+        AppState.drop-list-id = "";
+        AppState.drop-project-id = "";
+        AppState.drag-x = x;
+        AppState.drag-y = y;
+    }
+
+    function finish-drag(task-id: string, index: int) {
+        if (AppState.drop-list-id != "") {
+            Actions.move-task-to-list(task-id, AppState.drop-list-id);
+        } else if (AppState.drop-project-id != "") {
+            Actions.move-task-to-project(task-id);
+        } else if (root.reordering && root.drop-index != index) {
+            Actions.reorder-task(task-id, root.drop-index);
+        }
+        AppState.dragging-task-id = "";
+        AppState.dragging-project-id = "";
+        AppState.drop-list-id = "";
+        AppState.drop-project-id = "";
+    }
+
+    grid := ListView {
+        width: 100%;
+        height: 100%;
+
+        // A request names a task row; bring the row of cards holding it into view.
+        private property <int> scroll-request: AppState.scroll-to-index;
+        private property <length> requested-row-y: self.viewport-y
+            + Math.floor(self.scroll-request / root.columns) * root.estimated-row-height;
+
+        changed scroll-request => {
+            if (self.scroll-request >= 0 && self.scroll-request < AppState.tasks.length) {
+                if (self.requested-row-y < 0px) {
+                    self.viewport-y += 0px - self.requested-row-y;
+                }
+
+                if (self.requested-row-y + root.estimated-row-height > self.visible-height) {
+                    self.viewport-y -= self.requested-row-y
+                        + root.estimated-row-height - self.visible-height;
+                }
+            }
+
+            if (self.scroll-request >= 0) {
+                AppState.scroll-to-index = -1;
+            }
+        }
+
+        for row in root.row-count: HorizontalLayout {
+            private property <int> first: row * root.columns;
+
+            padding-left: root.gap;
+            padding-right: root.gap;
+            padding-top: row == 0 ? root.gap : 0px;
+            padding-bottom: root.gap;
+            spacing: root.gap;
+            alignment: start;
+
+            for column in Math.min(root.columns, AppState.tasks.length - self.first): TaskCard {
+                private property <int> index: parent.first + column;
+
+                width: root.card-width;
+                task: AppState.tasks[self.index];
+                selected: AppState.selected-task-id == self.task.id;
+                dragging: AppState.dragging-task-id == self.task.id;
+                drop-before: root.reordering && root.drop-index == self.index;
+                drag-label: @tr("TaskList" => "Reorder {0}", self.task.title);
+                clicked => {
+                    root.request-focus();
+                    Actions.select-task(self.task.id);
+                }
+                toggle-completed => { Actions.toggle-task-completed(self.task.id); }
+                edit-requested => {
+                    root.request-focus();
+                    Actions.select-task(self.task.id);
+                }
+                delete-requested => { Actions.delete-task(self.task.id); }
+                drag-started(x, y) => { root.start-drag(self.task, x, y); }
+                dragged(x, y) => {
+                    AppState.drag-x = x;
+                    AppState.drag-y = y;
+                }
+                drag-finished => { root.finish-drag(self.task.id, self.index); }
+                move-earlier => {
+                    if (root.reorderable) { Actions.move-task-by(self.task.id, -1); }
+                }
+                move-later => {
+                    if (root.reorderable) { Actions.move-task-by(self.task.id, 1); }
+                }
+            }
+        }
+    }
+}

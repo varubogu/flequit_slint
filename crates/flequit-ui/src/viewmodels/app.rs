@@ -54,7 +54,7 @@ use crate::adapters::{to_bookmarked_tag_item, to_project_item, to_recurrence_sta
 use crate::bindings::{
     Actions, AppState, AppWindow, Capabilities as UiCapabilities, ColorOption, I18n, Pane,
     ProjectItem, SettingsState as UiSettingsState, TagItem, TaskItem, TaskPriority, TaskSort,
-    TaskStatus, Theme,
+    TaskStatus, TaskView, Theme,
 };
 use crate::viewmodels::TaskListUiViewModel;
 use crate::viewmodels::ordering;
@@ -66,6 +66,7 @@ use crate::viewmodels::reload_gate::ReloadGate;
 use crate::viewmodels::search::{NameIndex, QueryEdit as SearchEdit, SearchSession, UserEntry};
 use crate::viewmodels::settings::{SearchMemory, SettingsStore, SettingsViewModel, UserSettings};
 
+mod board;
 mod deletion;
 mod query;
 mod sync_diagnostics;
@@ -190,6 +191,8 @@ struct SharedState {
     /// Session state for now: view preferences are not persisted yet
     /// (`docs/ja/develop/design/data/user-preferences.md`).
     task_sort: TaskSort,
+    /// How the task list shows its tasks. Saved through `search_memory`.
+    task_view: TaskView,
     /// Whether completed tasks are left out of the task list.
     ///
     /// Applied on top of the query, so the current filter can be narrowed to
@@ -459,6 +462,7 @@ where
         let state = SharedState {
             pending_search: Some(user_settings.search_query.clone()),
             recent_add_targets: user_settings.recent_add_targets.clone(),
+            task_view: user_settings.task_view,
             remembered: (
                 user_settings.search_query.clone(),
                 user_settings.recent_add_targets.clone(),
@@ -1366,6 +1370,41 @@ where
                 let Some(window) = weak.upgrade() else { return };
                 window.global::<AppState>().set_show_completed_tasks(show);
                 refresh_tasks(&window, &state, timezone);
+            });
+        }
+
+        // The view only changes how the same tasks are shown, but outside the
+        // list the rows are top-level tasks only, so the model is rebuilt.
+        {
+            let view = self.state.lock().expect("shared state poisoned").task_view;
+            window.global::<AppState>().set_task_view(view);
+
+            let weak = window.as_weak();
+            let state = Arc::clone(&self.state);
+            let timezone = self.timezone;
+            actions.on_change_task_view(move |view| {
+                let memory = {
+                    let mut guard = state.lock().expect("shared state poisoned");
+                    if guard.task_view == view {
+                        return;
+                    }
+                    guard.task_view = view;
+                    guard.search_memory.clone()
+                };
+                if let Some(memory) = memory {
+                    memory.remember_task_view(view);
+                }
+                let Some(window) = weak.upgrade() else { return };
+                window.global::<AppState>().set_task_view(view);
+                refresh_tasks(&window, &state, timezone);
+            });
+        }
+
+        {
+            let weak = window.as_weak();
+            actions.on_toggle_board_column(move |index| {
+                let Some(window) = weak.upgrade() else { return };
+                board::toggle_column(&window, index);
             });
         }
 
@@ -4209,12 +4248,15 @@ fn select_task(window: &AppWindow, task_id: &SharedString) {
 fn select_task_at_offset(window: &AppWindow, delta: i32) -> bool {
     let app_state = window.global::<AppState>();
     let tasks = app_state.get_tasks();
+    let order = walk_order(window, tasks.row_count());
     let current = app_state.get_selected_task_id();
-    let selected = tasks.iter().position(|task| task.id == current);
-    let Some(index) = task_selection_index(tasks.row_count(), selected, delta) else {
+    let selected = order
+        .iter()
+        .position(|&row| tasks.row_data(row).is_some_and(|task| task.id == current));
+    let Some(index) = task_selection_index(order.len(), selected, delta) else {
         return false;
     };
-    let Some(task) = tasks.row_data(index) else {
+    let Some(task) = tasks.row_data(order[index]) else {
         return false;
     };
 
@@ -4227,16 +4269,23 @@ fn select_task_at_offset(window: &AppWindow, delta: i32) -> bool {
 fn select_task_boundary(window: &AppWindow, first: bool) -> bool {
     let app_state = window.global::<AppState>();
     let tasks = app_state.get_tasks();
-    let Some(index) = task_boundary_index(tasks.row_count(), first) else {
+    let order = walk_order(window, tasks.row_count());
+    let Some(index) = task_boundary_index(order.len(), first) else {
         return false;
     };
-    let Some(task) = tasks.row_data(index) else {
+    let Some(task) = tasks.row_data(order[index]) else {
         return false;
     };
 
     select_task(window, &task.id);
     app_state.set_active_pane(Pane::List);
     true
+}
+
+/// The rows in the order the keyboard walks them: the list order, or down
+/// each open column of the board.
+fn walk_order(window: &AppWindow, row_count: usize) -> Vec<usize> {
+    board::walk_order(window).unwrap_or_else(|| (0..row_count).collect())
 }
 
 fn task_selection_index(row_count: usize, selected: Option<usize>, delta: i32) -> Option<usize> {
@@ -4290,8 +4339,14 @@ fn update_task_row(window: &AppWindow, task_id: &str, edit: impl FnOnce(&mut Tas
             let Some(mut item) = model.row_data(index) else {
                 return;
             };
+            let status_before = item.status;
             edit(&mut item);
+            let moved = item.status != status_before;
             model.set_row_data(index, item);
+            // A card follows its new status to another column.
+            if moved {
+                board::publish_if_shown(window);
+            }
         }
         None if app_state.get_has_selected_task()
             && app_state.get_selected_task_id() == task_id =>

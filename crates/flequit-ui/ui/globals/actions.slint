@@ -4,7 +4,7 @@
 // Views must not mutate AppState for those cases.
 
 import { DueUnit, FilterKind, ParsedDateTime, QueryEdit, RecurrenceState, RecurrenceUnit,
-         ReminderUnit, SettingsCategory, TaskPriority, TaskSort, TaskStatus } from "types.slint";
+         ReminderUnit, SettingsCategory, TaskPriority, TaskSort, TaskStatus, TaskView } from "types.slint";
 import { ThemeMode } from "theme.slint";
 
 export global Actions {
@@ -34,6 +34,11 @@ export global Actions {
     callback locale-changed();
     callback change-task-sort(TaskSort /* sort */);
     callback change-show-completed-tasks(bool /* show */);
+    // Shows the same tasks as a list, a grid of cards or a kanban board.
+    // Saved, so the next start opens the same view.
+    callback change-task-view(TaskView /* view */);
+    // Opens or folds a kanban column. Session state.
+    callback toggle-board-column(int /* column index */);
 
     // --- Task mutations ---
     // `target` is a list id, or `project:{id}` for a task under the project
