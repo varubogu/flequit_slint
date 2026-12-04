@@ -38,6 +38,7 @@ use crate::viewmodels::search::{
 use crate::viewmodels::settings::RECENT_ADD_TARGETS;
 
 use super::SearchEdit;
+use super::schedule;
 
 /// Registers the search box, sidebar filter and quick-add callbacks.
 pub(super) fn bind(window: &AppWindow, state: &Arc<Mutex<SharedState>>, timezone: DisplayTimezone) {
@@ -1058,6 +1059,22 @@ impl Listing<'_, '_> {
         }
     }
 
+    /// Records the row's listed tasks for the calendar and the Gantt chart:
+    /// the same ones the list would show with every row opened.
+    fn mark(&self, index: usize, marks: &mut schedule::Marks) {
+        let node = &self.row.nodes[index];
+        if index > 0 && self.hide_completed && node.task.status == DomainStatus::Completed {
+            return;
+        }
+        if self.filtering && !self.reaches[index] {
+            return;
+        }
+        marks.insert(node.task.id, !self.filtering || self.matches[index]);
+        for &child in &node.children {
+            self.mark(child, marks);
+        }
+    }
+
     /// Positions of every task below `index`.
     fn below(&self, index: usize) -> impl Iterator<Item = usize> + '_ {
         let mut stack: Vec<usize> = self.row.nodes[index].children.clone();
@@ -1101,39 +1118,18 @@ pub(super) fn refresh_tasks(
         timezone: display.timezone,
     };
     let guard = state.lock().expect("shared state poisoned");
-    let query = guard.search.prepared(&guard.search_index);
-    let filtering = !query.is_empty();
-
-    let mut rows: Vec<Row<'_>> = guard
-        .live_tasks()
-        .map(|(project, list, task)| Row::new(&guard, project, list, task))
-        .collect();
-    // Stable, so the stored order stays the tiebreaker in every mode.
-    rows.sort_by(|a, b| ordering::compare(a.nodes[0].task, b.nodes[0].task, guard.task_sort));
+    let rows = sorted_rows(&guard);
+    let scheduled = schedule::draws_time(guard.task_view);
 
     let mut items: Vec<TaskItem> = Vec::new();
-    for row in &rows {
-        let root = row.nodes[0].task;
-        let matches = row.evaluate(&query, &context);
-        let reaches = reaches(row, &matches);
-        let just_added = guard.just_added.as_deref() == Some(root.id.as_str().as_str());
-        if !reaches[0] && !just_added {
-            continue;
-        }
-        if guard.hide_completed_tasks && root.status == DomainStatus::Completed && !just_added {
-            continue;
-        }
-        let listing = Listing {
-            row,
-            matches,
-            reaches,
-            // A task just added stays listed as it is, even if it misses.
-            filtering: filtering && !just_added,
-            hide_completed: guard.hide_completed_tasks,
-            top_level_only: guard.task_view != TaskView::List,
-        };
+    let mut marks = schedule::Marks::new();
+    let filtering = for_each_listing(&guard, &rows, &context, |listing| {
         listing.publish(&guard, &context.now, &display, &mut items);
-    }
+        if scheduled {
+            listing.mark(0, &mut marks);
+        }
+    });
+
     // The board walks its columns left to right, so the rows are grouped the
     // same way. Stable, so the chosen order holds inside each column.
     let view = guard.task_view;
@@ -1148,8 +1144,89 @@ pub(super) fn refresh_tasks(
         board::publish(window);
     }
     publish_counts(window, &rows, &context);
+    if scheduled {
+        schedule::publish(window, &guard, &marks, &display);
+    }
     drop(rows);
     drop(guard);
+}
+
+/// Rebuilds the calendar or the Gantt chart alone, leaving the task list's
+/// rows (and where it is scrolled to) as they are.
+pub(super) fn refresh_schedule(
+    window: &AppWindow,
+    state: &Arc<Mutex<SharedState>>,
+    timezone: DisplayTimezone,
+) {
+    let display = display_settings(window, timezone);
+    let context = EvalContext {
+        now: Utc::now(),
+        timezone: display.timezone,
+    };
+    let guard = state.lock().expect("shared state poisoned");
+    if !schedule::draws_time(guard.task_view) {
+        return;
+    }
+    let rows = sorted_rows(&guard);
+    let mut marks = schedule::Marks::new();
+    for_each_listing(&guard, &rows, &context, |listing| {
+        listing.mark(0, &mut marks)
+    });
+    schedule::publish(window, &guard, &marks, &display);
+    drop(rows);
+    drop(guard);
+}
+
+/// Whether the view shows top-level tasks only, as cards. The calendar and
+/// the Gantt chart draw every depth, so they keep the list's rows.
+pub(super) fn shows_cards(view: TaskView) -> bool {
+    matches!(view, TaskView::Grid | TaskView::Kanban)
+}
+
+/// Every live top-level task with what is below it, in the list's order.
+fn sorted_rows(state: &SharedState) -> Vec<Row<'_>> {
+    let mut rows: Vec<Row<'_>> = state
+        .live_tasks()
+        .map(|(project, list, task)| Row::new(state, project, list, task))
+        .collect();
+    // Stable, so the stored order stays the tiebreaker in every mode.
+    rows.sort_by(|a, b| ordering::compare(a.nodes[0].task, b.nodes[0].task, state.task_sort));
+    rows
+}
+
+/// Runs the search over `rows` and hands every row it lists to `visit`.
+/// Returns whether the query filters at all.
+fn for_each_listing<'r, 'a>(
+    state: &SharedState,
+    rows: &'r [Row<'a>],
+    context: &EvalContext,
+    mut visit: impl FnMut(&Listing<'r, 'a>),
+) -> bool {
+    let query = state.search.prepared(&state.search_index);
+    let filtering = !query.is_empty();
+    for row in rows {
+        let root = row.nodes[0].task;
+        let matches = row.evaluate(&query, context);
+        let reaches = reaches(row, &matches);
+        let just_added = state.just_added.as_deref() == Some(root.id.as_str().as_str());
+        if !reaches[0] && !just_added {
+            continue;
+        }
+        if state.hide_completed_tasks && root.status == DomainStatus::Completed && !just_added {
+            continue;
+        }
+        let listing = Listing {
+            row,
+            matches,
+            reaches,
+            // A task just added stays listed as it is, even if it misses.
+            filtering: filtering && !just_added,
+            hide_completed: state.hide_completed_tasks,
+            top_level_only: shows_cards(state.task_view),
+        };
+        visit(&listing);
+    }
+    filtering
 }
 
 /// A task at any depth as the detail pane shows it, built from the cached

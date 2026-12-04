@@ -69,7 +69,6 @@ msgctxt "DateTimePicker"
 msgid "Select due date"
 msgstr "期限日を選択"
 
-
 #: crates/flequit-ui/ui/components/date-time-picker.slint:47
 msgctxt "DateTimePicker"
 msgid "Not set"
@@ -601,10 +600,6 @@ msgid "Not started"
 msgstr "未着手"
 
 #: crates/flequit-ui/ui/views/task-detail/task-detail.slint:263
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:263
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:263
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:263
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:263
 msgctxt "Status"
 msgid "Set status to {0}"
 msgstr "ステータスを「{0}」に設定"
@@ -634,9 +629,6 @@ msgctxt "Priority"
 msgid "None"
 msgstr "なし"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:316
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:316
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:316
 #: crates/flequit-ui/ui/views/task-detail/task-detail.slint:316
 msgctxt "Priority"
 msgid "Set priority to {0}"
@@ -722,7 +714,6 @@ msgctxt "TaskDetail"
 msgid "Select start date"
 msgstr "開始日を選択"
 
-
 #: crates/flequit-ui/ui/views/task-detail/task-detail.slint:170
 msgctxt "TaskDetail"
 msgid "End"
@@ -804,37 +795,12 @@ msgid "Add reminder preset"
 msgstr "リマインダー候補を追加"
 
 msgctxt "Settings"
-msgid "Basic Language Week start Due filters Custom due days Reminder presets Recurrence Platform features Tag suggestions"
-msgstr "基本 言語 週の開始 期限フィルタ カスタム期限 リマインダー カスタム項目 繰り返し プラットフォーム機能 タグの候補"
-
-msgctxt "TaskDetail"
-msgid "30 minutes before start"
-msgstr "着手日時の30分前"
-
-#: crates/flequit-ui/ui/views/task-detail/reminder-editor.slint:74
-msgctxt "TaskDetail"
-msgid "1 hour before start"
-msgstr "着手日時の1時間前"
-
-#: crates/flequit-ui/ui/views/task-detail/reminder-editor.slint:81
-msgctxt "TaskDetail"
-msgid "1 day before start"
-msgstr "着手日時の1日前"
-
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:288
-msgctxt "TaskDetail"
-msgid "30 minutes before due"
-msgstr "完了日時の30分前"
-
-#: crates/flequit-ui/ui/views/task-detail/reminder-editor.slint:102
-msgctxt "TaskDetail"
-msgid "1 hour before due"
-msgstr "完了日時の1時間前"
-
-#: crates/flequit-ui/ui/views/task-detail/reminder-editor.slint:109
-msgctxt "TaskDetail"
-msgid "1 day before due"
-msgstr "完了日時の1日前"
+msgid ""
+"Basic Language Week start Due filters Custom due days Reminder presets "
+"Recurrence Platform features Tag suggestions"
+msgstr ""
+"基本 言語 週の開始 期限フィルタ カスタム期限 リマインダー カスタム項目 繰り返"
+"し プラットフォーム機能 タグの候補"
 
 #: crates/flequit-ui/ui/views/task-detail/reminder-editor.slint:140
 msgctxt "TaskDetail"
@@ -850,7 +816,6 @@ msgstr "リマインダーを追加"
 msgctxt "TaskDetail"
 msgid "Select reminder date"
 msgstr "リマインダーの日付を選択"
-
 
 #: crates/flequit-ui/ui/views/task-detail/task-detail.slint:253
 msgctxt "TaskDetail"
@@ -918,7 +883,6 @@ msgid "Open subtask {0}"
 msgstr "サブタスク {0} を開く"
 
 #: crates/flequit-ui/ui/views/task-detail/task-detail.slint:523
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:523
 msgctxt "TaskDetail"
 msgid "Add a subtask"
 msgstr "サブタスクを追加"
@@ -954,7 +918,6 @@ msgid "Add your first task"
 msgstr "最初のタスクを追加"
 
 #: crates/flequit-ui/ui/views/task-list/task-list.slint:138
-#: crates/flequit-ui/ui/views/task-list/task-list.slint:138
 msgctxt "TaskList"
 msgid "Add a task"
 msgstr "タスクを追加"
@@ -964,9 +927,6 @@ msgctxt "Sort"
 msgid "Manual"
 msgstr "手動"
 
-#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint:56
-#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint:56
-#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint:56
 #: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint:56
 msgctxt "Sort"
 msgid "Sort by {0}"
@@ -1002,7 +962,6 @@ msgctxt "Settings"
 msgid "Account type"
 msgstr "アカウント種別"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint:25
 #: crates/flequit-ui/ui/views/settings/account-settings.slint:25
 msgctxt "Settings"
 msgid "Local account"
@@ -1089,7 +1048,6 @@ msgid "Default font"
 msgstr "デフォルトフォント"
 
 #: crates/flequit-ui/ui/views/settings/appearance-settings.slint:64
-#: crates/flequit-ui/ui/views/settings/appearance-settings.slint:64
 msgctxt "Settings"
 msgid "Font size"
 msgstr "フォントサイズ"
@@ -1135,12 +1093,10 @@ msgid "Black background color"
 msgstr "黒の背景色"
 
 #: crates/flequit-ui/ui/views/settings/datetime-settings.slint:44
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:44
 msgctxt "Settings"
 msgid "Date and time"
 msgstr "日時"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:48
 #: crates/flequit-ui/ui/views/settings/datetime-settings.slint:48
 msgctxt "Settings"
 msgid "Timezone"
@@ -1149,7 +1105,8 @@ msgstr "タイムゾーン"
 #: crates/flequit-ui/ui/views/settings/datetime-settings.slint:58
 msgctxt "Settings"
 msgid "Type to narrow the list, then pick an IANA timezone, UTC, or system."
-msgstr "入力して絞り込み、IANA タイムゾーン・UTC・system のいずれかを選択します。"
+msgstr ""
+"入力して絞り込み、IANA タイムゾーン・UTC・system のいずれかを選択します。"
 
 #: crates/flequit-ui/ui/views/settings/datetime-settings.slint:67
 msgctxt "Settings"
@@ -1166,14 +1123,11 @@ msgctxt "Settings"
 msgid "Select preview date"
 msgstr "プレビュー日付を選択"
 
-
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:92
 #: crates/flequit-ui/ui/views/settings/datetime-settings.slint:92
 msgctxt "Settings"
 msgid "Current date and time format"
 msgstr "現在の日時フォーマット"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:101
 #: crates/flequit-ui/ui/views/settings/datetime-settings.slint:101
 msgctxt "Settings"
 msgid "Unable to preview this format"
@@ -1184,7 +1138,6 @@ msgctxt "Settings"
 msgid "Copy current format to test"
 msgstr "現在のフォーマットをテストへコピー"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:116
 #: crates/flequit-ui/ui/views/settings/datetime-settings.slint:116
 msgctxt "Settings"
 msgid "Test format preset"
@@ -1205,7 +1158,6 @@ msgctxt "Settings"
 msgid "Rename custom format"
 msgstr "カスタムフォーマット名を変更"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:155
 #: crates/flequit-ui/ui/views/settings/datetime-settings.slint:155
 msgctxt "Settings"
 msgid "Custom format name"
@@ -1467,22 +1419,9 @@ msgid "This device supports choosing any export folder."
 msgstr "この端末では任意のエクスポート先を選択できます。"
 
 #: crates/flequit-ui/ui/views/settings/settings-categories.slint:50
-#: crates/flequit-ui/ui/views/settings/settings-categories.slint:50
 msgctxt "Settings"
 msgid "Search settings"
 msgstr "設定を検索"
-
-#: crates/flequit-ui/ui/views/settings/settings-categories.slint:56
-msgctxt "Settings"
-msgid ""
-"Basic Language Week start Due filters Custom due days Recurrence Platform "
-"features"
-msgstr "基本 言語 週の開始 期限フィルタ カスタム期限 繰り返し プラットフォーム機能"
-
-#: crates/flequit-ui/ui/views/settings/settings-categories.slint:57
-msgctxt "Settings"
-msgid "Date time Timezone Format Preset Preview Custom"
-msgstr "日時 タイムゾーン フォーマット プリセット プレビュー カスタム"
 
 #: crates/flequit-ui/ui/views/settings/settings-categories.slint:58
 msgctxt "Settings"
@@ -1559,7 +1498,6 @@ msgctxt "Tags"
 msgid "Edit tag {0}"
 msgstr "タグ「{0}」を編集"
 
-#: crates/flequit-ui/ui/views/tags/tag-manager.slint:157
 #: crates/flequit-ui/ui/views/tags/tag-manager.slint:157
 msgctxt "Tags"
 msgid "Tag name"
@@ -1641,7 +1579,6 @@ msgid "Edit list"
 msgstr "リストを編集"
 
 #: crates/flequit-ui/ui/views/sidebar/item-editor.slint:87
-#: crates/flequit-ui/ui/views/sidebar/item-editor.slint:87
 msgctxt "Editor"
 msgid "Name"
 msgstr "名前"
@@ -1701,11 +1638,6 @@ msgctxt "Sidebar"
 msgid "New project"
 msgstr "新しいプロジェクト"
 
-#: crates/flequit-ui/ui/views/sidebar/sidebar.slint:106
-msgctxt "Sidebar"
-msgid "Tags"
-msgstr "タグ"
-
 #: crates/flequit-ui/ui/views/sidebar/sidebar.slint:115
 msgctxt "Sidebar"
 msgid "Manage tags"
@@ -1726,7 +1658,6 @@ msgctxt "Sidebar"
 msgid "Expand {0}"
 msgstr "{0} を展開"
 
-#: crates/flequit-ui/ui/views/sidebar/project-row.slint:99
 #: crates/flequit-ui/ui/views/sidebar/project-row.slint:99
 msgctxt "Sidebar"
 msgid "Edit {0}"
@@ -2009,8 +1940,12 @@ msgid "Data sync"
 msgstr "データ同期"
 
 msgctxt "Settings"
-msgid "Changes are saved on this device first and then added to the sync history in the background."
-msgstr "変更はまずこの端末に保存され、その後バックグラウンドで同期履歴に追加されます。"
+msgid ""
+"Changes are saved on this device first and then added to the sync history in "
+"the background."
+msgstr ""
+"変更はまずこの端末に保存され、その後バックグラウンドで同期履歴に追加されま"
+"す。"
 
 msgctxt "Settings"
 msgid "The sync history is not used with the current storage settings."
@@ -2041,7 +1976,8 @@ msgid "Queued again: {0}"
 msgstr "再試行に回した変更: {0} 件"
 
 msgctxt "Settings"
-msgid "Not queued because newer changes to the same data were already added: {0}"
+msgid ""
+"Not queued because newer changes to the same data were already added: {0}"
 msgstr "同じデータのより新しい変更が追加済みのため再試行しなかった変更: {0} 件"
 
 msgctxt "Settings"
@@ -2293,8 +2229,12 @@ msgstr "「{0}」の呼び名"
 
 #: crates/flequit-ui/ui/views/settings/basic-settings.slint:77
 msgctxt "Settings"
-msgid "Type a name to call a filter what you usually call it. Leave it empty to use the default name."
-msgstr "普段の呼び名で表示したい場合は名前を入力してください。空欄なら既定の名前を使います。"
+msgid ""
+"Type a name to call a filter what you usually call it. Leave it empty to use "
+"the default name."
+msgstr ""
+"普段の呼び名で表示したい場合は名前を入力してください。空欄なら既定の名前を使"
+"います。"
 
 #: crates/flequit-ui/ui/views/settings/basic-settings.slint:178
 msgctxt "Settings"
@@ -2355,3 +2295,128 @@ msgstr "{0}の列、{1} 件"
 msgctxt "TaskBoard"
 msgid "Change the status of {0}"
 msgstr "{0}の状態を変更"
+
+#: crates/flequit-ui/ui/views/settings/settings-categories.slint:57
+msgctxt "Settings"
+msgid ""
+"Date time Timezone Format Preset Preview Custom Drag step Calendar Gantt"
+msgstr ""
+"日時 タイムゾーン フォーマット プリセット プレビュー カスタム 刻み時間 カレン"
+"ダー ガント"
+
+#: crates/flequit-ui/ui/views/settings/datetime-settings.slint
+msgctxt "Settings"
+msgid "Drag step"
+msgstr "刻み時間"
+
+#: crates/flequit-ui/ui/views/settings/datetime-settings.slint
+msgctxt "Settings"
+msgid "{0} min"
+msgstr "{0}分"
+
+#: crates/flequit-ui/ui/views/settings/datetime-settings.slint
+msgctxt "Settings"
+msgid "1 hour"
+msgstr "1時間"
+
+#: crates/flequit-ui/ui/views/settings/datetime-settings.slint
+msgctxt "Settings"
+msgid ""
+"How far a drag on the calendar or the Gantt chart moves a start or due date."
+msgstr ""
+"カレンダーとガントチャートで、ドラッグして開始・期限を動かすときの単位です。"
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Calendar"
+msgstr "カレンダー"
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Gantt"
+msgstr "ガント"
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Month"
+msgstr "月"
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Week"
+msgstr "週"
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Day"
+msgstr "日"
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Show by {0}"
+msgstr "{0}単位で表示"
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Previous"
+msgstr "前へ"
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Today"
+msgstr "今日"
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Next"
+msgstr "次へ"
+
+#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+msgctxt "Calendar"
+msgid "{0}, {1}"
+msgstr "{0}、{1}"
+
+#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+msgctxt "Calendar"
+msgid "{0} ({1})"
+msgstr "{0}（{1}）"
+
+#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+msgctxt "Calendar"
+msgid "No tasks"
+msgstr "タスクなし"
+
+#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+msgctxt "Calendar"
+msgid "Open {0}-{1}-{2}"
+msgstr "{0}年{1}月{2}日を開く"
+
+#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+msgctxt "Calendar"
+msgid "+{0} more"
+msgstr "+{0}件"
+
+#: crates/flequit-ui/ui/views/schedule/gantt-view.slint
+msgctxt "Gantt"
+msgid "Expand {0}"
+msgstr "{0}を開く"
+
+#: crates/flequit-ui/ui/views/schedule/gantt-view.slint
+msgctxt "Gantt"
+msgid "Collapse {0}"
+msgstr "{0}を折りたたむ"
+
+#: crates/flequit-ui/ui/views/schedule/gantt-view.slint
+msgctxt "Gantt"
+msgid "{0} {1}"
+msgstr "{1}({0})"
+
+#: crates/flequit-ui/ui/views/schedule/gantt-view.slint
+msgctxt "Gantt"
+msgid "No tasks match your search."
+msgstr "検索条件に一致するタスクはありません。"
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Go to today"
+msgstr "今日へ移動"

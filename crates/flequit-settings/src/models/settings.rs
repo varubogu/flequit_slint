@@ -52,6 +52,11 @@ pub struct Settings {
     /// 項目が無い旧ファイルでは 0 になり、UI 側で既定値（5件）として扱う。
     #[serde(default, alias = "tag_suggestion_count")]
     pub tag_suggestion_count: i32,
+    /// カレンダー・ガントのドラッグで開始・期限を変える刻み（分）
+    ///
+    /// 項目が無い旧ファイルでは 0 になり、UI 側で既定値（15分）として扱う。
+    #[serde(default, alias = "schedule_snap_minutes")]
+    pub schedule_snap_minutes: i32,
     /// タイムゾーン
     pub timezone: String,
     /// カスタム期限フィルタ（値と単位。旧形式の日数配列も読み込める）
@@ -85,7 +90,7 @@ pub struct Settings {
     /// ビューアイテム設定
     #[serde(alias = "view_items")]
     pub view_items: Vec<ViewItem>,
-    /// タスク一覧の表示方法（"list", "grid", "kanban"）
+    /// タスク一覧の表示方法（"list", "grid", "kanban", "calendar", "gantt"）
     ///
     /// 項目が無い旧ファイルでは空文字になり、UI 側でリストとして扱う。
     #[serde(default, alias = "task_view")]
@@ -134,6 +139,7 @@ impl Default for Settings {
             week_start: "sunday".to_string(),
             vim_mode: false,
             tag_suggestion_count: 5,
+            schedule_snap_minutes: 15,
             timezone: "Asia/Tokyo".to_string(),
             custom_due_filters: vec![],
             custom_recurrence_presets: vec![],

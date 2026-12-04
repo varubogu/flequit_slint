@@ -1,7 +1,8 @@
 import { TaskItem, ProjectItem, DueFilterItem, Pane, TaskSort, TaskView, BoardColumn, ColorOption,
          EditorState, TagItem, BookmarkedTagItem, RecurrenceState,
          SearchSuggestion, StatusFilterItem, AddTargetItem, AddTargetProjectItem,
-         TagManagerStart } from "types.slint";
+         TagManagerStart, TaskView, ScheduleScale, ScheduleDay, CalendarBlock,
+         CalendarChip, GanttRow } from "types.slint";
 
 // Application state shared across views.
 //
@@ -103,7 +104,9 @@ export global AppState {
     in-out property <int> quick-add-due-minute;
 
     // --- View ---
-    // How `tasks` is shown. Outside `list`, `tasks` holds top-level tasks only.
+    // How `tasks` is shown. In `grid` and `kanban`, `tasks` holds top-level
+    // tasks only; `calendar` and `gantt` keep the list's rows and draw from
+    // the models of their own below.
     in-out property <TaskView> task-view: TaskView.list;
     // The kanban columns, left to right. Published while the view is `kanban`.
     in-out property <[BoardColumn]> board-columns;
@@ -114,6 +117,21 @@ export global AppState {
     // Completed tasks are listed unless this is cleared; applied on top of
     // the search query by the ViewModel.
     in-out property <bool> show-completed-tasks: true;
+
+    // --- Calendar and Gantt chart ---
+    // Session state owned by the ViewModel: changed through Actions, which
+    // rebuild the models below. They are only filled while the view is shown.
+    in-out property <ScheduleScale> calendar-scale: ScheduleScale.week;
+    in-out property <ScheduleScale> gantt-scale: ScheduleScale.week;
+    // The period shown, already formatted.
+    in-out property <string> schedule-title;
+    // The calendar's columns or month cells, or the Gantt timeline's days.
+    in-out property <[ScheduleDay]> schedule-days;
+    in-out property <[CalendarBlock]> calendar-blocks;
+    in-out property <[CalendarChip]> calendar-chips;
+    in-out property <[GanttRow]> gantt-rows;
+    // Minutes from the shown period's first midnight to now; -1 outside it.
+    in-out property <int> schedule-now: -1;
 
     // --- Drag and drop ---
     // Transient: views write these directly while a row is being dragged, and

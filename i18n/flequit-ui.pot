@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-11-10 23:16+0000\n"
+"POT-Creation-Date: 2026-12-04 04:15+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -186,10 +186,12 @@ msgstr ""
 #: crates/flequit-ui/ui/components/status-select.slint
 #: crates/flequit-ui/ui/components/status-select.slint
 #: crates/flequit-ui/ui/components/status-select.slint
+#: crates/flequit-ui/ui/components/status-select.slint
 msgctxt "Status"
 msgid "Not started"
 msgstr ""
 
+#: crates/flequit-ui/ui/components/status-select.slint
 #: crates/flequit-ui/ui/components/status-select.slint
 #: crates/flequit-ui/ui/components/status-select.slint
 #: crates/flequit-ui/ui/components/status-select.slint
@@ -200,6 +202,7 @@ msgstr ""
 #: crates/flequit-ui/ui/components/status-select.slint
 #: crates/flequit-ui/ui/components/status-select.slint
 #: crates/flequit-ui/ui/components/status-select.slint
+#: crates/flequit-ui/ui/components/status-select.slint
 msgctxt "Status"
 msgid "Waiting"
 msgstr ""
@@ -207,10 +210,12 @@ msgstr ""
 #: crates/flequit-ui/ui/components/status-select.slint
 #: crates/flequit-ui/ui/components/status-select.slint
 #: crates/flequit-ui/ui/components/status-select.slint
+#: crates/flequit-ui/ui/components/status-select.slint
 msgctxt "Status"
 msgid "Completed"
 msgstr ""
 
+#: crates/flequit-ui/ui/components/status-select.slint
 #: crates/flequit-ui/ui/components/status-select.slint
 #: crates/flequit-ui/ui/components/status-select.slint
 #: crates/flequit-ui/ui/components/status-select.slint
@@ -227,6 +232,37 @@ msgctxt "Status"
 msgid "Set status to {0}"
 msgstr ""
 
+#: crates/flequit-ui/ui/components/task-card.slint
+#: crates/flequit-ui/ui/components/task-card.slint
+msgctxt "TaskList"
+msgid "{0} matching subtasks"
+msgstr ""
+
+#: crates/flequit-ui/ui/components/task-card.slint
+#: crates/flequit-ui/ui/components/task-card.slint
+msgctxt "TaskMenu"
+msgid "Edit"
+msgstr ""
+
+#: crates/flequit-ui/ui/components/task-card.slint
+#: crates/flequit-ui/ui/components/task-card.slint
+msgctxt "TaskMenu"
+msgid "Mark as not started"
+msgstr ""
+
+#: crates/flequit-ui/ui/components/task-card.slint
+#: crates/flequit-ui/ui/components/task-card.slint
+msgctxt "TaskMenu"
+msgid "Complete"
+msgstr ""
+
+#: crates/flequit-ui/ui/components/task-card.slint
+#: crates/flequit-ui/ui/components/task-card.slint
+msgctxt "TaskMenu"
+msgid "Delete"
+msgstr ""
+
+#: crates/flequit-ui/ui/components/task-row.slint
 #: crates/flequit-ui/ui/components/task-row.slint
 msgctxt "TaskList"
 msgid "Reorder {0}"
@@ -235,31 +271,6 @@ msgstr ""
 #: crates/flequit-ui/ui/components/task-row.slint
 msgctxt "TaskList"
 msgid "Show subtasks of {0}"
-msgstr ""
-
-#: crates/flequit-ui/ui/components/task-row.slint
-msgctxt "TaskList"
-msgid "{0} matching subtasks"
-msgstr ""
-
-#: crates/flequit-ui/ui/components/task-row.slint
-msgctxt "TaskMenu"
-msgid "Edit"
-msgstr ""
-
-#: crates/flequit-ui/ui/components/task-row.slint
-msgctxt "TaskMenu"
-msgid "Mark as not started"
-msgstr ""
-
-#: crates/flequit-ui/ui/components/task-row.slint
-msgctxt "TaskMenu"
-msgid "Complete"
-msgstr ""
-
-#: crates/flequit-ui/ui/components/task-row.slint
-msgctxt "TaskMenu"
-msgid "Delete"
 msgstr ""
 
 #: crates/flequit-ui/ui/components/task-row.slint
@@ -787,6 +798,99 @@ msgctxt "Shell"
 msgid "Loading…"
 msgstr ""
 
+#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+msgctxt "Calendar"
+msgid "{0}, {1}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+msgctxt "Calendar"
+msgid "{0} ({1})"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+msgctxt "Calendar"
+msgid "Open {0}-{1}-{2}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+msgctxt "Calendar"
+msgid "+{0} more"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+msgctxt "Calendar"
+msgid "No tasks"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/schedule/gantt-view.slint
+msgctxt "Gantt"
+msgid "Expand {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/schedule/gantt-view.slint
+msgctxt "Gantt"
+msgid "Collapse {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/schedule/gantt-view.slint
+msgctxt "Gantt"
+msgid "{0} {1}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/schedule/gantt-view.slint
+msgctxt "Gantt"
+msgid "No tasks match your search."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Month"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Show by {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Week"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Day"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Previous"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Today"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Go to today"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Next"
+msgstr ""
+
 #: crates/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "Account settings"
@@ -1285,6 +1389,31 @@ msgid "Type to narrow the list, then pick an IANA timezone, UTC, or system."
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/datetime-settings.slint
+#: crates/flequit-ui/ui/views/settings/datetime-settings.slint
+msgctxt "Settings"
+msgid "Drag step"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/datetime-settings.slint
+#: crates/flequit-ui/ui/views/settings/datetime-settings.slint
+#: crates/flequit-ui/ui/views/settings/datetime-settings.slint
+#: crates/flequit-ui/ui/views/settings/datetime-settings.slint
+msgctxt "Settings"
+msgid "{0} min"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/datetime-settings.slint
+msgctxt "Settings"
+msgid "1 hour"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/datetime-settings.slint
+msgctxt "Settings"
+msgid ""
+"How far a drag on the calendar or the Gantt chart moves a start or due date."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/datetime-settings.slint
 msgctxt "Settings"
 msgid "Preview date and time"
 msgstr ""
@@ -1408,7 +1537,7 @@ msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/settings-categories.slint
 msgctxt "Settings"
-msgid "Date time Timezone Format Preset Preview Custom"
+msgid "Date time Timezone Format Preset Preview Custom Drag step Calendar Gantt"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/settings-categories.slint
@@ -2326,6 +2455,17 @@ msgctxt "TaskList"
 msgid "Clear the due date of the new task"
 msgstr ""
 
+#: crates/flequit-ui/ui/views/task-list/task-board.slint
+#: crates/flequit-ui/ui/views/task-list/task-board.slint
+msgctxt "TaskBoard"
+msgid "{0} column, {1} tasks"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/task-list/task-board.slint
+msgctxt "TaskBoard"
+msgid "Change the status of {0}"
+msgstr ""
+
 #: crates/flequit-ui/ui/views/task-list/task-list.slint
 msgctxt "TaskList"
 msgid "No tasks match your search."
@@ -2368,6 +2508,36 @@ msgid "Add a task"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
+msgctxt "TaskView"
+msgid "Show as {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
+msgctxt "TaskView"
+msgid "List"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
+msgctxt "TaskView"
+msgid "Grid"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
+msgctxt "TaskView"
+msgid "Kanban"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
+msgctxt "TaskView"
+msgid "Calendar"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
+msgctxt "TaskView"
+msgid "Gantt"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
 msgctxt "Sort"
 msgid "Manual"
 msgstr ""
@@ -2398,34 +2568,4 @@ msgstr ""
 #: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
 msgctxt "Sort"
 msgid "Show completed"
-msgstr ""
-
-#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
-msgctxt "TaskView"
-msgid "Show as {0}"
-msgstr ""
-
-#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
-msgctxt "TaskView"
-msgid "List"
-msgstr ""
-
-#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
-msgctxt "TaskView"
-msgid "Grid"
-msgstr ""
-
-#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
-msgctxt "TaskView"
-msgid "Kanban"
-msgstr ""
-
-#: crates/flequit-ui/ui/views/task-list/task-board.slint
-msgctxt "TaskBoard"
-msgid "{0} column, {1} tasks"
-msgstr ""
-
-#: crates/flequit-ui/ui/views/task-list/task-board.slint
-msgctxt "TaskBoard"
-msgid "Change the status of {0}"
 msgstr ""

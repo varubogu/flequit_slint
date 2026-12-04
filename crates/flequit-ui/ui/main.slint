@@ -12,7 +12,8 @@ import { TaskItem, ProjectItem, TaskListItem, SubTaskItem, AncestorItem, DueFilt
          RecurrenceUnit, RecurrenceMonthlyMode, RecurrenceWeekOfMonth, RecurrenceEnd,
          ReminderUnit, ReminderPresetSetting, SearchSuggestion, SearchSuggestionKind,
          FilterHighlight, FilterKind, QueryEdit, StatusFilterItem, AddTargetItem,
-         AddTargetProjectItem, TagManagerStart } from "globals/types.slint";
+         AddTargetProjectItem, TagManagerStart, ScheduleScale, ScheduleEdge, ScheduleDay,
+         CalendarBlock, CalendarChip, GanttRow, GanttRowKind, GanttSpan } from "globals/types.slint";
 import { Sidebar } from "views/sidebar/sidebar.slint";
 import { ItemEditor } from "views/sidebar/item-editor.slint";
 import { TagManager } from "views/tags/tag-manager.slint";
@@ -32,6 +33,8 @@ export { TaskItem, ProjectItem, TaskListItem, SubTaskItem, AncestorItem, DueFilt
          TaskPriority, TaskSort, TaskView, BoardColumn, EditorKind, Pane, TagItem, BookmarkedTagItem, ThemeMode, Breakpoint,
          SearchSuggestion, SearchSuggestionKind, FilterHighlight, FilterKind, QueryEdit,
          StatusFilterItem, AddTargetItem, AddTargetProjectItem, TagManagerStart }
+export { ScheduleScale, ScheduleEdge, ScheduleDay, CalendarBlock, CalendarChip, GanttRow,
+         GanttRowKind, GanttSpan }
 export { RecurrenceState, RecurrenceUnit, RecurrenceMonthlyMode, RecurrenceWeekOfMonth, RecurrenceEnd }
 export { ReminderUnit, ReminderPresetSetting }
 

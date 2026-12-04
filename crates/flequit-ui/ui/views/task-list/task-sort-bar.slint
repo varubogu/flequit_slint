@@ -92,6 +92,20 @@ component ViewSwitch inherits HorizontalLayout {
         selected: AppState.task-view == TaskView.kanban;
         clicked => { Actions.change-task-view(TaskView.kanban); }
     }
+
+    ViewButton {
+        icon: IconName.calendar;
+        label: @tr("TaskView" => "Calendar");
+        selected: AppState.task-view == TaskView.calendar;
+        clicked => { Actions.change-task-view(TaskView.calendar); }
+    }
+
+    ViewButton {
+        icon: IconName.gantt;
+        label: @tr("TaskView" => "Gantt");
+        selected: AppState.task-view == TaskView.gantt;
+        clicked => { Actions.change-task-view(TaskView.gantt); }
+    }
 }
 
 component SortButtons inherits HorizontalLayout {
@@ -137,10 +151,15 @@ component ShowCompleted inherits CheckBox {
 //
 // The view only changes how the same tasks are shown. "Manual" is the stored
 // order and the only one drag and drop can rearrange; the others are derived
-// views of the same tasks. The checkbox leaves completed tasks out without
-// touching the search query. A narrow window puts the orderings on a second
-// line, since all of it does not fit on one.
+// views of the same tasks. The calendar and the Gantt chart lay tasks out in
+// time, so they have no ordering; their own toolbar (`ScheduleBar`) goes
+// below this one. The checkbox leaves completed tasks out without touching
+// the search query. A narrow window puts the orderings on a second line,
+// since all of it does not fit on one.
 export component TaskSortBar inherits Rectangle {
+    private property <bool> sortable: AppState.task-view != TaskView.calendar
+        && AppState.task-view != TaskView.gantt;
+
     background: Theme.surface;
     height: bar.preferred-height;
 
@@ -151,7 +170,7 @@ export component TaskSortBar inherits Rectangle {
         padding-bottom: Theme.space-xs;
         spacing: Theme.space-xs;
 
-        if !Layout.is-compact: HorizontalLayout {
+        if !Layout.is-compact && root.sortable: HorizontalLayout {
             spacing: Theme.space-sm;
 
             ViewSwitch { }
@@ -163,7 +182,7 @@ export component TaskSortBar inherits Rectangle {
             ShowCompleted { }
         }
 
-        if Layout.is-compact: HorizontalLayout {
+        if Layout.is-compact || !root.sortable: HorizontalLayout {
             spacing: Theme.space-sm;
 
             ViewSwitch { }
@@ -175,6 +194,6 @@ export component TaskSortBar inherits Rectangle {
             ShowCompleted { }
         }
 
-        if Layout.is-compact: SortButtons { }
+        if Layout.is-compact && root.sortable: SortButtons { }
     }
 }

@@ -198,6 +198,9 @@ impl SettingsManager {
         if let Some(tag_suggestion_count) = partial.tag_suggestion_count {
             target.tag_suggestion_count = tag_suggestion_count;
         }
+        if let Some(schedule_snap_minutes) = partial.schedule_snap_minutes {
+            target.schedule_snap_minutes = schedule_snap_minutes;
+        }
         if let Some(timezone) = &partial.timezone {
             target.timezone = timezone.clone();
         }

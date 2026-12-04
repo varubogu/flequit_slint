@@ -16,12 +16,14 @@ use flequit_ui::bindings::BoardColumn;
 use flequit_ui::bindings::DueUnit;
 use flequit_ui::bindings::{
     Actions, AddTargetItem, AddTargetProjectItem, AncestorItem, AppState, AppWindow,
-    BookmarkedTagItem, Capabilities, ColorOption, DueButtonSetting, DueFilterItem, EditorKind,
-    FailedSyncChangeItem, FilterHighlight, FilterKind, Layout, ProjectItem, QueryEdit,
-    RecurrenceEnd, RecurrenceMonthlyMode, RecurrencePresetSetting, RecurrenceState, RecurrenceUnit,
-    RecurrenceWeekOfMonth, ReminderItem, ReminderPresetSetting, ReminderUnit, SearchSuggestion,
-    SearchSuggestionKind, SettingsCategory, SettingsState, SubTaskItem, TagItem, TagManagerStart,
-    TaskItem, TaskListItem, TaskPriority, TaskSort, TaskStatus, TaskView, Theme, ThemeMode,
+    BookmarkedTagItem, CalendarBlock, CalendarChip, Capabilities, ColorOption, DueButtonSetting,
+    DueFilterItem, EditorKind, FailedSyncChangeItem, FilterHighlight, FilterKind, GanttRow,
+    GanttRowKind, GanttSpan, Layout, ProjectItem, QueryEdit, RecurrenceEnd, RecurrenceMonthlyMode,
+    RecurrencePresetSetting, RecurrenceState, RecurrenceUnit, RecurrenceWeekOfMonth, ReminderItem,
+    ReminderPresetSetting, ReminderUnit, ScheduleDay, ScheduleEdge, ScheduleScale,
+    SearchSuggestion, SearchSuggestionKind, SettingsCategory, SettingsState, SubTaskItem, TagItem,
+    TagManagerStart, TaskItem, TaskListItem, TaskPriority, TaskSort, TaskStatus, TaskView, Theme,
+    ThemeMode,
 };
 use i_slint_backend_testing::ElementHandle;
 use slint::{Brush, Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -963,7 +965,10 @@ fn the_settings_dialog_reaches_its_handlers() {
     set_value(&window, "Current date and time format", "%Y/%m/%d");
     assert_eq!(datetime_formats.borrow().as_slice(), ["%Y/%m/%d"]);
     set_value(&window, "Test date and time format", "%d/%m/%Y");
+    // The drag step pushes the custom format below the fold.
+    scroll_settings_to(&window, "Custom format name");
     set_value(&window, "Custom format name", "European");
+    scroll_settings_to(&window, "Add custom format");
     assert!(activate(&window, "Add custom format"));
     assert_eq!(
         custom_formats.borrow().as_slice(),
@@ -1995,6 +2000,8 @@ fn the_view_switch_reaches_its_handler() {
     for (label, expected) in [
         ("Show as Grid", TaskView::Grid),
         ("Show as Kanban", TaskView::Kanban),
+        ("Show as Calendar", TaskView::Calendar),
+        ("Show as Gantt", TaskView::Gantt),
         ("Show as List", TaskView::List),
     ] {
         assert!(
@@ -2119,10 +2126,15 @@ fn a_long_grid_only_instantiates_visible_cards() {
             .global::<AppState>()
             .set_tasks(ModelRc::new(VecModel::from(tasks)));
         settle();
+        // The query reaches a card more than once when it sits in a nested
+        // repeater, so cards are told apart by their labels, not counted.
         i_slint_backend_testing::ElementQuery::from_root(&window)
             .match_descendants()
             .match_accessible_role(i_slint_backend_testing::AccessibleRole::ListItem)
             .find_all()
+            .into_iter()
+            .filter_map(|card| card.accessible_label())
+            .collect::<std::collections::HashSet<_>>()
             .len()
     };
 
@@ -2272,6 +2284,265 @@ fn the_narrow_board_shows_one_column_at_a_time() {
             .any(|label| label == "Change the status of Buy milk")
     );
     resize(&window, 1200.0, 800.0);
+}
+
+/// Seven days from Monday 5 October 2026, as the ViewModel publishes them.
+fn schedule_week() -> ModelRc<ScheduleDay> {
+    ModelRc::new(VecModel::from(
+        (0..7)
+            .map(|offset| ScheduleDay {
+                year: 2026,
+                month: 10,
+                day: 5 + offset,
+                weekday: (1 + offset) % 7,
+                today: offset == 0,
+                in_month: true,
+                count: 0,
+            })
+            .collect::<Vec<_>>(),
+    ))
+}
+
+type ScheduleLog = Rc<RefCell<Vec<(String, ScheduleEdge, i32)>>>;
+
+fn record_reschedules(window: &AppWindow) -> ScheduleLog {
+    let seen: ScheduleLog = Rc::new(RefCell::new(Vec::new()));
+    let log = Rc::clone(&seen);
+    window
+        .global::<Actions>()
+        .on_reschedule_task(move |task_id, edge, offset| {
+            log.borrow_mut().push((task_id.to_string(), edge, offset))
+        });
+    seen
+}
+
+fn record_selections(window: &AppWindow) -> Rc<RefCell<Vec<String>>> {
+    let seen = Rc::new(RefCell::new(Vec::<String>::new()));
+    let log = Rc::clone(&seen);
+    window
+        .global::<Actions>()
+        .on_select_task(move |task_id| log.borrow_mut().push(task_id.to_string()));
+    seen
+}
+
+fn the_calendar_reaches_its_handlers() {
+    let window = window_with_content();
+    window
+        .global::<SettingsState>()
+        .set_schedule_snap_minutes(15);
+    let state = window.global::<AppState>();
+    state.set_task_view(TaskView::Calendar);
+    state.set_calendar_scale(ScheduleScale::Week);
+    state.set_schedule_days(schedule_week());
+    state.set_calendar_blocks(ModelRc::new(VecModel::from(vec![CalendarBlock {
+        task_id: SharedString::from("t1"),
+        title: SharedString::from("Buy milk"),
+        parent_title: SharedString::default(),
+        column: 1,
+        start_minute: 9 * 60,
+        end_minute: 10 * 60,
+        task_start: 1440 + 9 * 60,
+        task_end: 1440 + 10 * 60,
+        first: true,
+        last: true,
+        lane: 0,
+        lanes: 1,
+        time_label: SharedString::from("09:00–10:00"),
+        completed: false,
+        occurrence: false,
+        color: Brush::default(),
+        has_color: false,
+    }])));
+    let selected = record_selections(&window);
+    let moved = record_reschedules(&window);
+    let scales = Rc::new(RefCell::new(Vec::<ScheduleScale>::new()));
+    let steps = Rc::new(RefCell::new(Vec::<i32>::new()));
+    let days = Rc::new(RefCell::new(Vec::<(i32, i32, i32)>::new()));
+    {
+        let actions = window.global::<Actions>();
+        let scales = Rc::clone(&scales);
+        actions.on_change_schedule_scale(move |scale| scales.borrow_mut().push(scale));
+        let steps = Rc::clone(&steps);
+        actions.on_step_schedule(move |delta| steps.borrow_mut().push(delta));
+        let days = Rc::clone(&days);
+        actions.on_open_calendar_day(move |y, m, d| days.borrow_mut().push((y, m, d)));
+    }
+
+    let block = "Buy milk, 09:00–10:00";
+    assert!(
+        activate(&window, block),
+        "the calendar block is not reachable; visible labels: {:?}",
+        accessible_labels(&window)
+    );
+    assert_eq!(selected.borrow().as_slice(), ["t1"]);
+
+    // Keyboard equivalents of dragging the block by one step.
+    assert!(adjust(&window, block, true));
+    assert!(adjust(&window, block, false));
+    assert_eq!(
+        moved.borrow().as_slice(),
+        [
+            ("t1".to_string(), ScheduleEdge::Move, 1440 + 9 * 60 + 15),
+            ("t1".to_string(), ScheduleEdge::Move, 1440 + 9 * 60 - 15),
+        ]
+    );
+
+    assert!(activate(&window, "Open 2026-10-6"));
+    assert_eq!(days.borrow().as_slice(), [(2026, 10, 6)]);
+
+    for (label, expected) in [
+        ("Show by Month", ScheduleScale::Month),
+        ("Show by Day", ScheduleScale::Day),
+        ("Show by Week", ScheduleScale::Week),
+    ] {
+        assert!(activate(&window, label), "{label:?} is not reachable");
+        assert_eq!(scales.borrow().last(), Some(&expected));
+    }
+    assert!(activate_button(&window, "Previous"));
+    assert!(activate_button(&window, "Go to today"));
+    assert!(activate_button(&window, "Next"));
+    assert_eq!(steps.borrow().as_slice(), [-1, 0, 1]);
+
+    // The month grid lists the same task in its cell, named with the task
+    // it sits under when it is a subtask.
+    state.set_calendar_scale(ScheduleScale::Month);
+    state.set_calendar_chips(ModelRc::new(VecModel::from(vec![CalendarChip {
+        task_id: SharedString::from("t1"),
+        title: SharedString::from("Buy milk"),
+        parent_title: SharedString::from("Errands"),
+        cell: 1,
+        slot: 0,
+        time_label: SharedString::from("09:00"),
+        completed: false,
+        occurrence: false,
+        color: Brush::default(),
+        has_color: false,
+    }])));
+    settle();
+    assert!(
+        activate(&window, "Buy milk (Errands), 09:00"),
+        "the month chip is not reachable; visible labels: {:?}",
+        accessible_labels(&window)
+    );
+    assert_eq!(selected.borrow().last().map(String::as_str), Some("t1"));
+}
+
+fn the_narrow_week_lists_tasks_day_by_day() {
+    let window = window_with_content();
+    resize(&window, 400.0, 800.0);
+    window
+        .global::<SettingsState>()
+        .set_schedule_snap_minutes(15);
+    let state = window.global::<AppState>();
+    state.set_task_view(TaskView::Calendar);
+    state.set_calendar_scale(ScheduleScale::Week);
+    state.set_schedule_days(schedule_week());
+    state.set_calendar_blocks(ModelRc::new(VecModel::from(vec![CalendarBlock {
+        task_id: SharedString::from("t2"),
+        title: SharedString::from("Draft"),
+        parent_title: SharedString::from("Write"),
+        column: 1,
+        start_minute: 10 * 60,
+        end_minute: 10 * 60,
+        task_start: 1440 + 10 * 60,
+        task_end: 1440 + 10 * 60,
+        first: true,
+        last: true,
+        lane: 0,
+        lanes: 1,
+        time_label: SharedString::from("10:00"),
+        completed: false,
+        occurrence: false,
+        color: Brush::default(),
+        has_color: false,
+    }])));
+    settle();
+    let selected = record_selections(&window);
+    let moved = record_reschedules(&window);
+    let days = Rc::new(RefCell::new(Vec::<(i32, i32, i32)>::new()));
+    {
+        let days = Rc::clone(&days);
+        window
+            .global::<Actions>()
+            .on_open_calendar_day(move |y, m, d| days.borrow_mut().push((y, m, d)));
+    }
+
+    // A subtask is listed under its day with its parent's name.
+    let row = "Draft (Write), 10:00";
+    assert!(
+        activate(&window, row),
+        "the week list row is not reachable; visible labels: {:?}",
+        accessible_labels(&window)
+    );
+    assert_eq!(selected.borrow().as_slice(), ["t2"]);
+    assert!(adjust(&window, row, true));
+    assert_eq!(
+        moved.borrow().as_slice(),
+        [("t2".to_string(), ScheduleEdge::Move, 1440 + 10 * 60 + 15)]
+    );
+
+    assert!(activate(&window, "Open 2026-10-11"));
+    assert_eq!(days.borrow().as_slice(), [(2026, 10, 11)]);
+    resize(&window, 1200.0, 800.0);
+}
+
+fn the_gantt_chart_reaches_its_handlers() {
+    let window = window_with_content();
+    window
+        .global::<SettingsState>()
+        .set_schedule_snap_minutes(30);
+    let state = window.global::<AppState>();
+    state.set_task_view(TaskView::Gantt);
+    state.set_schedule_days(schedule_week());
+    let row = |kind, id: &str, key: &str, title: &str, depth| GanttRow {
+        kind,
+        id: SharedString::from(id),
+        key: SharedString::from(key),
+        title: SharedString::from(title),
+        depth,
+        collapsible: kind != GanttRowKind::Task,
+        collapsed: false,
+        dimmed: false,
+        has_bar: true,
+        start: 9 * 60,
+        end: 10 * 60,
+        completed: false,
+        occurrences: ModelRc::new(VecModel::<GanttSpan>::default()),
+        color: Brush::default(),
+        has_color: false,
+    };
+    state.set_gantt_rows(ModelRc::new(VecModel::from(vec![
+        row(GanttRowKind::Project, "p1", "project:p1", "My Tasks", 0),
+        row(GanttRowKind::Task, "t1", "task:t1", "Buy milk", 1),
+    ])));
+    let selected = record_selections(&window);
+    let moved = record_reschedules(&window);
+    let folded = Rc::new(RefCell::new(Vec::<String>::new()));
+    {
+        let folded = Rc::clone(&folded);
+        window
+            .global::<Actions>()
+            .on_toggle_gantt_row(move |key| folded.borrow_mut().push(key.to_string()));
+    }
+
+    assert!(
+        activate(&window, "Collapse My Tasks"),
+        "the fold toggle is not reachable; visible labels: {:?}",
+        accessible_labels(&window)
+    );
+    assert_eq!(folded.borrow().as_slice(), ["project:p1"]);
+
+    assert!(activate_button(&window, "Buy milk"));
+    assert_eq!(selected.borrow().as_slice(), ["t1"]);
+
+    // The bar moves by one drag step; the name beside it does not move.
+    for element in ElementHandle::find_by_accessible_label(&window, "Buy milk") {
+        element.invoke_accessible_increment_action();
+    }
+    assert_eq!(
+        moved.borrow().as_slice(),
+        [("t1".to_string(), ScheduleEdge::Move, 9 * 60 + 30)]
+    );
 }
 
 /// Activates the first button carrying `label`, skipping plain text that
@@ -3359,6 +3630,9 @@ fn the_shell_responds_to_user_actions() {
     the_tag_manager_opens_on_one_tag();
     the_sort_bar_reaches_its_handler();
     the_completed_checkbox_reaches_its_handler();
+    the_calendar_reaches_its_handlers();
+    the_narrow_week_lists_tasks_day_by_day();
+    the_gantt_chart_reaches_its_handlers();
     the_drag_handle_reaches_its_handler();
     the_view_switch_reaches_its_handler();
     grid_cards_reach_their_handlers();

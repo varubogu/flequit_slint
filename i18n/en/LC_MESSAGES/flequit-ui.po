@@ -69,7 +69,6 @@ msgctxt "DateTimePicker"
 msgid "Select due date"
 msgstr "Select due date"
 
-
 #: crates/flequit-ui/ui/components/date-time-picker.slint:47
 msgctxt "DateTimePicker"
 msgid "Not set"
@@ -601,10 +600,6 @@ msgid "Not started"
 msgstr "Not started"
 
 #: crates/flequit-ui/ui/views/task-detail/task-detail.slint:263
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:263
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:263
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:263
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:263
 msgctxt "Status"
 msgid "Set status to {0}"
 msgstr "Set status to {0}"
@@ -634,9 +629,6 @@ msgctxt "Priority"
 msgid "None"
 msgstr "None"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:316
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:316
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:316
 #: crates/flequit-ui/ui/views/task-detail/task-detail.slint:316
 msgctxt "Priority"
 msgid "Set priority to {0}"
@@ -722,7 +714,6 @@ msgctxt "TaskDetail"
 msgid "Select start date"
 msgstr "Select start date"
 
-
 #: crates/flequit-ui/ui/views/task-detail/task-detail.slint:170
 msgctxt "TaskDetail"
 msgid "End"
@@ -804,37 +795,12 @@ msgid "Add reminder preset"
 msgstr "Add reminder preset"
 
 msgctxt "Settings"
-msgid "Basic Language Week start Due filters Custom due days Reminder presets Recurrence Platform features Tag suggestions"
-msgstr "Basic Language Week start Due filters Custom due days Reminder presets Recurrence Platform features Tag suggestions"
-
-msgctxt "TaskDetail"
-msgid "30 minutes before start"
-msgstr "30 minutes before start"
-
-#: crates/flequit-ui/ui/views/task-detail/reminder-editor.slint:74
-msgctxt "TaskDetail"
-msgid "1 hour before start"
-msgstr "1 hour before start"
-
-#: crates/flequit-ui/ui/views/task-detail/reminder-editor.slint:81
-msgctxt "TaskDetail"
-msgid "1 day before start"
-msgstr "1 day before start"
-
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:288
-msgctxt "TaskDetail"
-msgid "30 minutes before due"
-msgstr "30 minutes before due"
-
-#: crates/flequit-ui/ui/views/task-detail/reminder-editor.slint:102
-msgctxt "TaskDetail"
-msgid "1 hour before due"
-msgstr "1 hour before due"
-
-#: crates/flequit-ui/ui/views/task-detail/reminder-editor.slint:109
-msgctxt "TaskDetail"
-msgid "1 day before due"
-msgstr "1 day before due"
+msgid ""
+"Basic Language Week start Due filters Custom due days Reminder presets "
+"Recurrence Platform features Tag suggestions"
+msgstr ""
+"Basic Language Week start Due filters Custom due days Reminder presets "
+"Recurrence Platform features Tag suggestions"
 
 #: crates/flequit-ui/ui/views/task-detail/reminder-editor.slint:140
 msgctxt "TaskDetail"
@@ -850,7 +816,6 @@ msgstr "Add a reminder"
 msgctxt "TaskDetail"
 msgid "Select reminder date"
 msgstr "Select reminder date"
-
 
 #: crates/flequit-ui/ui/views/task-detail/task-detail.slint:253
 msgctxt "TaskDetail"
@@ -918,7 +883,6 @@ msgid "Open subtask {0}"
 msgstr "Open subtask {0}"
 
 #: crates/flequit-ui/ui/views/task-detail/task-detail.slint:523
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:523
 msgctxt "TaskDetail"
 msgid "Add a subtask"
 msgstr "Add a subtask"
@@ -954,7 +918,6 @@ msgid "Add your first task"
 msgstr "Add your first task"
 
 #: crates/flequit-ui/ui/views/task-list/task-list.slint:138
-#: crates/flequit-ui/ui/views/task-list/task-list.slint:138
 msgctxt "TaskList"
 msgid "Add a task"
 msgstr "Add a task"
@@ -964,9 +927,6 @@ msgctxt "Sort"
 msgid "Manual"
 msgstr "Manual"
 
-#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint:56
-#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint:56
-#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint:56
 #: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint:56
 msgctxt "Sort"
 msgid "Sort by {0}"
@@ -1002,7 +962,6 @@ msgctxt "Settings"
 msgid "Account type"
 msgstr "Account type"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint:25
 #: crates/flequit-ui/ui/views/settings/account-settings.slint:25
 msgctxt "Settings"
 msgid "Local account"
@@ -1089,7 +1048,6 @@ msgid "Default font"
 msgstr "Default font"
 
 #: crates/flequit-ui/ui/views/settings/appearance-settings.slint:64
-#: crates/flequit-ui/ui/views/settings/appearance-settings.slint:64
 msgctxt "Settings"
 msgid "Font size"
 msgstr "Font size"
@@ -1135,12 +1093,10 @@ msgid "Black background color"
 msgstr "Black background color"
 
 #: crates/flequit-ui/ui/views/settings/datetime-settings.slint:44
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:44
 msgctxt "Settings"
 msgid "Date and time"
 msgstr "Date and time"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:48
 #: crates/flequit-ui/ui/views/settings/datetime-settings.slint:48
 msgctxt "Settings"
 msgid "Timezone"
@@ -1166,14 +1122,11 @@ msgctxt "Settings"
 msgid "Select preview date"
 msgstr "Select preview date"
 
-
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:92
 #: crates/flequit-ui/ui/views/settings/datetime-settings.slint:92
 msgctxt "Settings"
 msgid "Current date and time format"
 msgstr "Current date and time format"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:101
 #: crates/flequit-ui/ui/views/settings/datetime-settings.slint:101
 msgctxt "Settings"
 msgid "Unable to preview this format"
@@ -1184,7 +1137,6 @@ msgctxt "Settings"
 msgid "Copy current format to test"
 msgstr "Copy current format to test"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:116
 #: crates/flequit-ui/ui/views/settings/datetime-settings.slint:116
 msgctxt "Settings"
 msgid "Test format preset"
@@ -1205,7 +1157,6 @@ msgctxt "Settings"
 msgid "Rename custom format"
 msgstr "Rename custom format"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:155
 #: crates/flequit-ui/ui/views/settings/datetime-settings.slint:155
 msgctxt "Settings"
 msgid "Custom format name"
@@ -1467,24 +1418,9 @@ msgid "This device supports choosing any export folder."
 msgstr "This device supports choosing any export folder."
 
 #: crates/flequit-ui/ui/views/settings/settings-categories.slint:50
-#: crates/flequit-ui/ui/views/settings/settings-categories.slint:50
 msgctxt "Settings"
 msgid "Search settings"
 msgstr "Search settings"
-
-#: crates/flequit-ui/ui/views/settings/settings-categories.slint:56
-msgctxt "Settings"
-msgid ""
-"Basic Language Week start Due filters Custom due days Recurrence Platform "
-"features"
-msgstr ""
-"Basic Language Week start Due filters Custom due days Recurrence Platform "
-"features"
-
-#: crates/flequit-ui/ui/views/settings/settings-categories.slint:57
-msgctxt "Settings"
-msgid "Date time Timezone Format Preset Preview Custom"
-msgstr "Date time Timezone Format Preset Preview Custom"
 
 #: crates/flequit-ui/ui/views/settings/settings-categories.slint:58
 msgctxt "Settings"
@@ -1561,7 +1497,6 @@ msgctxt "Tags"
 msgid "Edit tag {0}"
 msgstr "Edit tag {0}"
 
-#: crates/flequit-ui/ui/views/tags/tag-manager.slint:157
 #: crates/flequit-ui/ui/views/tags/tag-manager.slint:157
 msgctxt "Tags"
 msgid "Tag name"
@@ -1643,7 +1578,6 @@ msgid "Edit list"
 msgstr "Edit list"
 
 #: crates/flequit-ui/ui/views/sidebar/item-editor.slint:87
-#: crates/flequit-ui/ui/views/sidebar/item-editor.slint:87
 msgctxt "Editor"
 msgid "Name"
 msgstr "Name"
@@ -1703,11 +1637,6 @@ msgctxt "Sidebar"
 msgid "New project"
 msgstr "New project"
 
-#: crates/flequit-ui/ui/views/sidebar/sidebar.slint:106
-msgctxt "Sidebar"
-msgid "Tags"
-msgstr "Tags"
-
 #: crates/flequit-ui/ui/views/sidebar/sidebar.slint:115
 msgctxt "Sidebar"
 msgid "Manage tags"
@@ -1728,7 +1657,6 @@ msgctxt "Sidebar"
 msgid "Expand {0}"
 msgstr "Expand {0}"
 
-#: crates/flequit-ui/ui/views/sidebar/project-row.slint:99
 #: crates/flequit-ui/ui/views/sidebar/project-row.slint:99
 msgctxt "Sidebar"
 msgid "Edit {0}"
@@ -2011,8 +1939,12 @@ msgid "Data sync"
 msgstr "Data sync"
 
 msgctxt "Settings"
-msgid "Changes are saved on this device first and then added to the sync history in the background."
-msgstr "Changes are saved on this device first and then added to the sync history in the background."
+msgid ""
+"Changes are saved on this device first and then added to the sync history in "
+"the background."
+msgstr ""
+"Changes are saved on this device first and then added to the sync history in "
+"the background."
 
 msgctxt "Settings"
 msgid "The sync history is not used with the current storage settings."
@@ -2043,8 +1975,10 @@ msgid "Queued again: {0}"
 msgstr "Queued again: {0}"
 
 msgctxt "Settings"
-msgid "Not queued because newer changes to the same data were already added: {0}"
-msgstr "Not queued because newer changes to the same data were already added: {0}"
+msgid ""
+"Not queued because newer changes to the same data were already added: {0}"
+msgstr ""
+"Not queued because newer changes to the same data were already added: {0}"
 
 msgctxt "Settings"
 msgid "Changes that could not be added"
@@ -2295,8 +2229,12 @@ msgstr "Name for {0}"
 
 #: crates/flequit-ui/ui/views/settings/basic-settings.slint:77
 msgctxt "Settings"
-msgid "Type a name to call a filter what you usually call it. Leave it empty to use the default name."
-msgstr "Type a name to call a filter what you usually call it. Leave it empty to use the default name."
+msgid ""
+"Type a name to call a filter what you usually call it. Leave it empty to use "
+"the default name."
+msgstr ""
+"Type a name to call a filter what you usually call it. Leave it empty to use "
+"the default name."
 
 #: crates/flequit-ui/ui/views/settings/basic-settings.slint:178
 msgctxt "Settings"
@@ -2357,3 +2295,127 @@ msgstr "{0} column, {1} tasks"
 msgctxt "TaskBoard"
 msgid "Change the status of {0}"
 msgstr "Change the status of {0}"
+
+#: crates/flequit-ui/ui/views/settings/settings-categories.slint:57
+msgctxt "Settings"
+msgid ""
+"Date time Timezone Format Preset Preview Custom Drag step Calendar Gantt"
+msgstr ""
+"Date time Timezone Format Preset Preview Custom Drag step Calendar Gantt"
+
+#: crates/flequit-ui/ui/views/settings/datetime-settings.slint
+msgctxt "Settings"
+msgid "Drag step"
+msgstr "Drag step"
+
+#: crates/flequit-ui/ui/views/settings/datetime-settings.slint
+msgctxt "Settings"
+msgid "{0} min"
+msgstr "{0} min"
+
+#: crates/flequit-ui/ui/views/settings/datetime-settings.slint
+msgctxt "Settings"
+msgid "1 hour"
+msgstr "1 hour"
+
+#: crates/flequit-ui/ui/views/settings/datetime-settings.slint
+msgctxt "Settings"
+msgid ""
+"How far a drag on the calendar or the Gantt chart moves a start or due date."
+msgstr ""
+"How far a drag on the calendar or the Gantt chart moves a start or due date."
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Calendar"
+msgstr "Calendar"
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Gantt"
+msgstr "Gantt"
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Month"
+msgstr "Month"
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Week"
+msgstr "Week"
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Day"
+msgstr "Day"
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Show by {0}"
+msgstr "Show by {0}"
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Previous"
+msgstr "Previous"
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Today"
+msgstr "Today"
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Next"
+msgstr "Next"
+
+#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+msgctxt "Calendar"
+msgid "{0}, {1}"
+msgstr "{0}, {1}"
+
+#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+msgctxt "Calendar"
+msgid "{0} ({1})"
+msgstr "{0} ({1})"
+
+#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+msgctxt "Calendar"
+msgid "No tasks"
+msgstr "No tasks"
+
+#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+msgctxt "Calendar"
+msgid "Open {0}-{1}-{2}"
+msgstr "Open {0}-{1}-{2}"
+
+#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+msgctxt "Calendar"
+msgid "+{0} more"
+msgstr "+{0} more"
+
+#: crates/flequit-ui/ui/views/schedule/gantt-view.slint
+msgctxt "Gantt"
+msgid "Expand {0}"
+msgstr "Expand {0}"
+
+#: crates/flequit-ui/ui/views/schedule/gantt-view.slint
+msgctxt "Gantt"
+msgid "Collapse {0}"
+msgstr "Collapse {0}"
+
+#: crates/flequit-ui/ui/views/schedule/gantt-view.slint
+msgctxt "Gantt"
+msgid "{0} {1}"
+msgstr "{0} {1}"
+
+#: crates/flequit-ui/ui/views/schedule/gantt-view.slint
+msgctxt "Gantt"
+msgid "No tasks match your search."
+msgstr "No tasks match your search."
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Go to today"
+msgstr "Go to today"

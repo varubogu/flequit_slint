@@ -69,6 +69,7 @@ use crate::viewmodels::settings::{SearchMemory, SettingsStore, SettingsViewModel
 mod board;
 mod deletion;
 mod query;
+mod schedule;
 mod sync_diagnostics;
 use crate::viewmodels::tag_editor;
 use crate::viewmodels::tag_suggestion;
@@ -223,6 +224,9 @@ struct SharedState {
     pending_deletion: Option<deletion::PendingDeletion>,
     /// Numbers deletions, so a timer can tell whether its own is still pending.
     deletion_token: u64,
+    /// Which of the list, the calendar and the Gantt chart is shown, and
+    /// around which date. Session state, like `task_sort`.
+    schedule: schedule::ScheduleView,
 }
 
 /// The occurrence a completed repeating task handed its series on to.
@@ -244,6 +248,19 @@ enum SeriesStep {
 }
 
 impl SharedState {
+    /// Shows the task list as `view` and saves the choice for the next start.
+    /// Returns whether it changed.
+    fn switch_task_view(&mut self, view: TaskView) -> bool {
+        if self.task_view == view {
+            return false;
+        }
+        self.task_view = view;
+        if let Some(memory) = &self.search_memory {
+            memory.remember_task_view(view);
+        }
+        true
+    }
+
     /// Locates the project a task (at any depth) belongs to, using the cached
     /// tree.
     fn project_of_task(&self, task_id: &str) -> Option<ProjectId> {
@@ -563,6 +580,13 @@ where
         self.bind_datetime_settings(window);
         self.bind_task_mutations(window);
         self.bind_task_ordering(window);
+        schedule::bind(
+            window,
+            &self.state,
+            &self.repositories,
+            &self.runtime,
+            self.timezone,
+        );
         self.bind_recurrence(window);
         self.bind_reminders(window);
         self.bind_project_management(window);
@@ -1373,8 +1397,9 @@ where
             });
         }
 
-        // The view only changes how the same tasks are shown, but outside the
-        // list the rows are top-level tasks only, so the model is rebuilt.
+        // The view only changes how the same tasks are shown, but the grid and
+        // the kanban list top-level tasks only, and the calendar and the Gantt
+        // chart build models of their own, so the task model is rebuilt.
         {
             let view = self.state.lock().expect("shared state poisoned").task_view;
             window.global::<AppState>().set_task_view(view);
@@ -1383,16 +1408,12 @@ where
             let state = Arc::clone(&self.state);
             let timezone = self.timezone;
             actions.on_change_task_view(move |view| {
-                let memory = {
-                    let mut guard = state.lock().expect("shared state poisoned");
-                    if guard.task_view == view {
-                        return;
-                    }
-                    guard.task_view = view;
-                    guard.search_memory.clone()
-                };
-                if let Some(memory) = memory {
-                    memory.remember_task_view(view);
+                let changed = state
+                    .lock()
+                    .expect("shared state poisoned")
+                    .switch_task_view(view);
+                if !changed {
+                    return;
                 }
                 let Some(window) = weak.upgrade() else { return };
                 window.global::<AppState>().set_task_view(view);
@@ -3632,8 +3653,17 @@ fn spawn_task_patch<R>(
         report_error(weak, "input.malformed-id");
         return;
     };
+    // The rows already show the edit; the calendar and the Gantt chart are
+    // drawn from the cached tree, so it takes the edit too.
+    let cached = schedule::patch_cached(
+        &mut state.lock().expect("shared state poisoned"),
+        &task_id,
+        &patch,
+    );
+    schedule::refresh_later(weak, state);
 
     let weak = weak.clone();
+    let state = Arc::clone(state);
     let repositories = Arc::clone(repositories);
     runtime.spawn(async move {
         let result = task_facades::update_task(
@@ -3648,6 +3678,10 @@ fn spawn_task_patch<R>(
         if let Err(error) = result {
             let ui_error = UiError::from(error);
             tracing::error!(%ui_error, %task_id, "failed to update task");
+            if let Some(cached) = cached {
+                schedule::unpatch_cached(&mut state.lock().expect("shared state poisoned"), cached);
+                schedule::refresh_later(&weak, &state);
+            }
             rollback_task_row(&weak, snapshot);
             report_error(&weak, ui_error.code());
         }

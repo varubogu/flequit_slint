@@ -13,6 +13,9 @@ import { TaskGrid } from "task-grid.slint";
 import { TaskBoard } from "task-board.slint";
 import { AddTargetPicker } from "add-target-picker.slint";
 import { QuickAddDue } from "quick-add-due.slint";
+import { ScheduleBar } from "../schedule/schedule-bar.slint";
+import { CalendarView } from "../schedule/calendar-view.slint";
+import { GanttView } from "../schedule/gantt-view.slint";
 
 // Task list pane: the sort bar, the tasks in the chosen view, and quick add.
 export component TaskListView inherits Rectangle {
@@ -20,6 +23,10 @@ export component TaskListView inherits Rectangle {
     forward-focus: keyboard-focus;
 
     private property <int> focus-list-request: AppState.focus-list-request;
+    // The calendar and the Gantt chart lay tasks out in time and have their
+    // own toolbar and empty state.
+    private property <bool> draws-time: AppState.task-view == TaskView.calendar
+        || AppState.task-view == TaskView.gantt;
 
     changed focus-list-request => { keyboard-focus.focus(); }
 
@@ -96,7 +103,9 @@ export component TaskListView inherits Rectangle {
 
         TaskSortBar { }
 
-        // The same tasks, shown one of three ways. A row or card pressed in
+        if root.draws-time: ScheduleBar { }
+
+        // The same tasks, shown one of five ways. A row or card pressed in
         // any of them hands the focus to the list, as a click on its
         // background does, so the quick-add field gives it up.
         if AppState.task-view == TaskView.list: TaskRows {
@@ -114,7 +123,15 @@ export component TaskListView inherits Rectangle {
             request-focus => { keyboard-focus.focus(); }
         }
 
-        if AppState.tasks.length == 0 && !AppState.loading: Rectangle {
+        if AppState.task-view == TaskView.calendar: CalendarView {
+            vertical-stretch: 1;
+        }
+
+        if AppState.task-view == TaskView.gantt: GanttView {
+            vertical-stretch: 1;
+        }
+
+        if !root.draws-time && AppState.tasks.length == 0 && !AppState.loading: Rectangle {
             vertical-stretch: 1;
 
             VerticalLayout {
