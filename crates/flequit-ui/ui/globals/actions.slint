@@ -4,7 +4,8 @@
 // Views must not mutate AppState for those cases.
 
 import { DueUnit, FilterKind, ParsedDateTime, QueryEdit, RecurrenceState, RecurrenceUnit,
-         ReminderUnit, SettingsCategory, TaskPriority, TaskSort, TaskStatus } from "types.slint";
+         ReminderUnit, ScheduleEdge, ScheduleScale, SettingsCategory, TaskPriority, TaskSort,
+         TaskStatus, TaskView } from "types.slint";
 import { ThemeMode } from "theme.slint";
 
 export global Actions {
@@ -76,6 +77,21 @@ export global Actions {
     // Takes a task out of its list, leaving it directly under its project.
     callback move-task-to-project(string /* task_id */);
 
+    // --- Calendar and Gantt chart ---
+    callback change-task-view(TaskView /* view */);
+    // The scale of whichever of the calendar and the Gantt chart is shown.
+    callback change-schedule-scale(ScheduleScale /* scale */);
+    // One period back (-1) or on (1); 0 returns to the one holding today.
+    callback step-schedule(int /* delta */);
+    // Opens the calendar's day view on that date.
+    callback open-calendar-day(int /* year */, int /* month */, int /* day */);
+    // Folds or unfolds a Gantt row (`GanttRow.key`).
+    callback toggle-gantt-row(string /* key */);
+    // A drag let go of a task's middle or edge at `offset`: minutes from the
+    // shown period's first midnight, already rounded to the drag step. Rust
+    // works out the new dates and saves them.
+    callback reschedule-task(string /* task_id */, ScheduleEdge /* edge */, int /* offset */);
+
     // --- Recurrence ---
     // Fills in `AppState.recurrence` from the task's rule and opens the editor.
     callback open-recurrence(string /* task_id */);
@@ -139,6 +155,7 @@ export global Actions {
     callback update-week-start(string /* week_start */);
     callback update-vim-mode(bool /* enabled */);
     callback update-tag-suggestion-count(int /* count */);
+    callback update-schedule-snap-minutes(int /* minutes */);
     callback update-due-button(string /* key */, bool /* visible */);
     callback add-custom-due-filter(int /* value */, DueUnit /* unit */);
     callback remove-custom-due-filter(int /* value */, DueUnit /* unit */);

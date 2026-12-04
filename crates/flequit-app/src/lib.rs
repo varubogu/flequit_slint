@@ -258,6 +258,7 @@ fn to_user_settings(settings: &Settings) -> UserSettings {
         week_start: settings.week_start.clone(),
         vim_mode: settings.vim_mode,
         tag_suggestion_count: settings.tag_suggestion_count,
+        schedule_snap_minutes: settings.schedule_snap_minutes,
         timezone: settings.timezone.clone(),
         datetime_format: to_datetime_format_preference(&settings.datetime_format),
         datetime_formats: settings
@@ -313,6 +314,7 @@ fn apply_user_settings(stored: &mut Settings, settings: UserSettings) {
     stored.week_start = settings.week_start;
     stored.vim_mode = settings.vim_mode;
     stored.tag_suggestion_count = settings.tag_suggestion_count;
+    stored.schedule_snap_minutes = settings.schedule_snap_minutes;
     stored.timezone = settings.timezone;
     stored.datetime_format = from_datetime_format_preference(settings.datetime_format);
     stored.datetime_formats = settings
@@ -679,6 +681,23 @@ mod tests {
 
         assert_eq!(restored.search_query, "(@due:today | @project:{p1}) -#hold");
         assert_eq!(restored.recent_add_targets, ["l2", "l1"]);
+    }
+
+    #[test]
+    fn the_drag_step_survives_a_restart_and_an_old_file_gets_the_default() {
+        let mut stored = Settings::default();
+        let settings = UserSettings {
+            schedule_snap_minutes: 30,
+            ..to_user_settings(&stored)
+        };
+
+        apply_user_settings(&mut stored, settings);
+        assert_eq!(stored.schedule_snap_minutes, 30);
+        assert_eq!(to_user_settings(&stored).schedule_snap_minutes, 30);
+
+        // A file written before the setting existed reads it as 0.
+        stored.schedule_snap_minutes = 0;
+        assert_eq!(to_user_settings(&stored).schedule_snap_minutes, 15);
     }
 
     #[test]

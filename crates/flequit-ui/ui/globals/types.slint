@@ -14,6 +14,108 @@ export enum Pane { list, detail }
 // drag and drop rearranges; the others are derived and cannot be dragged.
 export enum TaskSort { manual, due, priority, title }
 
+// How the task-list pane draws the tasks the search finds.
+export enum TaskView { list, calendar, gantt }
+
+// What one step of the calendar or the Gantt chart covers.
+export enum ScheduleScale { month, week, day }
+
+// What a drag on the calendar or the Gantt chart has hold of: the middle of a
+// task moves both its ends, an edge only that end.
+export enum ScheduleEdge { move, start, end }
+
+// A day the calendar or the Gantt chart shows: a column of the week and day
+// views, a cell of the month grid, a column of the Gantt timeline.
+export struct ScheduleDay {
+    year: int,
+    month: int,
+    day: int,
+    // 0 is Sunday, matching `I18n.weekday-label`.
+    weekday: int,
+    today: bool,
+    // Month grid only: whether the day belongs to the month shown.
+    in-month: bool,
+    // Month grid only: how many tasks touch the day.
+    count: int,
+}
+
+// The part of a task that falls on one day of the week or day view.
+//
+// Times are minutes, so the view only multiplies them by a length. Rust lays
+// the blocks out; the view draws them and reports drops.
+export struct CalendarBlock {
+    task-id: string,
+    title: string,
+    // Which day of the view.
+    column: int,
+    // Minutes since that day's midnight, 0 to 1440.
+    start-minute: int,
+    end-minute: int,
+    // The whole task in minutes from the view's first midnight: what a drag
+    // moves. Equal for a task with only one date.
+    task-start: int,
+    task-end: int,
+    // The task starts / ends on this day, so that edge can be dragged here.
+    first: bool,
+    last: bool,
+    // Overlapping blocks share the column: this one takes `lane` of `lanes`.
+    lane: int,
+    lanes: int,
+    time-label: string,
+    completed: bool,
+    // A future occurrence of a repeating task: drawn faint, never dragged.
+    occurrence: bool,
+    color: brush,
+    has-color: bool,
+}
+
+// A task in one cell of the month grid, `slot` places from the top.
+export struct CalendarChip {
+    task-id: string,
+    title: string,
+    cell: int,
+    slot: int,
+    // The start time when the task starts that day, empty otherwise.
+    time-label: string,
+    completed: bool,
+    occurrence: bool,
+    color: brush,
+    has-color: bool,
+}
+
+export enum GanttRowKind { project, task-list, task }
+
+// A stretch of the Gantt timeline, in minutes from its first midnight.
+export struct GanttSpan {
+    start: int,
+    end: int,
+}
+
+// One row of the Gantt chart: a project, a list, or a task at any depth.
+export struct GanttRow {
+    kind: GanttRowKind,
+    // The project, list or task id.
+    id: string,
+    // What `Actions.toggle-gantt-row` folds, unique across kinds.
+    key: string,
+    title: string,
+    depth: int,
+    collapsible: bool,
+    collapsed: bool,
+    // Listed only because something below it matches the search.
+    dimmed: bool,
+    has-bar: bool,
+    // Minutes from the timeline's first midnight. Equal for a task with only
+    // one date, which is drawn as a marker.
+    start: int,
+    end: int,
+    completed: bool,
+    // Future occurrences of a repeating task.
+    occurrences: [GanttSpan],
+    color: brush,
+    has-color: bool,
+}
+
 export enum SettingsCategory { basic, date-time, appearance, account, data-sync }
 
 // The period a recurrence rule steps by. Mirrors the domain enum, including the

@@ -158,3 +158,25 @@ fn a_missing_or_out_of_range_tag_suggestion_count_falls_back_to_five() {
     .normalize();
     assert_eq!(settings.tag_suggestion_count, 12);
 }
+
+#[test]
+fn a_drag_step_outside_the_choices_falls_back_to_a_quarter_hour() {
+    // Older settings files have no step, which reads as 0.
+    for stored in [0, 7, 45, 120] {
+        let settings = UserSettings {
+            schedule_snap_minutes: stored,
+            ..UserSettings::default()
+        }
+        .normalize();
+        assert_eq!(settings.schedule_snap_minutes, 15, "stored {stored}");
+    }
+
+    for choice in [5, 10, 30, 60] {
+        let settings = UserSettings {
+            schedule_snap_minutes: choice,
+            ..UserSettings::default()
+        }
+        .normalize();
+        assert_eq!(settings.schedule_snap_minutes, choice);
+    }
+}

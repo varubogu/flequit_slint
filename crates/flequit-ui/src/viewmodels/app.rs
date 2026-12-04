@@ -68,6 +68,7 @@ use crate::viewmodels::settings::{SearchMemory, SettingsStore, SettingsViewModel
 
 mod deletion;
 mod query;
+mod schedule;
 mod sync_diagnostics;
 use crate::viewmodels::tag_editor;
 use crate::viewmodels::tag_suggestion;
@@ -220,6 +221,9 @@ struct SharedState {
     pending_deletion: Option<deletion::PendingDeletion>,
     /// Numbers deletions, so a timer can tell whether its own is still pending.
     deletion_token: u64,
+    /// Which of the list, the calendar and the Gantt chart is shown, and
+    /// around which date. Session state, like `task_sort`.
+    schedule: schedule::ScheduleView,
 }
 
 /// The occurrence a completed repeating task handed its series on to.
@@ -559,6 +563,13 @@ where
         self.bind_datetime_settings(window);
         self.bind_task_mutations(window);
         self.bind_task_ordering(window);
+        schedule::bind(
+            window,
+            &self.state,
+            &self.repositories,
+            &self.runtime,
+            self.timezone,
+        );
         self.bind_recurrence(window);
         self.bind_reminders(window);
         self.bind_project_management(window);
@@ -3593,8 +3604,17 @@ fn spawn_task_patch<R>(
         report_error(weak, "input.malformed-id");
         return;
     };
+    // The rows already show the edit; the calendar and the Gantt chart are
+    // drawn from the cached tree, so it takes the edit too.
+    let cached = schedule::patch_cached(
+        &mut state.lock().expect("shared state poisoned"),
+        &task_id,
+        &patch,
+    );
+    schedule::refresh_later(weak, state);
 
     let weak = weak.clone();
+    let state = Arc::clone(state);
     let repositories = Arc::clone(repositories);
     runtime.spawn(async move {
         let result = task_facades::update_task(
@@ -3609,6 +3629,10 @@ fn spawn_task_patch<R>(
         if let Err(error) = result {
             let ui_error = UiError::from(error);
             tracing::error!(%ui_error, %task_id, "failed to update task");
+            if let Some(cached) = cached {
+                schedule::unpatch_cached(&mut state.lock().expect("shared state poisoned"), cached);
+                schedule::refresh_later(&weak, &state);
+            }
             rollback_task_row(&weak, snapshot);
             report_error(&weak, ui_error.code());
         }

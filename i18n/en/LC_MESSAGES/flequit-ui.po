@@ -1483,8 +1483,8 @@ msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/settings-categories.slint:57
 msgctxt "Settings"
-msgid "Date time Timezone Format Preset Preview Custom"
-msgstr "Date time Timezone Format Preset Preview Custom"
+msgid "Date time Timezone Format Preset Preview Custom Drag step Calendar Gantt"
+msgstr "Date time Timezone Format Preset Preview Custom Drag step Calendar Gantt"
 
 #: crates/flequit-ui/ui/views/settings/settings-categories.slint:58
 msgctxt "Settings"
@@ -2287,3 +2287,118 @@ msgstr "Pin tag"
 msgctxt "TagMenu"
 msgid "Delete"
 msgstr "Delete"
+
+#: crates/flequit-ui/ui/views/settings/datetime-settings.slint
+msgctxt "Settings"
+msgid "Drag step"
+msgstr "Drag step"
+
+#: crates/flequit-ui/ui/views/settings/datetime-settings.slint
+msgctxt "Settings"
+msgid "{0} min"
+msgstr "{0} min"
+
+#: crates/flequit-ui/ui/views/settings/datetime-settings.slint
+msgctxt "Settings"
+msgid "1 hour"
+msgstr "1 hour"
+
+#: crates/flequit-ui/ui/views/settings/datetime-settings.slint
+msgctxt "Settings"
+msgid "How far a drag on the calendar or the Gantt chart moves a start or due date."
+msgstr "How far a drag on the calendar or the Gantt chart moves a start or due date."
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "List"
+msgstr "List"
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Calendar"
+msgstr "Calendar"
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Gantt"
+msgstr "Gantt"
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Show as {0}"
+msgstr "Show as {0}"
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Month"
+msgstr "Month"
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Week"
+msgstr "Week"
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Day"
+msgstr "Day"
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Show by {0}"
+msgstr "Show by {0}"
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Previous"
+msgstr "Previous"
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Today"
+msgstr "Today"
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Next"
+msgstr "Next"
+
+#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+msgctxt "Calendar"
+msgid "{0}, {1}"
+msgstr "{0}, {1}"
+
+#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+msgctxt "Calendar"
+msgid "Open {0}-{1}-{2}"
+msgstr "Open {0}-{1}-{2}"
+
+#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+msgctxt "Calendar"
+msgid "+{0} more"
+msgstr "+{0} more"
+
+#: crates/flequit-ui/ui/views/schedule/gantt-view.slint
+msgctxt "Gantt"
+msgid "Expand {0}"
+msgstr "Expand {0}"
+
+#: crates/flequit-ui/ui/views/schedule/gantt-view.slint
+msgctxt "Gantt"
+msgid "Collapse {0}"
+msgstr "Collapse {0}"
+
+#: crates/flequit-ui/ui/views/schedule/gantt-view.slint
+msgctxt "Gantt"
+msgid "{0} {1}"
+msgstr "{0} {1}"
+
+#: crates/flequit-ui/ui/views/schedule/gantt-view.slint
+msgctxt "Gantt"
+msgid "No tasks match your search."
+msgstr "No tasks match your search."
+
+#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+msgctxt "TaskView"
+msgid "Go to today"
+msgstr "Go to today"

@@ -1,7 +1,9 @@
 use slint::ComponentHandle;
 
 use super::locale;
-use super::model::{CustomDueFilter, CustomDueUnit, RecurrencePreset, ReminderPreset};
+use super::model::{
+    CustomDueFilter, CustomDueUnit, RecurrencePreset, ReminderPreset, SCHEDULE_SNAP_CHOICES,
+};
 use super::worker::SettingsQueue;
 use crate::bindings::{Actions, AppWindow, DueUnit};
 use crate::viewmodels::tag_suggestion;
@@ -39,6 +41,13 @@ pub(super) fn bind(window: &AppWindow, queue: &SettingsQueue) {
     actions.on_update_tag_suggestion_count(move |count| {
         if (1..=tag_suggestion::MAX_LIMIT as i32).contains(&count) {
             updater.update(move |settings| settings.tag_suggestion_count = count);
+        }
+    });
+
+    let updater = queue.updater(window.as_weak());
+    actions.on_update_schedule_snap_minutes(move |minutes| {
+        if SCHEDULE_SNAP_CHOICES.contains(&minutes) {
+            updater.update(move |settings| settings.schedule_snap_minutes = minutes);
         }
     });
 

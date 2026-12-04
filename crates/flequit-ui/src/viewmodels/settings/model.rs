@@ -215,6 +215,10 @@ pub struct UserSettings {
     /// How many tags the detail pane suggests while one is being typed.
     /// Kept within `1..=tag_suggestion::MAX_LIMIT` by `normalize`.
     pub tag_suggestion_count: i32,
+    /// The step, in minutes, that dragging a task on the calendar or the Gantt
+    /// chart moves its start and due date by. One of [`SCHEDULE_SNAP_CHOICES`],
+    /// kept there by `normalize`.
+    pub schedule_snap_minutes: i32,
     pub timezone: String,
     pub datetime_format: DateTimeFormatPreference,
     pub datetime_formats: Vec<DateTimeFormatPreference>,
@@ -239,6 +243,10 @@ pub struct UserSettings {
 const DEFAULT_TAG_SUGGESTIONS: i32 = tag_suggestion::DEFAULT_LIMIT as i32;
 const MAX_TAG_SUGGESTIONS: i32 = tag_suggestion::MAX_LIMIT as i32;
 
+/// The drag steps the settings screen offers, in minutes. Each divides a day.
+pub const SCHEDULE_SNAP_CHOICES: [i32; 5] = [5, 10, 15, 30, 60];
+pub const DEFAULT_SCHEDULE_SNAP_MINUTES: i32 = 15;
+
 /// How many recent quick-add destinations are remembered.
 pub const RECENT_ADD_TARGETS: usize = 5;
 
@@ -249,6 +257,7 @@ impl Default for UserSettings {
             week_start: "sunday".to_string(),
             vim_mode: false,
             tag_suggestion_count: DEFAULT_TAG_SUGGESTIONS,
+            schedule_snap_minutes: DEFAULT_SCHEDULE_SNAP_MINUTES,
             timezone: "system".to_string(),
             datetime_format: DateTimeFormatPreference::default(),
             datetime_formats: Vec::new(),
@@ -299,6 +308,9 @@ impl UserSettings {
         // Missing from older settings files (read as 0) or edited out of range.
         if !(1..=MAX_TAG_SUGGESTIONS).contains(&self.tag_suggestion_count) {
             self.tag_suggestion_count = DEFAULT_TAG_SUGGESTIONS;
+        }
+        if !SCHEDULE_SNAP_CHOICES.contains(&self.schedule_snap_minutes) {
+            self.schedule_snap_minutes = DEFAULT_SCHEDULE_SNAP_MINUTES;
         }
         self.custom_due_filters.retain(CustomDueFilter::is_valid);
         self.custom_due_filters.sort_unstable();

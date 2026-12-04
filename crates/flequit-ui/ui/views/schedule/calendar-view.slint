@@ -1,0 +1,480 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../../globals/theme.slint";
+import { Layout } from "../../globals/layout.slint";
+import { AppState } from "../../globals/app-state.slint";
+import { Actions } from "../../globals/actions.slint";
+import { I18n } from "../../globals/i18n.slint";
+import { SettingsState } from "../../globals/settings.slint";
+import { CalendarBlock, CalendarChip, ScheduleDay, ScheduleEdge, ScheduleScale } from "../../globals/types.slint";
+
+// A task on the week or day view: the part of it that falls on one day.
+//
+// Dragging the middle moves the task, dragging the top or bottom edge moves
+// its start or due date. While dragging, the block stays where it is (so the
+// pointer keeps its frame of reference) and a copy shows where it would land,
+// rounded to the drag step. Rust works the dates out again from the drop.
+component TimedBlock inherits Rectangle {
+    in property <CalendarBlock> block;
+    in property <length> column-width;
+    in property <length> minute-height;
+    in property <bool> selected: false;
+
+    private property <ScheduleEdge> edge: ScheduleEdge.move;
+    private property <bool> pressed: false;
+    private property <bool> dragging: false;
+    private property <length> dx;
+    private property <length> dy;
+    private property <int> step: Math.max(1, SettingsState.schedule-snap-minutes);
+    private property <int> day: 1440;
+    // How long a block is drawn at least, in minutes. Matches
+    // `schedule::layout::MIN_BLOCK_MINUTES`, which lays overlaps out on it.
+    private property <int> min-block-minutes: 30;
+
+    // Only the middle carries the task to another day.
+    private property <int> shift-columns: root.edge == ScheduleEdge.move
+        ? Math.round(root.dx / root.column-width) : 0;
+    private property <int> delta: Math.round(root.dy / root.minute-height)
+        + root.shift-columns * root.day;
+    private property <int> target: Math.round(
+        ((root.edge == ScheduleEdge.end ? root.block.task-end : root.block.task-start)
+            + root.delta) / root.step) * root.step;
+    private property <int> new-start: root.edge == ScheduleEdge.move ? root.target
+        : root.edge == ScheduleEdge.start ? Math.min(root.target, root.block.task-end)
+        : root.block.task-start;
+    private property <int> new-end: root.edge == ScheduleEdge.move
+        ? root.target + root.block.task-end - root.block.task-start
+        : root.edge == ScheduleEdge.end ? Math.max(root.target, root.block.task-start)
+        : root.block.task-end;
+
+    // This day's part, in minutes from the view's first midnight, where the
+    // drop would put it.
+    private property <int> top: root.block.column * root.day + root.block.start-minute
+        + (root.edge == ScheduleEdge.end ? 0 : root.new-start - root.block.task-start);
+    private property <int> bottom: root.block.column * root.day + root.block.end-minute
+        + (root.edge == ScheduleEdge.start ? 0 : root.new-end - root.block.task-end);
+    private property <int> ghost-column: Math.floor(root.top / root.day);
+
+    private property <brush> fill: root.block.has-color ? root.block.color : Theme.accent;
+
+    function begin(edge: ScheduleEdge) {
+        root.edge = edge;
+        root.pressed = true;
+        root.dragging = false;
+        root.dx = 0;
+        root.dy = 0;
+    }
+
+    function track(dx: length, dy: length) {
+        if (!root.pressed || root.block.occurrence) {
+            return;
+        }
+        root.dx = dx;
+        root.dy = dy;
+        if (Math.abs(dx) > Layout.schedule-drag-threshold
+            || Math.abs(dy) > Layout.schedule-drag-threshold) {
+            root.dragging = true;
+        }
+    }
+
+    function finish() {
+        if (root.dragging) {
+            Actions.reschedule-task(root.block.task-id, root.edge,
+                root.edge == ScheduleEdge.end ? root.new-end : root.new-start);
+        } else if (root.pressed) {
+            Actions.select-task(root.block.task-id);
+        }
+        root.cancel();
+    }
+
+    function cancel() {
+        root.pressed = false;
+        root.dragging = false;
+        root.dx = 0;
+        root.dy = 0;
+    }
+
+    border-radius: Theme.radius-sm;
+    background: root.fill;
+    border-width: root.selected ? Theme.focus-ring-width : 0px;
+    border-color: Theme.focus-ring;
+    opacity: root.dragging ? 0.3
+        : root.block.occurrence ? 0.4
+        : root.block.completed ? 0.5
+        : 1.0;
+
+    VerticalLayout {
+        padding: Theme.space-xs;
+        spacing: 0px;
+        alignment: start;
+
+        Text {
+            text: root.block.title;
+            color: Theme.text-on-accent;
+            font-size: Theme.font-size-sm;
+            overflow: elide;
+            wrap: word-wrap;
+            max-height: root.height - 2 * Theme.space-xs;
+        }
+        if root.height > 3 * Theme.font-size-base: Text {
+            text: root.block.time-label;
+            color: Theme.text-on-accent;
+            font-size: Theme.font-size-sm;
+            overflow: elide;
+        }
+    }
+
+    body := TouchArea {
+        mouse-cursor: root.block.occurrence ? MouseCursor.pointer
+            : root.dragging ? MouseCursor.grabbing : MouseCursor.grab;
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                root.begin(ScheduleEdge.move);
+            } else if (event.kind == PointerEventKind.up) {
+                root.finish();
+            } else if (event.kind == PointerEventKind.cancel) {
+                root.cancel();
+            }
+        }
+        moved => { root.track(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y); }
+    }
+
+    if root.block.first && !root.block.occurrence: TouchArea {
+        y: 0px;
+        height: Layout.schedule-handle-size;
+        mouse-cursor: MouseCursor.ns-resize;
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                root.begin(ScheduleEdge.start);
+            } else if (event.kind == PointerEventKind.up) {
+                root.finish();
+            } else if (event.kind == PointerEventKind.cancel) {
+                root.cancel();
+            }
+        }
+        moved => { root.track(0px, self.mouse-y - self.pressed-y); }
+    }
+
+    if root.block.last && !root.block.occurrence: TouchArea {
+        y: root.height - self.height;
+        height: Layout.schedule-handle-size;
+        mouse-cursor: MouseCursor.ns-resize;
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                root.begin(ScheduleEdge.end);
+            } else if (event.kind == PointerEventKind.up) {
+                root.finish();
+            } else if (event.kind == PointerEventKind.cancel) {
+                root.cancel();
+            }
+        }
+        moved => { root.track(0px, self.mouse-y - self.pressed-y); }
+    }
+
+    // Where the drop would land.
+    if root.dragging: Rectangle {
+        x: (root.ghost-column - root.block.column) * root.column-width;
+        y: (root.top - root.ghost-column * root.day - root.block.start-minute) * root.minute-height;
+        width: root.width;
+        height: Math.max(root.bottom - root.top, root.min-block-minutes) * root.minute-height;
+        border-radius: Theme.radius-sm;
+        background: root.fill;
+        border-width: Theme.focus-ring-width;
+        border-color: Theme.focus-ring;
+        opacity: 0.8;
+    }
+
+    accessible-role: button;
+    accessible-label: @tr("Calendar" => "{0}, {1}", root.block.title, root.block.time-label);
+    accessible-action-default => { Actions.select-task(root.block.task-id); }
+    // Keyboard and screen-reader equivalents of dragging the middle by one step.
+    accessible-action-increment => {
+        if (!root.block.occurrence) {
+            Actions.reschedule-task(root.block.task-id, ScheduleEdge.move,
+                root.block.task-start + root.step);
+        }
+    }
+    accessible-action-decrement => {
+        if (!root.block.occurrence) {
+            Actions.reschedule-task(root.block.task-id, ScheduleEdge.move,
+                root.block.task-start - root.step);
+        }
+    }
+}
+
+// A day's heading above its column: weekday and date. Opens the day view.
+component DayHeading inherits Rectangle {
+    in property <ScheduleDay> day;
+
+    background: touch.has-hover ? Theme.surface-hover : transparent;
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 0px;
+        Text {
+            text: I18n.weekday-abbreviation(root.day.weekday);
+            color: root.day.today ? Theme.accent : Theme.text-muted;
+            font-size: Theme.font-size-sm;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: root.day.day;
+            color: root.day.today ? Theme.accent : Theme.text;
+            font-size: Theme.font-size-base;
+            font-weight: root.day.today ? 700 : 400;
+            horizontal-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => { Actions.open-calendar-day(root.day.year, root.day.month, root.day.day); }
+    }
+    accessible-role: button;
+    accessible-label: @tr("Calendar" => "Open {0}-{1}-{2}", root.day.year, root.day.month, root.day.day);
+    accessible-action-default => {
+        Actions.open-calendar-day(root.day.year, root.day.month, root.day.day);
+    }
+}
+
+// The week and day views: time runs down, days run across.
+component TimeGrid inherits Rectangle {
+    // As in TimedBlock.
+    private property <int> min-block-minutes: 30;
+    private property <int> columns: Math.max(1, AppState.schedule-days.length);
+    private property <length> gutter: Layout.calendar-gutter-width;
+    private property <length> hour-height: Layout.calendar-hour-height;
+    private property <length> minute-height: self.hour-height / 60;
+    private property <length> column-width: (body.visible-width - self.gutter) / self.columns;
+    private property <length> day-height: 24 * self.hour-height;
+
+    VerticalLayout {
+        spacing: 0px;
+
+        Rectangle {
+            height: Layout.touch-target + Theme.space-sm;
+            background: Theme.surface;
+
+            for day[index] in AppState.schedule-days: DayHeading {
+                x: root.gutter + index * root.column-width;
+                width: root.column-width;
+                height: parent.height;
+                day: day;
+            }
+        }
+
+        body := ScrollView {
+            vertical-stretch: 1;
+            viewport-width: self.visible-width;
+            viewport-height: root.day-height;
+
+            // Open on the working day rather than on midnight.
+            init => { self.viewport-y = -8 * root.hour-height; }
+
+            for day[index] in AppState.schedule-days: Rectangle {
+                x: root.gutter + index * root.column-width;
+                width: root.column-width;
+                height: root.day-height;
+                background: day.today ? Theme.surface : transparent;
+
+                Rectangle {
+                    x: 0px;
+                    width: 1px;
+                    background: Theme.border;
+                }
+            }
+
+            for hour in 24: Rectangle {
+                y: hour * root.hour-height;
+                height: root.hour-height;
+
+                Rectangle {
+                    x: root.gutter;
+                    y: 0px;
+                    height: 1px;
+                    width: parent.width - root.gutter;
+                    background: Theme.border;
+                }
+
+                Text {
+                    x: 0px;
+                    y: Theme.space-xs;
+                    width: root.gutter - Theme.space-xs;
+                    text: (hour < 10 ? "0" : "") + "\{hour}:00";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-size-sm;
+                    horizontal-alignment: right;
+                }
+            }
+
+            if AppState.schedule-now >= 0: Rectangle {
+                private property <int> column: Math.floor(AppState.schedule-now / 1440);
+                x: root.gutter + self.column * root.column-width;
+                y: (AppState.schedule-now - self.column * 1440) * root.minute-height - 1px;
+                width: root.column-width;
+                height: 2px;
+                background: Theme.danger;
+            }
+
+            for block in AppState.calendar-blocks: TimedBlock {
+                x: root.gutter + block.column * root.column-width
+                    + block.lane * root.column-width / block.lanes + 1px;
+                y: block.start-minute * root.minute-height;
+                width: root.column-width / block.lanes - 2px;
+                height: Math.max(block.end-minute - block.start-minute,
+                    root.min-block-minutes) * root.minute-height;
+                block: block;
+                column-width: root.column-width;
+                minute-height: root.minute-height;
+                selected: AppState.selected-task-id == block.task-id;
+            }
+        }
+    }
+}
+
+// A task line in a month cell.
+component MonthChip inherits Rectangle {
+    in property <CalendarChip> chip;
+
+    private property <brush> fill: root.chip.has-color ? root.chip.color : Theme.accent;
+
+    height: Layout.calendar-chip-height;
+    border-radius: Theme.radius-sm;
+    background: touch.has-hover ? Theme.surface-hover : transparent;
+    border-width: AppState.selected-task-id == root.chip.task-id ? 1px : 0px;
+    border-color: Theme.focus-ring;
+    opacity: root.chip.occurrence ? 0.4 : root.chip.completed ? 0.5 : 1.0;
+
+    HorizontalLayout {
+        padding-left: 2px;
+        padding-right: 2px;
+        spacing: Theme.space-xs;
+
+        Rectangle {
+            width: Theme.space-xs;
+            height: Theme.space-xs * 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: Theme.radius-sm;
+            background: root.fill;
+        }
+
+        if root.chip.time-label != "": Text {
+            text: root.chip.time-label;
+            color: Theme.text-muted;
+            font-size: Theme.font-size-sm;
+            vertical-alignment: center;
+        }
+
+        Text {
+            text: root.chip.title;
+            color: Theme.text;
+            font-size: Theme.font-size-sm;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => { Actions.select-task(root.chip.task-id); }
+    }
+    accessible-role: button;
+    accessible-label: root.chip.time-label == "" ? root.chip.title
+        : @tr("Calendar" => "{0}, {1}", root.chip.title, root.chip.time-label);
+    accessible-action-default => { Actions.select-task(root.chip.task-id); }
+}
+
+// The month view: six weeks of days, each listing what touches it.
+component MonthGrid inherits Rectangle {
+    private property <length> heading-height: Layout.calendar-chip-height + Theme.space-sm;
+    private property <length> cell-width: self.width / 7;
+    private property <length> cell-height: (self.height - self.heading-height) / 6;
+    private property <length> number-height: Layout.calendar-chip-height + Theme.space-xs;
+    private property <length> line-height: Layout.calendar-chip-height + 2px;
+    // How many task lines fit under the date.
+    private property <int> slots: Math.max(1,
+        Math.floor((self.cell-height - self.number-height) / self.line-height));
+
+    for weekday[index] in 7: Text {
+        x: index * root.cell-width;
+        y: 0px;
+        width: root.cell-width;
+        height: root.heading-height;
+        text: AppState.schedule-days.length > index
+            ? I18n.weekday-abbreviation(AppState.schedule-days[index].weekday) : "";
+        color: Theme.text-muted;
+        font-size: Theme.font-size-sm;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    for day[index] in AppState.schedule-days: Rectangle {
+        x: Math.mod(index, 7) * root.cell-width;
+        y: root.heading-height + Math.floor(index / 7) * root.cell-height;
+        width: root.cell-width;
+        height: root.cell-height;
+        border-width: 0.5px;
+        border-color: Theme.border;
+        background: day.today ? Theme.surface : transparent;
+
+        number := Rectangle {
+            x: Theme.space-xs;
+            y: 2px;
+            width: Layout.calendar-chip-height + Theme.space-sm;
+            height: Layout.calendar-chip-height;
+            border-radius: Theme.radius-sm;
+            background: day.today ? Theme.accent
+                : number-touch.has-hover ? Theme.surface-hover : transparent;
+
+            Text {
+                text: day.day;
+                color: day.today ? Theme.text-on-accent
+                    : day.in-month ? Theme.text : Theme.text-muted;
+                font-size: Theme.font-size-sm;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            number-touch := TouchArea {
+                clicked => { Actions.open-calendar-day(day.year, day.month, day.day); }
+            }
+            accessible-role: button;
+            accessible-label: @tr("Calendar" => "Open {0}-{1}-{2}", day.year, day.month, day.day);
+            accessible-action-default => { Actions.open-calendar-day(day.year, day.month, day.day); }
+        }
+
+        // When everything does not fit, the last line says how many more.
+        if day.count > root.slots: Text {
+            x: Theme.space-xs;
+            y: root.number-height + (root.slots - 1) * root.line-height;
+            height: Layout.calendar-chip-height;
+            text: @tr("Calendar" => "+{0} more", day.count - root.slots + 1);
+            color: Theme.text-muted;
+            font-size: Theme.font-size-sm;
+            vertical-alignment: center;
+        }
+    }
+
+    for chip in AppState.calendar-chips: MonthChip {
+        private property <int> shown: AppState.schedule-days[chip.cell].count > root.slots
+            ? root.slots - 1 : root.slots;
+        visible: chip.slot < self.shown;
+        x: Math.mod(chip.cell, 7) * root.cell-width + 2px;
+        y: root.heading-height + Math.floor(chip.cell / 7) * root.cell-height
+            + root.number-height + chip.slot * root.line-height;
+        width: root.cell-width - 4px;
+        chip: chip;
+    }
+}
+
+// The calendar: a month grid, or the week or day with its hours.
+export component CalendarView inherits Rectangle {
+    background: Theme.background;
+
+    if AppState.calendar-scale == ScheduleScale.month: MonthGrid {
+        width: 100%;
+        height: 100%;
+    }
+    if AppState.calendar-scale != ScheduleScale.month: TimeGrid {
+        width: 100%;
+        height: 100%;
+    }
+}

@@ -19,6 +19,7 @@
 | 背景色 | background_color | String | NN | "#FFFFFF" | - |
 | 週開始曜日 | week_start | String | NN | "monday" | "sunday" / "monday" |
 | タイムゾーン | timezone | String | NN | "Asia/Tokyo" | - |
+| 刻み時間 | schedule_snap_minutes | i32 | NN | 15 | カレンダー・ガントのドラッグで開始・期限を変える単位（分）。5 / 10 / 15 / 30 / 60。ファイルのキーは `scheduleSnapMinutes`。無い・範囲外は 15 として扱う |
 | カスタム期限フィルタ | custom_due_filters | Vec\<CustomDueFilter\> | NN | [] | `{ value, unit }`。`unit` は minute / hour / day。旧形式の日数配列（`custom_due_days`）も読み込む |
 | 最終選択アカウント ID | last_selected_account | String | NN | "" | - |
 

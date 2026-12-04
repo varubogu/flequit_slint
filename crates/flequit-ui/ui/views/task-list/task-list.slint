@@ -4,13 +4,16 @@ import { Layout } from "../../globals/layout.slint";
 import { AppState } from "../../globals/app-state.slint";
 import { Actions } from "../../globals/actions.slint";
 import { SettingsState } from "../../globals/settings.slint";
-import { EditorKind, Pane, TaskItem, TaskSort } from "../../globals/types.slint";
+import { EditorKind, Pane, TaskItem, TaskSort, TaskView } from "../../globals/types.slint";
 import { DialogButton } from "../../components/dialog-button.slint";
 import { TaskRow } from "../../components/task-row.slint";
 import { Icon, IconName } from "../../components/icon.slint";
 import { TaskSortBar } from "task-sort-bar.slint";
 import { AddTargetPicker } from "add-target-picker.slint";
 import { QuickAddDue } from "quick-add-due.slint";
+import { ScheduleBar, TaskViewBar } from "../schedule/schedule-bar.slint";
+import { CalendarView } from "../schedule/calendar-view.slint";
+import { GanttView } from "../schedule/gantt-view.slint";
 
 // Task list pane.
 //
@@ -137,10 +140,20 @@ export component TaskListView inherits Rectangle {
             padding-left: Layout.content-safe-area-left;
             padding-right: Layout.content-safe-area-right;
 
-        TaskSortBar { }
+        TaskViewBar { }
+
+        if AppState.task-view == TaskView.list: TaskSortBar { }
+        if AppState.task-view != TaskView.list: ScheduleBar { }
+
+        // The list stays in the tree while the calendar or the Gantt chart is
+        // shown, so the drag-and-drop bookkeeping above can always reach it.
+        Rectangle {
+            vertical-stretch: 1;
 
         task-list := ListView {
-            vertical-stretch: 1;
+            width: 100%;
+            height: 100%;
+            visible: AppState.task-view == TaskView.list;
 
             private property <int> scroll-request: AppState.scroll-to-index;
             private property <length> estimated-row-height:
@@ -198,7 +211,17 @@ export component TaskListView inherits Rectangle {
             }
         }
 
-        if AppState.tasks.length == 0 && !AppState.loading: Rectangle {
+        if AppState.task-view == TaskView.calendar: CalendarView {
+            width: 100%;
+            height: 100%;
+        }
+        if AppState.task-view == TaskView.gantt: GanttView {
+            width: 100%;
+            height: 100%;
+        }
+        }
+
+        if AppState.task-view == TaskView.list && AppState.tasks.length == 0 && !AppState.loading: Rectangle {
             vertical-stretch: 1;
 
             VerticalLayout {

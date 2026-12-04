@@ -1,0 +1,155 @@
+import { CheckBox } from "std-widgets.slint";
+import { Theme } from "../../globals/theme.slint";
+import { Layout } from "../../globals/layout.slint";
+import { AppState } from "../../globals/app-state.slint";
+import { Actions } from "../../globals/actions.slint";
+import { ScheduleScale, TaskView } from "../../globals/types.slint";
+import { IconButton } from "../../components/icon-button.slint";
+import { IconName } from "../../components/icon.slint";
+
+// One button of a row of mutually exclusive choices.
+component SegmentButton inherits Rectangle {
+    in property <string> label;
+    in property <string> action-label: root.label;
+    in property <bool> selected: false;
+    callback clicked();
+
+    height: Layout.touch-target;
+    horizontal-stretch: 1;
+    background: root.selected ? Theme.surface-selected
+        : touch.has-hover ? Theme.surface-hover
+        : transparent;
+    border-radius: Theme.radius-sm;
+
+    Text {
+        text: root.label;
+        color: root.selected ? Theme.text : Theme.text-muted;
+        font-size: Theme.font-size-sm;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        width: 100%;
+        height: 100%;
+        overflow: elide;
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+    accessible-role: button;
+    accessible-label: root.action-label;
+    accessible-action-default => { root.clicked(); }
+}
+
+// Switches the task-list pane between the list, the calendar and the Gantt
+// chart. Above the list's sort bar, or above the calendar's or Gantt chart's
+// own toolbar.
+export component TaskViewBar inherits Rectangle {
+    height: Layout.touch-target + 2 * Theme.space-xs;
+    background: Theme.surface;
+
+    HorizontalLayout {
+        padding-left: Theme.space-sm;
+        padding-right: Theme.space-sm;
+        padding-top: Theme.space-xs;
+        padding-bottom: Theme.space-xs;
+        spacing: Theme.space-xs;
+
+        SegmentButton {
+            label: @tr("TaskView" => "List");
+            action-label: @tr("TaskView" => "Show as {0}", self.label);
+            selected: AppState.task-view == TaskView.list;
+            clicked => { Actions.change-task-view(TaskView.list); }
+        }
+        SegmentButton {
+            label: @tr("TaskView" => "Calendar");
+            action-label: @tr("TaskView" => "Show as {0}", self.label);
+            selected: AppState.task-view == TaskView.calendar;
+            clicked => { Actions.change-task-view(TaskView.calendar); }
+        }
+        SegmentButton {
+            label: @tr("TaskView" => "Gantt");
+            action-label: @tr("TaskView" => "Show as {0}", self.label);
+            selected: AppState.task-view == TaskView.gantt;
+            clicked => { Actions.change-task-view(TaskView.gantt); }
+        }
+    }
+}
+
+// The calendar's and the Gantt chart's toolbar: the scale, stepping through
+// periods, the period shown, and whether completed tasks are drawn.
+export component ScheduleBar inherits Rectangle {
+    private property <ScheduleScale> scale: AppState.task-view == TaskView.gantt
+        ? AppState.gantt-scale : AppState.calendar-scale;
+    height: layout.preferred-height;
+    background: Theme.surface;
+
+    layout := VerticalLayout {
+        padding-left: Theme.space-sm;
+        padding-right: Theme.space-sm;
+        padding-bottom: Theme.space-xs;
+        spacing: Theme.space-xs;
+
+        HorizontalLayout {
+            spacing: Theme.space-xs;
+
+            SegmentButton {
+                label: @tr("TaskView" => "Month");
+                action-label: @tr("TaskView" => "Show by {0}", self.label);
+                selected: root.scale == ScheduleScale.month;
+                clicked => { Actions.change-schedule-scale(ScheduleScale.month); }
+            }
+            SegmentButton {
+                label: @tr("TaskView" => "Week");
+                action-label: @tr("TaskView" => "Show by {0}", self.label);
+                selected: root.scale == ScheduleScale.week;
+                clicked => { Actions.change-schedule-scale(ScheduleScale.week); }
+            }
+            SegmentButton {
+                label: @tr("TaskView" => "Day");
+                action-label: @tr("TaskView" => "Show by {0}", self.label);
+                selected: root.scale == ScheduleScale.day;
+                clicked => { Actions.change-schedule-scale(ScheduleScale.day); }
+            }
+
+            Rectangle { horizontal-stretch: 0; width: Theme.space-sm; }
+
+            IconButton {
+                icon: IconName.chevron-left;
+                tooltip: @tr("TaskView" => "Previous");
+                clicked => { Actions.step-schedule(-1); }
+            }
+            SegmentButton {
+                horizontal-stretch: 0;
+                min-width: 3 * Theme.space-xl;
+                label: @tr("TaskView" => "Today");
+                action-label: @tr("TaskView" => "Go to today");
+                clicked => { Actions.step-schedule(0); }
+            }
+            IconButton {
+                icon: IconName.chevron-right;
+                tooltip: @tr("TaskView" => "Next");
+                clicked => { Actions.step-schedule(1); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-sm;
+
+            Text {
+                text: AppState.schedule-title;
+                color: Theme.text;
+                font-size: Theme.font-size-lg;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+
+            CheckBox {
+                horizontal-stretch: 0;
+                text: @tr("Sort" => "Show completed");
+                checked: AppState.show-completed-tasks;
+                toggled => { Actions.change-show-completed-tasks(self.checked); }
+            }
+        }
+    }
+}

@@ -37,6 +37,24 @@ export global Layout {
 
     out property <length> sidebar-overlay-width: 280px;
 
+    // Calendar week and day views: the height of one hour, and the column of
+    // hour labels on the left.
+    out property <length> calendar-hour-height: 48px;
+    out property <length> calendar-gutter-width: root.is-compact ? 40px : 52px;
+    // Month grid: one task line in a cell.
+    out property <length> calendar-chip-height: 18px;
+
+    // Gantt chart: the names column, one row, and the narrowest a day (or, on
+    // the day scale, an hour) may be drawn before the timeline scrolls.
+    out property <length> gantt-name-width: root.is-compact ? 120px : 220px;
+    out property <length> gantt-row-height: root.touch-target;
+    out property <length> gantt-min-day-width: 36px;
+    out property <length> gantt-min-hour-width: 40px;
+    // How far into a bar an edge can be taken hold of to resize it.
+    out property <length> schedule-handle-size: root.is-compact ? 12px : 6px;
+    // How far the pointer travels before a press on a task becomes a drag.
+    out property <length> schedule-drag-threshold: 4px;
+
     // Safe area insets, supplied by the platform on mobile.
     in-out property <length> safe-area-top: 0px;
     in-out property <length> safe-area-bottom: 0px;
