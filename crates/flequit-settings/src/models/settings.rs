@@ -85,6 +85,11 @@ pub struct Settings {
     /// ビューアイテム設定
     #[serde(alias = "view_items")]
     pub view_items: Vec<ViewItem>,
+    /// タスク一覧の表示方法（"list", "grid", "kanban"）
+    ///
+    /// 項目が無い旧ファイルでは空文字になり、UI 側でリストとして扱う。
+    #[serde(default, alias = "task_view")]
+    pub task_view: String,
 
     // 検索
     /// 検索ボックスの内部クエリ（起動時に復元する。言語に依存しない形式）
@@ -153,6 +158,7 @@ impl Default for Settings {
                 ),
             ],
             view_items: vec![],
+            task_view: "list".to_string(),
             search_query: String::new(),
             recent_task_destinations: vec![],
         }

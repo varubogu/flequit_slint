@@ -2327,3 +2327,33 @@ msgstr "Reminder preset name"
 msgctxt "Settings"
 msgid "Save reminder preset"
 msgstr "Save reminder preset"
+
+#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
+msgctxt "TaskView"
+msgid "Show as {0}"
+msgstr "Show as {0}"
+
+#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
+msgctxt "TaskView"
+msgid "List"
+msgstr "List"
+
+#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
+msgctxt "TaskView"
+msgid "Grid"
+msgstr "Grid"
+
+#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
+msgctxt "TaskView"
+msgid "Kanban"
+msgstr "Kanban"
+
+#: crates/flequit-ui/ui/views/task-list/task-board.slint
+msgctxt "TaskBoard"
+msgid "{0} column, {1} tasks"
+msgstr "{0} column, {1} tasks"
+
+#: crates/flequit-ui/ui/views/task-list/task-board.slint
+msgctxt "TaskBoard"
+msgid "Change the status of {0}"
+msgstr "Change the status of {0}"

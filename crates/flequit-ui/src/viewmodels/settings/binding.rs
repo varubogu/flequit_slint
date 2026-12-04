@@ -7,7 +7,7 @@ use super::font::FontCatalogue;
 use super::model::{NoopSettingsStore, SettingsStore, UserSettings};
 use super::worker::{SettingsQueue, SettingsUpdater};
 use super::{datetime_format, font, mutations, navigation, publisher, reminder, timezone};
-use crate::bindings::AppWindow;
+use crate::bindings::{AppWindow, TaskView};
 
 /// Owns settings values and connects dialog actions to persistence.
 pub struct SettingsViewModel {
@@ -78,7 +78,8 @@ impl SettingsViewModel {
     }
 }
 
-/// Saves what the search box and the quick-add field should reopen with.
+/// Saves what the search box, the quick-add field and the task list's view
+/// should reopen with.
 #[derive(Clone)]
 pub struct SearchMemory {
     updater: SettingsUpdater,
@@ -97,6 +98,12 @@ impl SearchMemory {
         self.updater.update_silently(move |settings| {
             settings.search_query = query;
             settings.recent_add_targets = recent_add_targets;
+        });
+    }
+
+    pub fn remember_task_view(&self, view: TaskView) {
+        self.updater.update_silently(move |settings| {
+            settings.task_view = view;
         });
     }
 }

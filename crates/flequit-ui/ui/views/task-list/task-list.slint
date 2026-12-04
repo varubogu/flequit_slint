@@ -1,20 +1,20 @@
-import { ListView, LineEdit } from "std-widgets.slint";
+import { LineEdit } from "std-widgets.slint";
 import { Theme } from "../../globals/theme.slint";
 import { Layout } from "../../globals/layout.slint";
 import { AppState } from "../../globals/app-state.slint";
 import { Actions } from "../../globals/actions.slint";
 import { SettingsState } from "../../globals/settings.slint";
-import { EditorKind, Pane, TaskItem, TaskSort } from "../../globals/types.slint";
+import { EditorKind, Pane, TaskView } from "../../globals/types.slint";
 import { DialogButton } from "../../components/dialog-button.slint";
-import { TaskRow } from "../../components/task-row.slint";
 import { Icon, IconName } from "../../components/icon.slint";
 import { TaskSortBar } from "task-sort-bar.slint";
+import { TaskRows } from "task-rows.slint";
+import { TaskGrid } from "task-grid.slint";
+import { TaskBoard } from "task-board.slint";
 import { AddTargetPicker } from "add-target-picker.slint";
 import { QuickAddDue } from "quick-add-due.slint";
 
-// Task list pane.
-//
-// Uses ListView so the row count can grow without cost; rows are recycled.
+// Task list pane: the sort bar, the tasks in the chosen view, and quick add.
 export component TaskListView inherits Rectangle {
     background: Theme.background;
     forward-focus: keyboard-focus;
@@ -22,49 +22,6 @@ export component TaskListView inherits Rectangle {
     private property <int> focus-list-request: AppState.focus-list-request;
 
     changed focus-list-request => { keyboard-focus.focus(); }
-
-    // Reordering rewrites the stored order, which is only what the list shows
-    // while it is sorted manually. The derived orderings ignore it.
-    private property <bool> reorderable: AppState.task-sort == TaskSort.manual;
-
-    // A drop inside the list, rather than on a list or project in the sidebar.
-    private property <bool> reordering: AppState.is-dragging
-        && AppState.drop-list-id == ""
-        && AppState.drop-project-id == ""
-        && root.reorderable;
-
-    // Where the pointer currently is, as a row index. Rows are assumed to be
-    // uniform, the same approximation the scroll-into-view code makes.
-    private property <int> drop-index: task-list.estimated-row-height <= 0px
-        ? 0
-        : Math.clamp(
-            Math.floor((AppState.drag-y - task-list.absolute-position.y
-                - task-list.viewport-y) / task-list.estimated-row-height),
-            0,
-            AppState.tasks.length - 1);
-
-    function start-drag(task: TaskItem, x: length, y: length) {
-        AppState.dragging-task-id = task.id;
-        AppState.dragging-project-id = task.project-id;
-        AppState.drop-list-id = "";
-        AppState.drop-project-id = "";
-        AppState.drag-x = x;
-        AppState.drag-y = y;
-    }
-
-    function finish-drag(task-id: string, index: int) {
-        if (AppState.drop-list-id != "") {
-            Actions.move-task-to-list(task-id, AppState.drop-list-id);
-        } else if (AppState.drop-project-id != "") {
-            Actions.move-task-to-project(task-id);
-        } else if (root.reordering && root.drop-index != index) {
-            Actions.reorder-task(task-id, root.drop-index);
-        }
-        AppState.dragging-task-id = "";
-        AppState.dragging-project-id = "";
-        AppState.drop-list-id = "";
-        AppState.drop-project-id = "";
-    }
 
     function create-project() {
         AppState.editor = {
@@ -139,63 +96,22 @@ export component TaskListView inherits Rectangle {
 
         TaskSortBar { }
 
-        task-list := ListView {
+        // The same tasks, shown one of three ways. A row or card pressed in
+        // any of them hands the focus to the list, as a click on its
+        // background does, so the quick-add field gives it up.
+        if AppState.task-view == TaskView.list: TaskRows {
             vertical-stretch: 1;
+            request-focus => { keyboard-focus.focus(); }
+        }
 
-            private property <int> scroll-request: AppState.scroll-to-index;
-            private property <length> estimated-row-height:
-                AppState.tasks.length > 0 ? self.viewport-height / AppState.tasks.length : 0px;
-            private property <length> requested-row-y:
-                self.viewport-y + self.scroll-request * self.estimated-row-height;
+        if AppState.task-view == TaskView.grid: TaskGrid {
+            vertical-stretch: 1;
+            request-focus => { keyboard-focus.focus(); }
+        }
 
-            changed scroll-request => {
-                if (self.scroll-request >= 0 && self.scroll-request < AppState.tasks.length) {
-                    if (self.requested-row-y < 0px) {
-                        self.viewport-y += 0px - self.requested-row-y;
-                    }
-
-                    if (self.requested-row-y + self.estimated-row-height > self.visible-height) {
-                        self.viewport-y -= self.requested-row-y
-                            + self.estimated-row-height - self.visible-height;
-                    }
-                }
-
-                if (self.scroll-request >= 0) {
-                    AppState.scroll-to-index = -1;
-                }
-            }
-
-            for task[index] in AppState.tasks: TaskRow {
-                task: task;
-                selected: AppState.selected-task-id == task.id;
-                dragging: AppState.dragging-task-id == task.id;
-                drop-before: root.reordering && root.drop-index == index;
-                // The list takes the focus, as a click on its background does,
-                // so the quick-add field gives it up.
-                clicked => {
-                    keyboard-focus.focus();
-                    Actions.select-task(task.id);
-                }
-                toggle-completed => { Actions.toggle-task-completed(task.id); }
-                edit-requested => {
-                    keyboard-focus.focus();
-                    Actions.select-task(task.id);
-                }
-                delete-requested => { Actions.delete-task(task.id); }
-                toggle-expansion => { Actions.toggle-task-expansion(task.id); }
-                drag-started(x, y) => { root.start-drag(task, x, y); }
-                dragged(x, y) => {
-                    AppState.drag-x = x;
-                    AppState.drag-y = y;
-                }
-                drag-finished => { root.finish-drag(task.id, index); }
-                move-earlier => {
-                    if (root.reorderable) { Actions.move-task-by(task.id, -1); }
-                }
-                move-later => {
-                    if (root.reorderable) { Actions.move-task-by(task.id, 1); }
-                }
-            }
+        if AppState.task-view == TaskView.kanban: TaskBoard {
+            vertical-stretch: 1;
+            request-focus => { keyboard-focus.focus(); }
         }
 
         if AppState.tasks.length == 0 && !AppState.loading: Rectangle {

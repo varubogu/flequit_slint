@@ -1,4 +1,4 @@
-import { DueUnit, LocaleItem, RecurrenceUnit, RecurrenceWeekOfMonth, ReminderUnit } from "types.slint";
+import { DueUnit, LocaleItem, RecurrenceUnit, RecurrenceWeekOfMonth, ReminderUnit, TaskStatus } from "types.slint";
 
 // Translation surface.
 //
@@ -61,6 +61,16 @@ export global I18n {
             : key == "iso" ? @tr("DateTimeFormat" => "ISO 8601")
             : key == "custom" ? @tr("DateTimeFormat" => "Custom")
             : custom-name;
+    }
+
+    // Names a task status, e.g. for a kanban column. The same strings as the
+    // status field, so they share its translations.
+    pure public function status-label(status: TaskStatus) -> string {
+        return status == TaskStatus.not-started ? @tr("Status" => "Not started")
+            : status == TaskStatus.in-progress ? @tr("Status" => "In progress")
+            : status == TaskStatus.waiting ? @tr("Status" => "Waiting")
+            : status == TaskStatus.completed ? @tr("Status" => "Completed")
+            : @tr("Status" => "Cancelled");
     }
 
     // Names the period a recurrence rule steps by, for the unit picker.

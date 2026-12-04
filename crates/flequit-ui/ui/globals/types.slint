@@ -14,6 +14,20 @@ export enum Pane { list, detail }
 // drag and drop rearranges; the others are derived and cannot be dragged.
 export enum TaskSort { manual, due, priority, title }
 
+// How the task list shows what the search finds. `grid` and `kanban` show
+// top-level tasks only, as cards.
+export enum TaskView { list, grid, kanban }
+
+// One column of the kanban view.
+//
+// `rows` are positions in `AppState.tasks`, so a card reads the same row the
+// list does and single-row edits reach it without a second model.
+export struct BoardColumn {
+    status: TaskStatus,
+    rows: [int],
+    collapsed: bool,
+}
+
 export enum SettingsCategory { basic, date-time, appearance, account, data-sync }
 
 // The period a recurrence rule steps by. Mirrors the domain enum, including the

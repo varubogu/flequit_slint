@@ -37,6 +37,13 @@ export global Layout {
 
     out property <length> sidebar-overlay-width: 280px;
 
+    // Task cards (grid and kanban views). The grid fits as many columns of at
+    // least `card-min-width` as the list is wide.
+    out property <length> card-min-width: root.is-compact ? 160px : 220px;
+    out property <length> board-column-width: 240px;
+    // A folded kanban column keeps only its header.
+    out property <length> board-folded-width: 140px;
+
     // Safe area insets, supplied by the platform on mobile.
     in-out property <length> safe-area-top: 0px;
     in-out property <length> safe-area-bottom: 0px;

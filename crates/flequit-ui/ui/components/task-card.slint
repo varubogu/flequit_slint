@@ -1,0 +1,187 @@
+import { Theme } from "../globals/theme.slint";
+import { Layout } from "../globals/layout.slint";
+import { TaskItem, TaskPriority } from "../globals/types.slint";
+import { TaskRowMeta } from "task-row-meta.slint";
+import { DragHandle } from "drag-handle.slint";
+import { ContextTouchArea } from "context-touch-area.slint";
+
+// One top-level task as a card, for the grid and kanban views.
+//
+// The counterpart of `TaskRow`: the same callbacks, minus opening the row,
+// since subtasks are not cards of their own. Their progress is in the meta
+// line, and the detail pane reaches them.
+export component TaskCard inherits Rectangle {
+    in property <TaskItem> task;
+    in property <bool> selected: false;
+    // Drawn on the left edge when it is where a dragged task would land.
+    in property <bool> drop-before: false;
+    // True for the card being dragged, which is faded to show it has left.
+    in property <bool> dragging: false;
+    // What the grip does, read out by assistive technology.
+    in property <string> drag-label;
+
+    callback clicked();
+    callback toggle-completed();
+    callback edit-requested();
+    callback delete-requested();
+
+    // Reported in window coordinates, as `TaskRow` does.
+    callback drag-started(length /* window_x */, length /* window_y */);
+    callback dragged(length /* window_x */, length /* window_y */);
+    callback drag-finished();
+    // Keyboard and screen-reader equivalents of dragging by one step: one
+    // position in the grid, one column on the board.
+    callback move-earlier();
+    callback move-later();
+
+    height: layout.preferred-height;
+    opacity: root.dragging ? 0.5 : 1.0;
+    background: root.selected ? Theme.surface-selected
+        : card-touch.has-hover ? Theme.surface-hover
+        : Theme.surface-raised;
+    border-width: 1px;
+    border-color: root.selected ? Theme.accent : Theme.border;
+    border-radius: Theme.radius-md;
+    clip: true;
+
+    layout := VerticalLayout {
+        padding: Theme.space-xs;
+        padding-bottom: Theme.space-sm;
+        spacing: Theme.space-xs;
+
+        HorizontalLayout {
+            spacing: Theme.space-xs;
+
+            DragHandle {
+                action-label: root.drag-label;
+                drag-started(x, y) => { root.drag-started(x, y); }
+                dragged(x, y) => { root.dragged(x, y); }
+                drag-finished => { root.drag-finished(); }
+                move-earlier => { root.move-earlier(); }
+                move-later => { root.move-later(); }
+            }
+
+            // Completion checkbox
+            Rectangle {
+                width: Layout.touch-target;
+                height: Layout.touch-target;
+
+                Rectangle {
+                    width: 18px;
+                    height: self.width;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: Theme.radius-sm;
+                    border-width: 1px;
+                    border-color: root.task.completed ? Theme.accent : Theme.border;
+                    background: root.task.completed ? Theme.accent : transparent;
+
+                    Text {
+                        text: root.task.completed ? "✓" : "";
+                        color: Theme.text-on-accent;
+                        font-size: Theme.font-size-sm;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        width: 100%;
+                        height: 100%;
+                    }
+                }
+
+                TouchArea {
+                    clicked => { root.toggle-completed(); }
+                }
+                accessible-role: checkbox;
+                accessible-checkable: true;
+                accessible-checked: root.task.completed;
+                accessible-label: root.task.title;
+                accessible-action-default => { root.toggle-completed(); }
+            }
+
+            Text {
+                horizontal-stretch: 1;
+                text: root.task.title;
+                // Listed only because subtasks match: shown, but receded.
+                color: root.task.completed || root.task.search-dimmed
+                    ? Theme.text-muted : Theme.text;
+                font-size: Theme.font-size-base;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                overflow: elide;
+                // Two lines at most, so one long title does not stretch a row.
+                max-height: 2.6 * Theme.font-size-base;
+            }
+
+            // Priority marker
+            if root.task.priority != TaskPriority.none: Rectangle {
+                width: 4px;
+                border-radius: 2px;
+                background: root.task.priority == TaskPriority.high ? Theme.priority-high
+                    : root.task.priority == TaskPriority.medium ? Theme.priority-medium
+                    : Theme.priority-low;
+            }
+        }
+
+        if root.task.search-dimmed: Text {
+            text: @tr("TaskList" => "{0} matching subtasks", root.task.matched-subtask-count);
+            color: Theme.text-muted;
+            font-size: Theme.font-size-sm;
+            overflow: elide;
+        }
+
+        if root.task.has-due || root.task.subtask-count > 0
+            || root.task.tag-labels.length > 0: HorizontalLayout {
+            padding-left: Theme.space-xs;
+            padding-right: Theme.space-xs;
+
+            TaskRowMeta {
+                task: root.task;
+            }
+        }
+    }
+
+    // Behind the interactive children, as in `TaskRow`.
+    menu-area := ContextMenuArea {
+        z: -1;
+        width: 100%;
+        height: 100%;
+
+        Menu {
+            MenuItem {
+                title: @tr("TaskMenu" => "Edit");
+                activated => { root.edit-requested(); }
+            }
+            MenuItem {
+                title: root.task.completed
+                    ? @tr("TaskMenu" => "Mark as not started")
+                    : @tr("TaskMenu" => "Complete");
+                activated => { root.toggle-completed(); }
+            }
+            MenuSeparator {}
+            MenuItem {
+                title: @tr("TaskMenu" => "Delete");
+                activated => { root.delete-requested(); }
+            }
+        }
+
+        card-touch := ContextTouchArea {
+            width: 100%;
+            height: 100%;
+            clicked => { root.clicked(); }
+            menu-requested(position) => { menu-area.show(position); }
+        }
+    }
+
+    // Insertion marker for drag and drop.
+    if root.drop-before: Rectangle {
+        x: 0px;
+        width: 3px;
+        height: 100%;
+        background: Theme.accent;
+    }
+
+    accessible-role: list-item;
+    accessible-label: root.task.title;
+    accessible-item-selected: root.selected;
+    accessible-item-selectable: true;
+    accessible-action-default => { root.clicked(); }
+}

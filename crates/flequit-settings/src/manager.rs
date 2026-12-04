@@ -227,6 +227,9 @@ impl SettingsManager {
         if let Some(view_items) = &partial.view_items {
             target.view_items = view_items.clone();
         }
+        if let Some(task_view) = &partial.task_view {
+            target.task_view = task_view.clone();
+        }
 
         // 検索
         if let Some(search_query) = &partial.search_query {

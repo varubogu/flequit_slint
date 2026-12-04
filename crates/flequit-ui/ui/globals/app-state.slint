@@ -1,4 +1,4 @@
-import { TaskItem, ProjectItem, DueFilterItem, Pane, TaskSort, ColorOption,
+import { TaskItem, ProjectItem, DueFilterItem, Pane, TaskSort, TaskView, BoardColumn, ColorOption,
          EditorState, TagItem, BookmarkedTagItem, RecurrenceState,
          SearchSuggestion, StatusFilterItem, AddTargetItem, AddTargetProjectItem,
          TagManagerStart } from "types.slint";
@@ -102,6 +102,12 @@ export global AppState {
     in-out property <int> quick-add-due-hour;
     in-out property <int> quick-add-due-minute;
 
+    // --- View ---
+    // How `tasks` is shown. Outside `list`, `tasks` holds top-level tasks only.
+    in-out property <TaskView> task-view: TaskView.list;
+    // The kanban columns, left to right. Published while the view is `kanban`.
+    in-out property <[BoardColumn]> board-columns;
+
     // --- Ordering ---
     // Applied by the ViewModel when it rebuilds `tasks`.
     in-out property <TaskSort> task-sort: TaskSort.manual;
@@ -124,6 +130,9 @@ export global AppState {
     // The project under the pointer: dropping there takes the task out of its
     // list. Empty when there is none.
     in-out property <string> drop-project-id;
+    // The kanban column under the pointer, by position in `board-columns`;
+    // -1 when there is none.
+    in-out property <int> drop-column: -1;
     out property <bool> is-dragging: root.dragging-task-id != "";
 
     // --- Sidebar editor ---
