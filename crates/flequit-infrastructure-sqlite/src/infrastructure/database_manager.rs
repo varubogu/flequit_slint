@@ -76,8 +76,7 @@ impl DatabaseManager {
                 }
 
                 // 接続オプション設定
-                let mut opt =
-                    ConnectOptions::new(format!("sqlite://{}?mode=rwc", self.database_path));
+                let mut opt = ConnectOptions::new(sqlite_url(&self.database_path));
                 opt.max_connections(100)
                     .min_connections(5)
                     .connect_timeout(std::time::Duration::from_secs(8))
@@ -115,6 +114,27 @@ impl DatabaseManager {
         // 実際のアプリケーションでは、アプリケーション終了時に自動的にクリーンアップされる
         Ok(())
     }
+}
+
+/// ファイルパスから SQLite の接続文字列を作る。
+///
+/// `sqlite://` ではなく `sqlite:` に続けてパスを置く。sea-orm は接続前に文字列を URL として検査し、
+/// url 2.5.9 以降は `sqlite://C:\...` の `C:` を「ホスト C と空のポート」と読んで拒むため
+/// （Windows のパスで接続できなくなる）。sqlx はどちらの接頭辞も外し、最初の `?` までを
+/// パーセントデコードしてファイル名にするので、パスに含まれうる `%` `?` `#` だけをエスケープする。
+fn sqlite_url(database_path: &str) -> String {
+    let mut url = String::with_capacity(database_path.len() + 16);
+    url.push_str("sqlite:");
+    for c in database_path.chars() {
+        match c {
+            '%' => url.push_str("%25"),
+            '?' => url.push_str("%3F"),
+            '#' => url.push_str("%23"),
+            _ => url.push(c),
+        }
+    }
+    url.push_str("?mode=rwc");
+    url
 }
 
 /// デフォルトデータベースパスを取得
@@ -155,5 +175,29 @@ impl TransactionManager for DatabaseManager {
         txn.rollback()
             .await
             .map_err(|e| RepositoryError::from(SQLiteError::from(e)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sqlite_url;
+    use sea_orm::sqlx::sqlite::SqliteConnectOptions;
+    use std::path::Path;
+
+    #[test]
+    fn a_path_becomes_a_url_both_sea_orm_and_sqlx_accept() {
+        for path in [
+            r"C:\データ\山田 太郎\flequit\database.sqlite",
+            r"D:\a\flequit\crates\flequit-testing\../..\.tmp/tests\x\flequit.sqlite",
+            r"\\server\share\flequit\database.sqlite",
+            "/var/lib/flequit/database.sqlite",
+            "/tmp/100% done/is it?/#1.sqlite",
+        ] {
+            let url = sqlite_url(path);
+            // What `sea_orm::Database::connect` checks before connecting.
+            assert!(url::Url::parse(&url).is_ok(), "{url}");
+            let options: SqliteConnectOptions = url.parse().expect("sqlx parses the url");
+            assert_eq!(options.get_filename(), Path::new(path), "{url}");
+        }
     }
 }
