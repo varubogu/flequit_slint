@@ -11,6 +11,7 @@ use flequit_core::ports::infrastructure_repositories::{
     SyncDiagnosticsPort, SyncQueueSummary, SyncRequeueReport, TagBookmarkRepositoryPort,
     TransactionalDeletionPort, TransactionalRestorePort,
 };
+use flequit_infrastructure::automerge_sync::worker::backoff_after;
 use flequit_infrastructure::automerge_sync::{AutomergeChange, ProjectChange, TrashChange};
 use flequit_infrastructure::{InfrastructureRepositories, UnifiedConfig};
 use flequit_infrastructure_sqlite::infrastructure::automerge_sync_queue::NewSyncQueueEntry;
@@ -253,7 +254,9 @@ async fn a_failing_change_holds_back_its_own_document_only() -> TestResult {
     )
     .await?;
     let processor = repositories.automerge_sync().unwrap();
+    let repository = processor.queue().repository();
 
+    let before = Utc::now();
     let report = processor.process_pending().await?;
 
     // 別ドキュメントの変更は進み、失敗したドキュメントの後続は追い越さない
@@ -264,19 +267,31 @@ async fn a_failing_change_holds_back_its_own_document_only() -> TestResult {
             .pending_documents
             .contains(&format!("project:{stuck}"))
     );
-    let pending = processor
-        .queue()
-        .repository()
-        .find_pending_after(0, 10)
-        .await?;
+    let pending = repository.find_pending_after(0, 10).await?;
     assert_eq!(pending.len(), 2);
     assert_eq!(pending[0].attempts, 1);
-    assert!(pending[0].next_attempt_at.is_some_and(|at| at > Utc::now()));
+    // 検査までの経過時間に左右されないよう、パスを始める前の時刻と比べる
+    assert!(
+        pending[0]
+            .next_attempt_at
+            .is_some_and(|at| at >= before + backoff_after(1))
+    );
     assert_eq!(pending[1].attempts, 0);
 
-    // バックオフ中は再試行しない
+    // バックオフ中は再試行しない。
+    // 初回の待ちは 1 秒しかなく、負荷が高いと次のパスまでに過ぎてしまうので、
+    // 再試行の予定を十分先へずらしてから確かめる
+    let far_future = Utc::now() + chrono::Duration::hours(1);
+    repository
+        .record_failure(pending[0].id, "held back by the test", far_future)
+        .await?;
     let report = processor.process_pending().await?;
     assert_eq!((report.processed, report.retried), (0, 0));
+    assert!(
+        report
+            .pending_documents
+            .contains(&format!("project:{stuck}"))
+    );
 
     // 読み取りバリアは、反映できていない変更があればエラーにする
     assert!(

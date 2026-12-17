@@ -64,6 +64,37 @@ export component DateTimeSettings inherits Rectangle {
 
         VerticalLayout {
             spacing: Theme.space-sm;
+            FieldLabel { text: @tr("Settings" => "Drag step"); }
+            // The same choices, in the same order, as `SCHEDULE_SNAP_CHOICES`.
+            ComboBox {
+                private property <[int]> choices: [5, 10, 15, 30, 60];
+                model: [
+                    @tr("Settings" => "{0} min", 5),
+                    @tr("Settings" => "{0} min", 10),
+                    @tr("Settings" => "{0} min", 15),
+                    @tr("Settings" => "{0} min", 30),
+                    @tr("Settings" => "1 hour"),
+                ];
+                current-index: SettingsState.schedule-snap-minutes == 5 ? 0
+                    : SettingsState.schedule-snap-minutes == 10 ? 1
+                    : SettingsState.schedule-snap-minutes == 30 ? 3
+                    : SettingsState.schedule-snap-minutes == 60 ? 4
+                    : 2;
+                accessible-label: @tr("Settings" => "Drag step");
+                selected(_) => {
+                    Actions.update-schedule-snap-minutes(self.choices[self.current-index]);
+                }
+            }
+            Text {
+                text: @tr("Settings" => "How far a drag on the calendar or the Gantt chart moves a start or due date.");
+                color: Theme.text-muted;
+                font-size: Theme.font-size-sm;
+                wrap: word-wrap;
+            }
+        }
+
+        VerticalLayout {
+            spacing: Theme.space-sm;
             FieldLabel { text: @tr("Settings" => "Preview date and time"); }
             DateTimePicker {
                 value-label: root.current-preview;

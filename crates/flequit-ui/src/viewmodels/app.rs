@@ -54,7 +54,7 @@ use crate::adapters::{to_bookmarked_tag_item, to_project_item, to_recurrence_sta
 use crate::bindings::{
     Actions, AppState, AppWindow, Capabilities as UiCapabilities, ColorOption, I18n, Pane,
     ProjectItem, SettingsState as UiSettingsState, TagItem, TaskItem, TaskPriority, TaskSort,
-    TaskStatus, Theme,
+    TaskStatus, TaskView, Theme,
 };
 use crate::viewmodels::TaskListUiViewModel;
 use crate::viewmodels::ordering;
@@ -66,8 +66,10 @@ use crate::viewmodels::reload_gate::ReloadGate;
 use crate::viewmodels::search::{NameIndex, QueryEdit as SearchEdit, SearchSession, UserEntry};
 use crate::viewmodels::settings::{SearchMemory, SettingsStore, SettingsViewModel, UserSettings};
 
+mod board;
 mod deletion;
 mod query;
+mod schedule;
 mod sync_diagnostics;
 use crate::viewmodels::tag_editor;
 use crate::viewmodels::tag_suggestion;
@@ -190,6 +192,8 @@ struct SharedState {
     /// Session state for now: view preferences are not persisted yet
     /// (`docs/ja/develop/design/data/user-preferences.md`).
     task_sort: TaskSort,
+    /// How the task list shows its tasks. Saved through `search_memory`.
+    task_view: TaskView,
     /// Whether completed tasks are left out of the task list.
     ///
     /// Applied on top of the query, so the current filter can be narrowed to
@@ -220,6 +224,9 @@ struct SharedState {
     pending_deletion: Option<deletion::PendingDeletion>,
     /// Numbers deletions, so a timer can tell whether its own is still pending.
     deletion_token: u64,
+    /// Which of the list, the calendar and the Gantt chart is shown, and
+    /// around which date. Session state, like `task_sort`.
+    schedule: schedule::ScheduleView,
 }
 
 /// The occurrence a completed repeating task handed its series on to.
@@ -241,6 +248,19 @@ enum SeriesStep {
 }
 
 impl SharedState {
+    /// Shows the task list as `view` and saves the choice for the next start.
+    /// Returns whether it changed.
+    fn switch_task_view(&mut self, view: TaskView) -> bool {
+        if self.task_view == view {
+            return false;
+        }
+        self.task_view = view;
+        if let Some(memory) = &self.search_memory {
+            memory.remember_task_view(view);
+        }
+        true
+    }
+
     /// Locates the project a task (at any depth) belongs to, using the cached
     /// tree.
     fn project_of_task(&self, task_id: &str) -> Option<ProjectId> {
@@ -459,6 +479,7 @@ where
         let state = SharedState {
             pending_search: Some(user_settings.search_query.clone()),
             recent_add_targets: user_settings.recent_add_targets.clone(),
+            task_view: user_settings.task_view,
             remembered: (
                 user_settings.search_query.clone(),
                 user_settings.recent_add_targets.clone(),
@@ -559,6 +580,13 @@ where
         self.bind_datetime_settings(window);
         self.bind_task_mutations(window);
         self.bind_task_ordering(window);
+        schedule::bind(
+            window,
+            &self.state,
+            &self.repositories,
+            &self.runtime,
+            self.timezone,
+        );
         self.bind_recurrence(window);
         self.bind_reminders(window);
         self.bind_project_management(window);
@@ -1366,6 +1394,38 @@ where
                 let Some(window) = weak.upgrade() else { return };
                 window.global::<AppState>().set_show_completed_tasks(show);
                 refresh_tasks(&window, &state, timezone);
+            });
+        }
+
+        // The view only changes how the same tasks are shown, but the grid and
+        // the kanban list top-level tasks only, and the calendar and the Gantt
+        // chart build models of their own, so the task model is rebuilt.
+        {
+            let view = self.state.lock().expect("shared state poisoned").task_view;
+            window.global::<AppState>().set_task_view(view);
+
+            let weak = window.as_weak();
+            let state = Arc::clone(&self.state);
+            let timezone = self.timezone;
+            actions.on_change_task_view(move |view| {
+                let changed = state
+                    .lock()
+                    .expect("shared state poisoned")
+                    .switch_task_view(view);
+                if !changed {
+                    return;
+                }
+                let Some(window) = weak.upgrade() else { return };
+                window.global::<AppState>().set_task_view(view);
+                refresh_tasks(&window, &state, timezone);
+            });
+        }
+
+        {
+            let weak = window.as_weak();
+            actions.on_toggle_board_column(move |index| {
+                let Some(window) = weak.upgrade() else { return };
+                board::toggle_column(&window, index);
             });
         }
 
@@ -3593,8 +3653,17 @@ fn spawn_task_patch<R>(
         report_error(weak, "input.malformed-id");
         return;
     };
+    // The rows already show the edit; the calendar and the Gantt chart are
+    // drawn from the cached tree, so it takes the edit too.
+    let cached = schedule::patch_cached(
+        &mut state.lock().expect("shared state poisoned"),
+        &task_id,
+        &patch,
+    );
+    schedule::refresh_later(weak, state);
 
     let weak = weak.clone();
+    let state = Arc::clone(state);
     let repositories = Arc::clone(repositories);
     runtime.spawn(async move {
         let result = task_facades::update_task(
@@ -3609,6 +3678,10 @@ fn spawn_task_patch<R>(
         if let Err(error) = result {
             let ui_error = UiError::from(error);
             tracing::error!(%ui_error, %task_id, "failed to update task");
+            if let Some(cached) = cached {
+                schedule::unpatch_cached(&mut state.lock().expect("shared state poisoned"), cached);
+                schedule::refresh_later(&weak, &state);
+            }
             rollback_task_row(&weak, snapshot);
             report_error(&weak, ui_error.code());
         }
@@ -4209,12 +4282,15 @@ fn select_task(window: &AppWindow, task_id: &SharedString) {
 fn select_task_at_offset(window: &AppWindow, delta: i32) -> bool {
     let app_state = window.global::<AppState>();
     let tasks = app_state.get_tasks();
+    let order = walk_order(window, tasks.row_count());
     let current = app_state.get_selected_task_id();
-    let selected = tasks.iter().position(|task| task.id == current);
-    let Some(index) = task_selection_index(tasks.row_count(), selected, delta) else {
+    let selected = order
+        .iter()
+        .position(|&row| tasks.row_data(row).is_some_and(|task| task.id == current));
+    let Some(index) = task_selection_index(order.len(), selected, delta) else {
         return false;
     };
-    let Some(task) = tasks.row_data(index) else {
+    let Some(task) = tasks.row_data(order[index]) else {
         return false;
     };
 
@@ -4227,16 +4303,23 @@ fn select_task_at_offset(window: &AppWindow, delta: i32) -> bool {
 fn select_task_boundary(window: &AppWindow, first: bool) -> bool {
     let app_state = window.global::<AppState>();
     let tasks = app_state.get_tasks();
-    let Some(index) = task_boundary_index(tasks.row_count(), first) else {
+    let order = walk_order(window, tasks.row_count());
+    let Some(index) = task_boundary_index(order.len(), first) else {
         return false;
     };
-    let Some(task) = tasks.row_data(index) else {
+    let Some(task) = tasks.row_data(order[index]) else {
         return false;
     };
 
     select_task(window, &task.id);
     app_state.set_active_pane(Pane::List);
     true
+}
+
+/// The rows in the order the keyboard walks them: the list order, or down
+/// each open column of the board.
+fn walk_order(window: &AppWindow, row_count: usize) -> Vec<usize> {
+    board::walk_order(window).unwrap_or_else(|| (0..row_count).collect())
 }
 
 fn task_selection_index(row_count: usize, selected: Option<usize>, delta: i32) -> Option<usize> {
@@ -4290,8 +4373,14 @@ fn update_task_row(window: &AppWindow, task_id: &str, edit: impl FnOnce(&mut Tas
             let Some(mut item) = model.row_data(index) else {
                 return;
             };
+            let status_before = item.status;
             edit(&mut item);
+            let moved = item.status != status_before;
             model.set_row_data(index, item);
+            // A card follows its new status to another column.
+            if moved {
+                board::publish_if_shown(window);
+            }
         }
         None if app_state.get_has_selected_task()
             && app_state.get_selected_task_id() == task_id =>

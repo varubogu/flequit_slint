@@ -1,0 +1,414 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../../globals/theme.slint";
+import { Layout } from "../../globals/layout.slint";
+import { AppState } from "../../globals/app-state.slint";
+import { Actions } from "../../globals/actions.slint";
+import { I18n } from "../../globals/i18n.slint";
+import { SettingsState } from "../../globals/settings.slint";
+import { GanttRow, GanttRowKind, ScheduleEdge, ScheduleScale } from "../../globals/types.slint";
+import { Icon, IconName } from "../../components/icon.slint";
+
+// The timeline part of one Gantt row.
+//
+// A task's bar is dragged by its middle to move it, or by its left or right
+// edge to move its start or due date. As on the calendar, the bar stays put
+// while a copy shows where the drop would land, rounded to the drag step.
+// Projects and lists get a thin summary bar that cannot be dragged.
+component GanttBar inherits Rectangle {
+    in property <GanttRow> item;
+    in property <length> minute-width;
+    in property <bool> selected: false;
+
+    private property <bool> task: root.item.kind == GanttRowKind.task;
+    private property <bool> point: root.item.start == root.item.end;
+    // A task with one date is a marker this wide.
+    private property <length> marker: Layout.gantt-row-height / 2;
+    private property <ScheduleEdge> edge: ScheduleEdge.move;
+    private property <bool> pressed: false;
+    private property <bool> dragging: false;
+    private property <length> dx;
+    private property <int> step: Math.max(1, SettingsState.schedule-snap-minutes);
+
+    private property <int> target: Math.round(
+        ((root.edge == ScheduleEdge.end ? root.item.end : root.item.start)
+            + Math.round(root.dx / root.minute-width)) / root.step) * root.step;
+    private property <int> new-start: root.edge == ScheduleEdge.move ? root.target
+        : root.edge == ScheduleEdge.start ? Math.min(root.target, root.item.end)
+        : root.item.start;
+    private property <int> new-end: root.edge == ScheduleEdge.move
+        ? root.target + root.item.end - root.item.start
+        : root.edge == ScheduleEdge.end ? Math.max(root.target, root.item.start)
+        : root.item.end;
+
+    private property <brush> fill: root.item.has-color ? root.item.color : Theme.accent;
+    private property <length> bar-height: root.height - 2 * Theme.space-sm;
+
+    function begin(edge: ScheduleEdge) {
+        root.edge = edge;
+        root.pressed = true;
+        root.dragging = false;
+        root.dx = 0;
+    }
+
+    function track(dx: length) {
+        if (!root.pressed) {
+            return;
+        }
+        root.dx = dx;
+        if (Math.abs(dx) > Layout.schedule-drag-threshold) {
+            root.dragging = true;
+        }
+    }
+
+    function finish() {
+        if (root.dragging) {
+            Actions.reschedule-task(root.item.id, root.edge,
+                root.edge == ScheduleEdge.end ? root.new-end : root.new-start);
+        } else if (root.pressed) {
+            Actions.select-task(root.item.id);
+        }
+        root.cancel();
+    }
+
+    function cancel() {
+        root.pressed = false;
+        root.dragging = false;
+        root.dx = 0;
+    }
+
+    background: root.selected ? Theme.surface-selected : transparent;
+    clip: true;
+
+    // Future occurrences of a repeating task, faint and fixed.
+    for span in root.item.occurrences: Rectangle {
+        x: span.start == span.end
+            ? span.start * root.minute-width - root.marker / 2
+            : span.start * root.minute-width;
+        y: Theme.space-sm;
+        width: span.start == span.end ? root.marker
+            : Math.max((span.end - span.start) * root.minute-width, 2px);
+        height: root.bar-height;
+        border-radius: span.start == span.end ? root.marker / 2 : Theme.radius-sm;
+        background: root.fill;
+        opacity: 0.4;
+
+        TouchArea {
+            clicked => { Actions.select-task(root.item.id); }
+        }
+    }
+
+    if root.item.has-bar && !root.task: Rectangle {
+        x: root.item.start * root.minute-width;
+        y: (root.height - self.height) / 2;
+        width: Math.max((root.item.end - root.item.start) * root.minute-width, 2px);
+        height: Theme.space-xs;
+        border-radius: Theme.space-xs / 2;
+        background: root.fill;
+        opacity: 0.6;
+    }
+
+    if root.item.has-bar && root.task: Rectangle {
+        x: root.point ? root.item.start * root.minute-width - root.marker / 2
+            : root.item.start * root.minute-width;
+        y: Theme.space-sm;
+        width: root.point ? root.marker
+            : Math.max((root.item.end - root.item.start) * root.minute-width, 2px);
+        height: root.bar-height;
+        border-radius: root.point ? root.marker / 2 : Theme.radius-sm;
+        background: root.fill;
+        border-width: root.selected ? Theme.focus-ring-width : 0px;
+        border-color: Theme.focus-ring;
+        opacity: root.dragging ? 0.3 : root.item.completed ? 0.5 : 1.0;
+
+        TouchArea {
+            mouse-cursor: root.dragging ? MouseCursor.grabbing : MouseCursor.grab;
+            pointer-event(event) => {
+                if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                    root.begin(ScheduleEdge.move);
+                } else if (event.kind == PointerEventKind.up) {
+                    root.finish();
+                } else if (event.kind == PointerEventKind.cancel) {
+                    root.cancel();
+                }
+            }
+            moved => { root.track(self.mouse-x - self.pressed-x); }
+        }
+
+        TouchArea {
+            x: 0px;
+            width: Layout.schedule-handle-size;
+            mouse-cursor: MouseCursor.ew-resize;
+            pointer-event(event) => {
+                if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                    root.begin(ScheduleEdge.start);
+                } else if (event.kind == PointerEventKind.up) {
+                    root.finish();
+                } else if (event.kind == PointerEventKind.cancel) {
+                    root.cancel();
+                }
+            }
+            moved => { root.track(self.mouse-x - self.pressed-x); }
+        }
+
+        TouchArea {
+            x: parent.width - self.width;
+            width: Layout.schedule-handle-size;
+            mouse-cursor: MouseCursor.ew-resize;
+            pointer-event(event) => {
+                if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                    root.begin(ScheduleEdge.end);
+                } else if (event.kind == PointerEventKind.up) {
+                    root.finish();
+                } else if (event.kind == PointerEventKind.cancel) {
+                    root.cancel();
+                }
+            }
+            moved => { root.track(self.mouse-x - self.pressed-x); }
+        }
+
+        accessible-role: button;
+        accessible-label: root.item.title;
+        accessible-action-default => { Actions.select-task(root.item.id); }
+        // Keyboard and screen-reader equivalents of dragging by one step.
+        accessible-action-increment => {
+            Actions.reschedule-task(root.item.id, ScheduleEdge.move, root.item.start + root.step);
+        }
+        accessible-action-decrement => {
+            Actions.reschedule-task(root.item.id, ScheduleEdge.move, root.item.start - root.step);
+        }
+    }
+
+    // Where the drop would land.
+    if root.dragging: Rectangle {
+        private property <bool> lands-on-point: root.new-start == root.new-end;
+        x: self.lands-on-point ? root.new-start * root.minute-width - root.marker / 2
+            : root.new-start * root.minute-width;
+        y: Theme.space-sm;
+        width: self.lands-on-point ? root.marker
+            : Math.max((root.new-end - root.new-start) * root.minute-width, 2px);
+        height: root.bar-height;
+        border-radius: self.lands-on-point ? root.marker / 2 : Theme.radius-sm;
+        background: root.fill;
+        border-width: Theme.focus-ring-width;
+        border-color: Theme.focus-ring;
+        opacity: 0.8;
+    }
+}
+
+// The name of one Gantt row, indented by depth, with its fold toggle.
+component GanttName inherits Rectangle {
+    in property <GanttRow> item;
+    in property <bool> selected: false;
+
+    private property <bool> task: root.item.kind == GanttRowKind.task;
+
+    function activate() {
+        if (root.task) {
+            Actions.select-task(root.item.id);
+        } else {
+            Actions.toggle-gantt-row(root.item.key);
+        }
+    }
+
+    background: root.selected ? Theme.surface-selected
+        : touch.has-hover ? Theme.surface-hover
+        : transparent;
+
+    touch := TouchArea {
+        clicked => { root.activate(); }
+    }
+
+    HorizontalLayout {
+        padding-left: Theme.space-xs + Math.min(root.item.depth, 4) * Theme.space-md;
+        padding-right: Theme.space-xs;
+        spacing: Theme.space-xs;
+
+        Rectangle {
+            width: Layout.gantt-row-height * 0.75;
+            horizontal-stretch: 0;
+
+            if root.item.collapsible: Rectangle {
+                Icon {
+                    name: root.item.collapsed ? IconName.chevron-right : IconName.chevron-down;
+                    tint: Theme.text-muted;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                }
+
+                TouchArea {
+                    clicked => { Actions.toggle-gantt-row(root.item.key); }
+                }
+                accessible-role: button;
+                accessible-label: root.item.collapsed
+                    ? @tr("Gantt" => "Expand {0}", root.item.title)
+                    : @tr("Gantt" => "Collapse {0}", root.item.title);
+                accessible-action-default => { Actions.toggle-gantt-row(root.item.key); }
+            }
+        }
+
+        Text {
+            text: root.item.title;
+            color: root.item.dimmed ? Theme.text-muted : Theme.text;
+            font-size: root.task ? Theme.font-size-sm : Theme.font-size-base;
+            font-weight: root.task ? 400 : 600;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+            opacity: root.item.completed ? 0.5 : 1.0;
+        }
+    }
+
+    accessible-role: button;
+    accessible-label: root.item.title;
+    accessible-action-default => { root.activate(); }
+}
+
+// The Gantt chart: names on the left, the timeline on the right.
+//
+// Everything sits in one scroll area so rows line up; the names column and
+// the heading are moved against the scroll position to stay in view.
+export component GanttView inherits Rectangle {
+    private property <int> day-count: Math.max(1, AppState.schedule-days.length);
+    private property <bool> hourly: AppState.gantt-scale == ScheduleScale.day;
+    private property <length> name-width: Layout.gantt-name-width;
+    private property <length> row-height: Layout.gantt-row-height;
+    private property <length> heading-height: Layout.gantt-row-height;
+    private property <length> available: scroll.visible-width - self.name-width;
+    // The timeline fills the width when it can, and scrolls when a day (or
+    // an hour) would get too narrow to read.
+    private property <length> day-width: self.hourly
+        ? Math.max(self.available, 24 * Layout.gantt-min-hour-width)
+        : Math.max(self.available / self.day-count, Layout.gantt-min-day-width);
+    private property <length> minute-width: self.day-width / 1440;
+    private property <length> timeline-width: self.day-width * self.day-count;
+    private property <length> content-height: self.heading-height
+        + AppState.gantt-rows.length * self.row-height;
+
+    background: Theme.background;
+
+    scroll := ScrollView {
+        width: 100%;
+        height: 100%;
+        viewport-width: root.name-width + root.timeline-width;
+        viewport-height: Math.max(root.content-height, self.visible-height);
+
+        // Day (or hour) lines.
+        for day[index] in AppState.schedule-days: Rectangle {
+            x: root.name-width + index * root.day-width;
+            width: root.day-width;
+            height: scroll.viewport-height;
+            background: day.today ? Theme.surface : transparent;
+
+            Rectangle {
+                x: 0px;
+                width: 1px;
+                background: Theme.border;
+            }
+        }
+        if root.hourly: Rectangle {
+            x: root.name-width;
+            width: root.timeline-width;
+            height: scroll.viewport-height;
+
+            for hour in 24: Rectangle {
+                x: hour * root.day-width / 24;
+                width: 1px;
+                background: Theme.border;
+            }
+        }
+
+        for row[index] in AppState.gantt-rows: GanttBar {
+            x: root.name-width;
+            y: root.heading-height + index * root.row-height;
+            width: root.timeline-width;
+            height: root.row-height;
+            item: row;
+            minute-width: root.minute-width;
+            selected: row.kind == GanttRowKind.task && AppState.selected-task-id == row.id;
+        }
+
+        if AppState.schedule-now >= 0: Rectangle {
+            x: root.name-width + AppState.schedule-now * root.minute-width - 1px;
+            y: root.heading-height;
+            width: 2px;
+            height: scroll.viewport-height - root.heading-height;
+            background: Theme.danger;
+        }
+
+        // Names, kept in view while the timeline scrolls sideways.
+        Rectangle {
+            x: -scroll.viewport-x;
+            y: 0px;
+            width: root.name-width;
+            height: scroll.viewport-height;
+            background: Theme.background;
+
+            for row[index] in AppState.gantt-rows: GanttName {
+                y: root.heading-height + index * root.row-height;
+                width: parent.width;
+                height: root.row-height;
+                item: row;
+                selected: row.kind == GanttRowKind.task && AppState.selected-task-id == row.id;
+            }
+
+            Rectangle {
+                x: parent.width - 1px;
+                width: 1px;
+                background: Theme.border;
+            }
+        }
+
+        // The heading, kept in view while the rows scroll.
+        Rectangle {
+            x: 0px;
+            y: -scroll.viewport-y;
+            width: scroll.viewport-width;
+            height: root.heading-height;
+            background: Theme.surface;
+
+            if !root.hourly: Rectangle {
+                for day[index] in AppState.schedule-days: Text {
+                    x: root.name-width + index * root.day-width;
+                    width: root.day-width;
+                    height: root.heading-height;
+                    // Narrow days show the date only.
+                    text: root.day-width >= 3 * Layout.gantt-min-day-width
+                        ? @tr("Gantt" => "{0} {1}", I18n.weekday-abbreviation(day.weekday), day.day)
+                        : "\{day.day}";
+                    color: day.today ? Theme.accent : Theme.text-muted;
+                    font-size: Theme.font-size-sm;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+            if root.hourly: Rectangle {
+                for hour in 24: Text {
+                    x: root.name-width + hour * root.day-width / 24 + Theme.space-xs;
+                    height: root.heading-height;
+                    text: (hour < 10 ? "0" : "") + "\{hour}:00";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-size-sm;
+                    vertical-alignment: center;
+                }
+            }
+
+            // The corner above the names.
+            Rectangle {
+                x: -scroll.viewport-x;
+                width: root.name-width;
+                height: parent.height;
+                background: Theme.surface;
+            }
+        }
+
+        if AppState.gantt-rows.length == 0: Text {
+            x: -scroll.viewport-x;
+            y: root.heading-height + Theme.space-lg;
+            width: scroll.visible-width;
+            text: @tr("Gantt" => "No tasks match your search.");
+            color: Theme.text-muted;
+            font-size: Theme.font-size-base;
+            horizontal-alignment: center;
+        }
+    }
+}

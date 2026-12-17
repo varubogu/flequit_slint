@@ -31,6 +31,10 @@ export global SettingsState {
     in-out property <string> notification-permission: "not-determined";
     in-out property <bool> notification-permission-loading: false;
 
+    // Minutes a drag on the calendar or the Gantt chart moves a start or due
+    // date by. Also the grid the dragged time is rounded to.
+    in-out property <int> schedule-snap-minutes: 15;
+
     in-out property <string> timezone: "system";
     // IANA names matching what was typed into the timezone combo box, plus the
     // `system` and `UTC` shorthands. Refilled by the settings ViewModel.

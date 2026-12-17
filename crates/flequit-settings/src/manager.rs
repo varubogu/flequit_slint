@@ -198,6 +198,9 @@ impl SettingsManager {
         if let Some(tag_suggestion_count) = partial.tag_suggestion_count {
             target.tag_suggestion_count = tag_suggestion_count;
         }
+        if let Some(schedule_snap_minutes) = partial.schedule_snap_minutes {
+            target.schedule_snap_minutes = schedule_snap_minutes;
+        }
         if let Some(timezone) = &partial.timezone {
             target.timezone = timezone.clone();
         }
@@ -226,6 +229,9 @@ impl SettingsManager {
         }
         if let Some(view_items) = &partial.view_items {
             target.view_items = view_items.clone();
+        }
+        if let Some(task_view) = &partial.task_view {
+            target.task_view = task_view.clone();
         }
 
         // 検索

@@ -16,7 +16,8 @@ use flequit_model::types::task_types::TaskStatus as DomainStatus;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use super::{
-    SharedState, clear_selection, display_settings, next_order_index, refresh_tags, report_error,
+    SharedState, board, clear_selection, display_settings, next_order_index, refresh_tags,
+    report_error,
 };
 use crate::adapters::color::parse_hex;
 use crate::adapters::datetime::{
@@ -26,7 +27,7 @@ use crate::adapters::datetime::{
 use crate::adapters::task::{Placement, live_children, to_task_item};
 use crate::bindings::{
     Actions, AddTargetItem, AddTargetProjectItem, AppState, AppWindow, FilterHighlight, FilterKind,
-    I18n, QueryEdit, SearchSuggestion, SearchSuggestionKind, TaskItem,
+    I18n, QueryEdit, SearchSuggestion, SearchSuggestionKind, TaskItem, TaskView,
 };
 use crate::viewmodels::ordering;
 use crate::viewmodels::search::{
@@ -37,6 +38,7 @@ use crate::viewmodels::search::{
 use crate::viewmodels::settings::RECENT_ADD_TARGETS;
 
 use super::SearchEdit;
+use super::schedule;
 
 /// Registers the search box, sidebar filter and quick-add callbacks.
 pub(super) fn bind(window: &AppWindow, state: &Arc<Mutex<SharedState>>, timezone: DisplayTimezone) {
@@ -1001,6 +1003,9 @@ struct Listing<'s, 'a> {
     reaches: Vec<bool>,
     filtering: bool,
     hide_completed: bool,
+    /// Cards show the top-level task only; its subtasks are reached through
+    /// the detail pane.
+    top_level_only: bool,
 }
 
 impl Listing<'_, '_> {
@@ -1047,10 +1052,26 @@ impl Listing<'_, '_> {
         item.search_match = index > 0 && searching && self.matches[index];
         items.push(item);
 
-        if expanded {
+        if expanded && !self.top_level_only {
             for &child in &node.children {
                 self.emit(child, dimmed, state, now, display, items);
             }
+        }
+    }
+
+    /// Records the row's listed tasks for the calendar and the Gantt chart:
+    /// the same ones the list would show with every row opened.
+    fn mark(&self, index: usize, marks: &mut schedule::Marks) {
+        let node = &self.row.nodes[index];
+        if index > 0 && self.hide_completed && node.task.status == DomainStatus::Completed {
+            return;
+        }
+        if self.filtering && !self.reaches[index] {
+            return;
+        }
+        marks.insert(node.task.id, !self.filtering || self.matches[index]);
+        for &child in &node.children {
+            self.mark(child, marks);
         }
     }
 
@@ -1097,26 +1118,101 @@ pub(super) fn refresh_tasks(
         timezone: display.timezone,
     };
     let guard = state.lock().expect("shared state poisoned");
-    let query = guard.search.prepared(&guard.search_index);
-    let filtering = !query.is_empty();
-
-    let mut rows: Vec<Row<'_>> = guard
-        .live_tasks()
-        .map(|(project, list, task)| Row::new(&guard, project, list, task))
-        .collect();
-    // Stable, so the stored order stays the tiebreaker in every mode.
-    rows.sort_by(|a, b| ordering::compare(a.nodes[0].task, b.nodes[0].task, guard.task_sort));
+    let rows = sorted_rows(&guard);
+    let scheduled = schedule::draws_time(guard.task_view);
 
     let mut items: Vec<TaskItem> = Vec::new();
-    for row in &rows {
+    let mut marks = schedule::Marks::new();
+    let filtering = for_each_listing(&guard, &rows, &context, |listing| {
+        listing.publish(&guard, &context.now, &display, &mut items);
+        if scheduled {
+            listing.mark(0, &mut marks);
+        }
+    });
+
+    // The board walks its columns left to right, so the rows are grouped the
+    // same way. Stable, so the chosen order holds inside each column.
+    let view = guard.task_view;
+    if view == TaskView::Kanban {
+        items.sort_by_key(|item| board::column_of(item.status));
+    }
+
+    tracing::debug!(rows = items.len(), filtering, ?view, "publishing task list");
+    let app_state = window.global::<AppState>();
+    app_state.set_tasks(ModelRc::new(VecModel::from(items)));
+    if view == TaskView::Kanban {
+        board::publish(window);
+    }
+    publish_counts(window, &rows, &context);
+    if scheduled {
+        schedule::publish(window, &guard, &marks, &display);
+    }
+    drop(rows);
+    drop(guard);
+}
+
+/// Rebuilds the calendar or the Gantt chart alone, leaving the task list's
+/// rows (and where it is scrolled to) as they are.
+pub(super) fn refresh_schedule(
+    window: &AppWindow,
+    state: &Arc<Mutex<SharedState>>,
+    timezone: DisplayTimezone,
+) {
+    let display = display_settings(window, timezone);
+    let context = EvalContext {
+        now: Utc::now(),
+        timezone: display.timezone,
+    };
+    let guard = state.lock().expect("shared state poisoned");
+    if !schedule::draws_time(guard.task_view) {
+        return;
+    }
+    let rows = sorted_rows(&guard);
+    let mut marks = schedule::Marks::new();
+    for_each_listing(&guard, &rows, &context, |listing| {
+        listing.mark(0, &mut marks)
+    });
+    schedule::publish(window, &guard, &marks, &display);
+    drop(rows);
+    drop(guard);
+}
+
+/// Whether the view shows top-level tasks only, as cards. The calendar and
+/// the Gantt chart draw every depth, so they keep the list's rows.
+pub(super) fn shows_cards(view: TaskView) -> bool {
+    matches!(view, TaskView::Grid | TaskView::Kanban)
+}
+
+/// Every live top-level task with what is below it, in the list's order.
+fn sorted_rows(state: &SharedState) -> Vec<Row<'_>> {
+    let mut rows: Vec<Row<'_>> = state
+        .live_tasks()
+        .map(|(project, list, task)| Row::new(state, project, list, task))
+        .collect();
+    // Stable, so the stored order stays the tiebreaker in every mode.
+    rows.sort_by(|a, b| ordering::compare(a.nodes[0].task, b.nodes[0].task, state.task_sort));
+    rows
+}
+
+/// Runs the search over `rows` and hands every row it lists to `visit`.
+/// Returns whether the query filters at all.
+fn for_each_listing<'r, 'a>(
+    state: &SharedState,
+    rows: &'r [Row<'a>],
+    context: &EvalContext,
+    mut visit: impl FnMut(&Listing<'r, 'a>),
+) -> bool {
+    let query = state.search.prepared(&state.search_index);
+    let filtering = !query.is_empty();
+    for row in rows {
         let root = row.nodes[0].task;
-        let matches = row.evaluate(&query, &context);
+        let matches = row.evaluate(&query, context);
         let reaches = reaches(row, &matches);
-        let just_added = guard.just_added.as_deref() == Some(root.id.as_str().as_str());
+        let just_added = state.just_added.as_deref() == Some(root.id.as_str().as_str());
         if !reaches[0] && !just_added {
             continue;
         }
-        if guard.hide_completed_tasks && root.status == DomainStatus::Completed && !just_added {
+        if state.hide_completed_tasks && root.status == DomainStatus::Completed && !just_added {
             continue;
         }
         let listing = Listing {
@@ -1125,17 +1221,12 @@ pub(super) fn refresh_tasks(
             reaches,
             // A task just added stays listed as it is, even if it misses.
             filtering: filtering && !just_added,
-            hide_completed: guard.hide_completed_tasks,
+            hide_completed: state.hide_completed_tasks,
+            top_level_only: shows_cards(state.task_view),
         };
-        listing.publish(&guard, &context.now, &display, &mut items);
+        visit(&listing);
     }
-
-    tracing::debug!(rows = items.len(), filtering, "publishing task list");
-    let app_state = window.global::<AppState>();
-    app_state.set_tasks(ModelRc::new(VecModel::from(items)));
-    publish_counts(window, &rows, &context);
-    drop(rows);
-    drop(guard);
+    filtering
 }
 
 /// A task at any depth as the detail pane shows it, built from the cached
@@ -1381,6 +1472,19 @@ mod tests {
 
     /// The rows the task list shows for `query`, as (title, depth, dimmed, marked).
     fn listed(state: &SharedState, query: &str) -> Vec<(String, i32, bool, bool)> {
+        listed_as(state, query, false)
+    }
+
+    /// The cards the grid and kanban views show for `query`, as `listed` does.
+    fn carded(state: &SharedState, query: &str) -> Vec<(String, i32, bool, bool)> {
+        listed_as(state, query, true)
+    }
+
+    fn listed_as(
+        state: &SharedState,
+        query: &str,
+        top_level_only: bool,
+    ) -> Vec<(String, i32, bool, bool)> {
         let context = EvalContext {
             now: Utc.with_ymd_and_hms(2026, 3, 1, 9, 0, 0).unwrap(),
             timezone: DisplayTimezone::Utc,
@@ -1407,6 +1511,7 @@ mod tests {
                 reaches,
                 filtering: !prepared.is_empty(),
                 hide_completed: false,
+                top_level_only,
             }
             .publish(state, &context.now, &display, &mut items);
         }
@@ -1459,6 +1564,25 @@ mod tests {
         // nothing below it is marked.
         assert_eq!(listed(&state, "milk"), [row("Buy milk", 0, false, false)]);
         assert!(listed(&state, "@done shelf").is_empty());
+    }
+
+    #[test]
+    fn cards_show_top_level_tasks_only_even_when_opened() {
+        let mut state = nested();
+        let root = state.trees[0].task_lists[0].tasks[0].id.as_str();
+        state.task_ui.expand(&root);
+
+        assert_eq!(carded(&state, ""), [row("Buy milk", 0, false, false)]);
+    }
+
+    #[test]
+    fn a_card_found_only_through_its_subtasks_is_receded() {
+        let state = nested();
+
+        // The card stands for the whole tree, so the deep match shows on it.
+        assert_eq!(carded(&state, "wipe"), [row("Buy milk", 0, true, false)]);
+        assert_eq!(carded(&state, "milk"), [row("Buy milk", 0, false, false)]);
+        assert!(carded(&state, "@done shelf").is_empty());
     }
 
     #[test]
