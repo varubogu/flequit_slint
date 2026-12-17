@@ -41,7 +41,7 @@ Project-specific guidance for Codex in this repository. Claude Code uses `CLAUDE
 ## Codex Skills
 
 - Remaining work, priorities and settled decisions live in `plans/plan.md`. Read it before
-  proposing a direction that section 2 already settled.
+  proposing a direction that it already settled.
 - Repo-local skills live under `.codex/skills/`; use them for task-specific details.
 - Use `project-orientation` for app overview, tech stack, docs index, and scope policy.
 - Use focused skills for Slint UI work, platform abstraction, testing, architecture review,

@@ -34,7 +34,7 @@ so a narrow desktop window behaves exactly like a phone.
 
 Where data is stored is the user's choice — local, cloud storage, or a Flequit backend
 server. The web build has no local storage of its own and will talk only to that server.
-The backend is not designed yet; see `plans/plan.md` §8.
+The backend is not designed yet.
 
 ## Requirements
 

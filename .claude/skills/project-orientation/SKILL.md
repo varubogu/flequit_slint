@@ -20,7 +20,7 @@ Use this skill to load repository context without bloating `CLAUDE.md` / `AGENTS
 - Rust single process. No WebView, no IPC, no Node.js toolchain.
 - Ported from the SvelteKit + Tauri implementation (`varubogu/flequit`).
 - Local-first SQLite today; Automerge (CRDT) prepares for future sync.
-- Targets: Windows / macOS / Linux (Phase 1), Android / iOS (Phase 2). Web is out of scope.
+- Targets: Windows / macOS / Linux (Phase 1), Android / iOS (Phase 2), Web (UI only).
 
 ## Tech stack
 
