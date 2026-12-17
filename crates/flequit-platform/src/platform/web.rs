@@ -6,8 +6,7 @@
 //!
 //! That is not going to be fixed here. A browser build is never meant to store
 //! anything locally — it will talk to a Flequit backend server, which the
-//! desktop and mobile builds will also offer alongside local storage. See
-//! `plans/plan.md` section 8.
+//! desktop and mobile builds will also offer alongside local storage.
 //!
 //! What this backend provides is enough to run the Slint UI against in-memory
 //! data: a capability set that hides every affordance the browser cannot

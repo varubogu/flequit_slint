@@ -18,7 +18,7 @@ WebView / IPC を持たず、UI からドメインロジックまでを 1 つの
 - Web ビルドは **UI シェルの描画のみ**。`sea-orm` / `sqlx-sqlite` は wasm32 で動かず、
   かつブラウザ内に永続化層を作る予定も無い（保存はバックエンドサーバが担う）。
   そのため `crates/flequit-web` は `flequit-ui` に依存せず、同じ `.slint` を
-  再コンパイルする構成にしている。詳細は `plans/plan.md` 7. / 8.
+  再コンパイルする構成にしている。
 - Slint の iOS サポートは **Rust のみ**。本プロジェクトは Rust 単一言語のため制約にならない。
 - UI は単一コードベースとし、画面幅のブレークポイントでレイアウトを切り替える
   （`design/ui/responsive-layout.md` 参照）。
