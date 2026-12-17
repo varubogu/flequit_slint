@@ -52,3 +52,5 @@ tracing = "0.1"
 tempfile = "3"
 flequit-testing = { path = "../flequit-testing" }
 function_name = "0.3"
+# Checks the connection string the way sea-orm does before it connects.
+url = "2"
