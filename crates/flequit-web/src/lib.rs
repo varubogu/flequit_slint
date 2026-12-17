@@ -24,8 +24,6 @@
 //! IndexedDB or OPFS repository to write — what this crate is missing is an API
 //! client, and the server it would talk to is not designed yet.
 //!
-//! See `plans/plan.md` sections 7 and 8.
-//!
 //! # Running it
 //!
 //! See `web/README.md`.

@@ -97,7 +97,7 @@ UI は `capabilities.has(Capability::SystemTray)` の形で判定する。
 - iOS は `UNUserNotificationCenter` に登録するため、アプリが停止していても発火する
 - **Android は現状デスクトップと同じプロセス内タイマー**。OS がプロセスを破棄した
   後に到来したリマインダーは失われる。`AlarmManager` への移行は `plans/plan.md` の
-  P3 に残している
+  残作業
 - Android の通知許可要求は結果が `Activity.onRequestPermissionsResult` に届くため、
   `request_notification_permission()` はダイアログを出した直後の状態を返す。
   呼び出し側はダイアログが閉じたあとに再度問い合わせる
@@ -233,7 +233,7 @@ PlatformError
   （実行はデスクトップと Android エミュレータ）
 - **2026-09-08 時点で Android / iOS の実装は一度も実機・シミュレータで動いていない。**
   JNI のシグネチャも Swift ブリッジとの ABI も机上のもので、CI のクロスコンパイル
-  以上の裏付けは無い。詳細は `plans/plan.md` の 6 章
+  以上の裏付けは無い
 
 ## 関連ドキュメント
 

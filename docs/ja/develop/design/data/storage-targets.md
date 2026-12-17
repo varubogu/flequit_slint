@@ -7,7 +7,6 @@
 
 - 決定日: 2026-09-08
 - 状態: 方針確定 / 実装未着手
-- 上位の記録: `plans/plan.md` 8.
 
 ## 保存先の種類
 
@@ -41,7 +40,7 @@
   切り替えは同期先の追加・削除であって、既存データの移行 / 併存 / 破棄の
   選択を伴わない
 
-Web だけは例外で、ブラウザ内に何も保存しない（`plans/plan.md` 7.）。
+Web だけは例外で、ブラウザ内に何も保存しない。
 したがってサーバが正になり、オフラインでは動かない。
 
 ## 層構成
@@ -68,13 +67,12 @@ flequit-infrastructure  ← 統合層。ローカル（SQLite + Automerge）
 | Desktop / Mobile | **同期層**。ローカルへの書き込み後に Automerge の差分を送受信する。読み取り経路には入らない |
 | Web | **Repository 実装**。ローカルが無いので、repository trait の実装そのものになる |
 
-`plans/plan.md` 8. には「サーバ向け Repository 実装」とだけ書いてあるが、
 ローカルを正にした結果、デスクトップ / モバイルではサーバは読み取り経路に
 入らない。Repository 実装として使うのは Web のみ。
 
 保存先の選択そのもの（どこへ同期するか）は `flequit-settings` に持たせ、
 `InfrastructureConfig` と同じく `flequit-app` から注入する。パスの解決は
-`flequit-platform::paths` 起点という既存の規則（`plans/plan.md` 5.3）を守る。
+`flequit-platform::paths` 起点という既存の規則を守る。
 
 ## 各保存先の扱い
 
