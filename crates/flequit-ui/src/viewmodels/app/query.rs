@@ -1151,7 +1151,7 @@ pub(super) fn refresh_tasks(
     drop(guard);
 }
 
-/// Rebuilds the calendar or the Gantt chart alone, leaving the task list's
+/// Rebuilds the calendar, the Gantt chart or the habits alone, leaving the task list's
 /// rows (and where it is scrolled to) as they are.
 pub(super) fn refresh_schedule(
     window: &AppWindow,

@@ -19,6 +19,37 @@ msgctxt "Shell"
 msgid "Loading…"
 msgstr "読み込み中…"
 
+#: crates/flequit-ui/ui/views/habit/habit-view.slint
+msgctxt "Habits"
+msgid "{0}, {1} {2}-{3}"
+msgstr "{0}、{2}-{3}（{1}）"
+
+#: crates/flequit-ui/ui/views/habit/habit-view.slint
+msgctxt "Habits"
+msgid "{0}/{1} · Streak {2}"
+msgstr "{0}/{1}・連続 {2} 日"
+
+#: crates/flequit-ui/ui/views/habit/habit-view.slint
+msgctxt "Habits"
+msgid "No habits match your search."
+msgstr "検索に一致する習慣はありません。"
+
+#: crates/flequit-ui/ui/views/habit/habit-view.slint
+msgctxt "Habits"
+msgid ""
+"No habits yet. Open a repeating task and turn on \"Habit\" to track it here."
+msgstr "習慣はまだありません。繰り返しタスクを開いて「習慣」をオンにすると、ここで記録できます。"
+
+#: crates/flequit-ui/ui/views/habit/habit-view.slint
+msgctxt "Habits"
+msgid "Week"
+msgstr "週"
+
+#: crates/flequit-ui/ui/views/habit/habit-view.slint
+msgctxt "Habits"
+msgid "Streak"
+msgstr "連続"
+
 #: crates/flequit-ui/ui/components/task-row.slint:53
 msgctxt "TaskList"
 msgid "Reorder {0}"
@@ -738,6 +769,26 @@ msgstr "繰り返さない"
 msgctxt "TaskDetail"
 msgid "Edit the repeat schedule"
 msgstr "繰り返し設定を編集"
+
+#: crates/flequit-ui/ui/views/task-detail/task-detail.slint
+msgctxt "TaskDetail"
+msgid "Habit"
+msgstr "習慣"
+
+#: crates/flequit-ui/ui/views/task-detail/task-detail.slint
+msgctxt "TaskDetail"
+msgid "Tracked as a habit"
+msgstr "習慣として記録する"
+
+#: crates/flequit-ui/ui/views/task-detail/task-detail.slint
+msgctxt "TaskDetail"
+msgid "Not a habit"
+msgstr "記録しない"
+
+#: crates/flequit-ui/ui/views/task-detail/task-detail.slint
+msgctxt "TaskDetail"
+msgid "Track this task as a habit"
+msgstr "このタスクを習慣として記録する"
 
 #: crates/flequit-ui/ui/views/task-detail/task-detail.slint:203
 msgctxt "TaskDetail"
@@ -2335,6 +2386,11 @@ msgstr "カレンダー"
 msgctxt "TaskView"
 msgid "Gantt"
 msgstr "ガント"
+
+#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
+msgctxt "TaskView"
+msgid "Habits"
+msgstr "習慣"
 
 #: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
 msgctxt "TaskView"

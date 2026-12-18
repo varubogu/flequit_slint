@@ -7,6 +7,7 @@ use std::error::Error;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
+use flequit_core::facades::task_facades;
 use flequit_core::ports::infrastructure_repositories::{
     SyncDiagnosticsPort, SyncQueueSummary, SyncRequeueReport, TagBookmarkRepositoryPort,
     TransactionalDeletionPort, TransactionalRestorePort,
@@ -16,7 +17,11 @@ use flequit_infrastructure::automerge_sync::{AutomergeChange, ProjectChange, Tra
 use flequit_infrastructure::{InfrastructureRepositories, UnifiedConfig};
 use flequit_infrastructure_sqlite::infrastructure::automerge_sync_queue::NewSyncQueueEntry;
 use flequit_infrastructure_sqlite::models::automerge_sync_queue::SyncQueueStatus;
-use flequit_model::models::task_projects::{project::Project, task::Task, task_list::TaskList};
+use flequit_model::models::task_projects::{
+    project::Project,
+    task::{PartialTask, Task},
+    task_list::TaskList,
+};
 use flequit_model::models::user_preferences::tag_bookmark::TagBookmark;
 use flequit_model::types::id_types::{ProjectId, TagBookmarkId, TagId, TaskId, TaskListId, UserId};
 use flequit_model::types::project_types::ProjectStatus;
@@ -108,6 +113,8 @@ fn fixture() -> Fixture {
             plan_end_date: None,
             do_start_date: None,
             do_end_date: None,
+            series_id: None,
+            is_habit: false,
             is_range_date: None,
             recurrence_rule: None,
             assigned_user_ids: vec![],
@@ -736,5 +743,44 @@ async fn a_queued_legacy_subtask_lands_as_a_child_task() -> TestResult {
         .expect("legacy subtask was applied");
     assert_eq!(child.parent_task_id, Some(f.task.id));
     assert_eq!(child.status, TaskStatus::Completed);
+    Ok(())
+}
+
+/// 完了にした時刻は状態と一緒に記録され、取り消すと消える。系列と習慣の設定は変わらない
+#[tokio::test]
+async fn completing_a_task_records_when_and_reopening_clears_it() -> TestResult {
+    let repositories = setup("completing_a_task_records_when_and_reopening_clears_it").await?;
+    let mut f = fixture();
+    let series = TaskId::new();
+    f.task.series_id = Some(series);
+    f.task.is_habit = true;
+    save_fixture(&repositories, &f).await?;
+
+    let set_status = async |status: TaskStatus| {
+        let patch = PartialTask {
+            status: Some(status),
+            ..Default::default()
+        };
+        let project_id = f.project.id;
+        task_facades::update_task(&repositories, &project_id, &f.task.id, &patch, &f.user_id)
+            .await?;
+        let task = task_facades::get_task(&repositories, &project_id, &f.task.id).await?;
+        Ok::<Task, Box<dyn Error>>(task.expect("the task is stored"))
+    };
+
+    let before = Utc::now();
+    let done = set_status(TaskStatus::Completed).await?;
+    let finished = done.do_end_date.expect("the finish time is recorded");
+    assert!(finished >= before && finished <= Utc::now());
+    assert_eq!(done.series(), series);
+    assert!(done.is_habit);
+
+    // 完了のまま保存し直しても、記録は動かない
+    let again = set_status(TaskStatus::Completed).await?;
+    assert_eq!(again.do_end_date, Some(finished));
+
+    let reopened = set_status(TaskStatus::NotStarted).await?;
+    assert_eq!(reopened.do_end_date, None);
+    assert!(reopened.is_habit);
     Ok(())
 }

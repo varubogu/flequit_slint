@@ -90,7 +90,7 @@ pub struct Settings {
     /// ビューアイテム設定
     #[serde(alias = "view_items")]
     pub view_items: Vec<ViewItem>,
-    /// タスク一覧の表示方法（"list", "grid", "kanban", "calendar", "gantt"）
+    /// タスク一覧の表示方法（"list", "grid", "kanban", "calendar", "gantt", "habit"）
     ///
     /// 項目が無い旧ファイルでは空文字になり、UI 側でリストとして扱う。
     #[serde(default, alias = "task_view")]

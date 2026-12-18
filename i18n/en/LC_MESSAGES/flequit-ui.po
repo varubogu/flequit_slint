@@ -19,6 +19,37 @@ msgctxt "Shell"
 msgid "Loading…"
 msgstr "Loading…"
 
+#: crates/flequit-ui/ui/views/habit/habit-view.slint
+msgctxt "Habits"
+msgid "{0}, {1} {2}-{3}"
+msgstr "{0}, {1} {2}-{3}"
+
+#: crates/flequit-ui/ui/views/habit/habit-view.slint
+msgctxt "Habits"
+msgid "{0}/{1} · Streak {2}"
+msgstr "{0}/{1} · Streak {2}"
+
+#: crates/flequit-ui/ui/views/habit/habit-view.slint
+msgctxt "Habits"
+msgid "No habits match your search."
+msgstr "No habits match your search."
+
+#: crates/flequit-ui/ui/views/habit/habit-view.slint
+msgctxt "Habits"
+msgid ""
+"No habits yet. Open a repeating task and turn on \"Habit\" to track it here."
+msgstr "No habits yet. Open a repeating task and turn on \"Habit\" to track it here."
+
+#: crates/flequit-ui/ui/views/habit/habit-view.slint
+msgctxt "Habits"
+msgid "Week"
+msgstr "Week"
+
+#: crates/flequit-ui/ui/views/habit/habit-view.slint
+msgctxt "Habits"
+msgid "Streak"
+msgstr "Streak"
+
 #: crates/flequit-ui/ui/components/task-row.slint:53
 msgctxt "TaskList"
 msgid "Reorder {0}"
@@ -738,6 +769,26 @@ msgstr "Does not repeat"
 msgctxt "TaskDetail"
 msgid "Edit the repeat schedule"
 msgstr "Edit the repeat schedule"
+
+#: crates/flequit-ui/ui/views/task-detail/task-detail.slint
+msgctxt "TaskDetail"
+msgid "Habit"
+msgstr "Habit"
+
+#: crates/flequit-ui/ui/views/task-detail/task-detail.slint
+msgctxt "TaskDetail"
+msgid "Tracked as a habit"
+msgstr "Tracked as a habit"
+
+#: crates/flequit-ui/ui/views/task-detail/task-detail.slint
+msgctxt "TaskDetail"
+msgid "Not a habit"
+msgstr "Not a habit"
+
+#: crates/flequit-ui/ui/views/task-detail/task-detail.slint
+msgctxt "TaskDetail"
+msgid "Track this task as a habit"
+msgstr "Track this task as a habit"
 
 #: crates/flequit-ui/ui/views/task-detail/task-detail.slint:203
 msgctxt "TaskDetail"
@@ -2334,6 +2385,11 @@ msgstr "Calendar"
 msgctxt "TaskView"
 msgid "Gantt"
 msgstr "Gantt"
+
+#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
+msgctxt "TaskView"
+msgid "Habits"
+msgstr "Habits"
 
 #: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
 msgctxt "TaskView"
