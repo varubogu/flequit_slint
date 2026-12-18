@@ -68,6 +68,7 @@ use crate::viewmodels::settings::{SearchMemory, SettingsStore, SettingsViewModel
 
 mod board;
 mod deletion;
+mod habit;
 mod query;
 mod schedule;
 mod sync_diagnostics;
@@ -224,8 +225,8 @@ struct SharedState {
     pending_deletion: Option<deletion::PendingDeletion>,
     /// Numbers deletions, so a timer can tell whether its own is still pending.
     deletion_token: u64,
-    /// Which of the list, the calendar and the Gantt chart is shown, and
-    /// around which date. Session state, like `task_sort`.
+    /// The scales of the calendar and the Gantt chart, and the date they and
+    /// the habits are shown around. Session state, like `task_sort`.
     schedule: schedule::ScheduleView,
 }
 
@@ -371,6 +372,7 @@ struct TaskRowSnapshot {
     overdue: bool,
     due_parts: DateTimeParts,
     is_range_date: bool,
+    is_habit: bool,
     start_label: String,
     has_start: bool,
     start_parts: DateTimeParts,
@@ -396,6 +398,7 @@ impl TaskRowSnapshot {
                 minute: item.due_minute,
             },
             is_range_date: item.is_range_date,
+            is_habit: item.is_habit,
             start_label: item.start_label.to_string(),
             has_start: item.has_start,
             start_parts: DateTimeParts {
@@ -423,6 +426,7 @@ impl TaskRowSnapshot {
         item.due_hour = self.due_parts.hour;
         item.due_minute = self.due_parts.minute;
         item.is_range_date = self.is_range_date;
+        item.is_habit = self.is_habit;
         item.start_label = SharedString::from(self.start_label);
         item.has_start = self.has_start;
         item.start_year = self.start_parts.year;
@@ -584,6 +588,14 @@ where
             window,
             &self.state,
             &self.repositories,
+            &self.runtime,
+            self.timezone,
+        );
+        habit::bind(
+            window,
+            &self.state,
+            &self.repositories,
+            &self.platform,
             &self.runtime,
             self.timezone,
         );
@@ -868,46 +880,15 @@ where
                     );
                     return;
                 };
-                let completed = !before.completed;
-                let snapshot = TaskRowSnapshot::capture(&before);
-
-                update_task_row(&window, &task_id, |item| {
-                    item.completed = completed;
-                    item.status = if completed {
-                        crate::bindings::TaskStatus::Completed
-                    } else {
-                        crate::bindings::TaskStatus::NotStarted
-                    };
-                    item.overdue = item.overdue && !completed;
-                });
-                sync_selected_task(&window, &task_id);
-
-                let patch = PartialTask {
-                    status: Some(if completed {
-                        DomainStatus::Completed
-                    } else {
-                        DomainStatus::NotStarted
-                    }),
-                    ..Default::default()
-                };
-
-                let step = if completed {
-                    plan_next_occurrence(&window, &state, &task_id, timezone)
-                        .map(SeriesStep::HandOver)
-                } else {
-                    take_untouched_successor(&state, &task_id).map(SeriesStep::Withdraw)
-                };
-                spawn_completion_patch(
-                    &weak,
+                set_task_completed(
+                    &window,
                     &state,
                     &repositories,
                     &platform,
                     &runtime,
                     timezone,
-                    task_id.to_string(),
-                    patch,
-                    snapshot,
-                    step,
+                    &before,
+                    !before.completed,
                 );
             });
         }
@@ -3565,6 +3546,8 @@ fn new_task(
         plan_end_date: None,
         do_start_date: None,
         do_end_date: None,
+        series_id: None,
+        is_habit: false,
         is_range_date: None,
         recurrence_rule: None,
         reminders: Vec::new(),
@@ -3688,6 +3671,59 @@ fn spawn_task_patch<R>(
     });
 }
 
+/// Completes or reopens the task `before` shows, moving its series on or back:
+/// optimistic, with rollback on failure.
+#[allow(clippy::too_many_arguments)]
+fn set_task_completed<R>(
+    window: &AppWindow,
+    state: &Arc<Mutex<SharedState>>,
+    repositories: &Arc<R>,
+    platform: &Arc<dyn Platform>,
+    runtime: &Handle,
+    timezone: DisplayTimezone,
+    before: &TaskItem,
+    completed: bool,
+) where
+    R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
+{
+    let task_id = before.id.clone();
+    let snapshot = TaskRowSnapshot::capture(before);
+    let (status, row_status) = if completed {
+        (DomainStatus::Completed, TaskStatus::Completed)
+    } else {
+        (DomainStatus::NotStarted, TaskStatus::NotStarted)
+    };
+
+    update_task_row(window, &task_id, |item| {
+        item.completed = completed;
+        item.status = row_status;
+        item.overdue = item.overdue && !completed;
+    });
+    sync_selected_task(window, &task_id);
+
+    let patch = PartialTask {
+        status: Some(status),
+        ..Default::default()
+    };
+    let step = if completed {
+        plan_next_occurrence(window, state, &task_id, timezone).map(SeriesStep::HandOver)
+    } else {
+        take_untouched_successor(state, &task_id).map(SeriesStep::Withdraw)
+    };
+    spawn_completion_patch(
+        &window.as_weak(),
+        state,
+        repositories,
+        platform,
+        runtime,
+        timezone,
+        task_id.to_string(),
+        patch,
+        snapshot,
+        step,
+    );
+}
+
 /// The task a repeating task hands its series on to when it is completed.
 ///
 /// Read from the cached tree on the UI thread, since the display timezone
@@ -3704,6 +3740,16 @@ fn plan_next_occurrence(
     let user_id = state.current_user?;
     let (project, task) = state.task_with_project(task_id.as_str())?;
     // The successor joins the end of where the completed task lives.
+    let order_index = next_sibling_index(project, task);
+    let created = recurrence::next_task(task, Utc::now(), display.timezone, order_index, user_id)?;
+    Some(Successor {
+        created,
+        rule_before: task.recurrence_rule.clone()?,
+    })
+}
+
+/// The order index that puts a new task at the end of where `task` lives.
+fn next_sibling_index(project: &ProjectTree, task: &TaskTree) -> i32 {
     let siblings: &[TaskTree] = match (task.parent_task_id, task.list_id) {
         (Some(parent), _) => project
             .find_task(&parent)
@@ -3715,12 +3761,7 @@ fn plan_next_occurrence(
             .map_or(&[], |list| list.tasks.as_slice()),
         (None, None) => &project.tasks,
     };
-    let order_index = next_order_index(siblings.iter().map(|sibling| sibling.order_index));
-    let created = recurrence::next_task(task, Utc::now(), display.timezone, order_index, user_id)?;
-    Some(Successor {
-        created,
-        rule_before: task.recurrence_rule.clone()?,
-    })
+    next_order_index(siblings.iter().map(|sibling| sibling.order_index))
 }
 
 /// The successor to withdraw when a completion is undone, if it is still
@@ -3735,8 +3776,14 @@ fn take_untouched_successor(
     let mut state = state.lock().expect("shared state poisoned");
     let completed_id = TaskId::try_from_str(task_id.as_str()).ok()?;
     let successor = state.successors.remove(&completed_id)?;
-    let (_, current) = state.task_with_project(&successor.created.task.id.to_string())?;
-    recurrence::is_untouched(&successor.created, current).then_some(successor)
+    successor_is_untouched(&state, &successor).then_some(successor)
+}
+
+/// Whether `successor` is still exactly as it was created.
+fn successor_is_untouched(state: &SharedState, successor: &Successor) -> bool {
+    state
+        .task_with_project(&successor.created.task.id.to_string())
+        .is_some_and(|(_, current)| recurrence::is_untouched(&successor.created, current))
 }
 
 /// Persists a status change together with what it does to a repeating task's
@@ -3798,6 +3845,9 @@ fn spawn_completion_patch<R>(
             let ui_error = UiError::from(error);
             tracing::error!(%ui_error, %task_id, "failed to update task");
             rollback_task_row(&weak, snapshot);
+            // The habit view ticks the day ahead of the save; redrawing it
+            // from the cached tree takes that back.
+            schedule::refresh_later(&weak, &state);
             report_error(&weak, ui_error.code());
             return;
         }
@@ -4316,10 +4366,12 @@ fn select_task_boundary(window: &AppWindow, first: bool) -> bool {
     true
 }
 
-/// The rows in the order the keyboard walks them: the list order, or down
-/// each open column of the board.
+/// The rows in the order the keyboard walks them: the list order, down each
+/// open column of the board, or the habits shown.
 fn walk_order(window: &AppWindow, row_count: usize) -> Vec<usize> {
-    board::walk_order(window).unwrap_or_else(|| (0..row_count).collect())
+    board::walk_order(window)
+        .or_else(|| habit::walk_order(window))
+        .unwrap_or_else(|| (0..row_count).collect())
 }
 
 fn task_selection_index(row_count: usize, selected: Option<usize>, delta: i32) -> Option<usize> {
@@ -4566,6 +4618,8 @@ mod tests {
             plan_end_date: None,
             do_start_date: None,
             do_end_date: None,
+            series_id: None,
+            is_habit: false,
             is_range_date: None,
             recurrence_rule: None,
             reminders: Vec::new(),

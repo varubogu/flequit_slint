@@ -306,6 +306,55 @@ export component TaskDetailView inherits Rectangle {
                         }
                     }
 
+                    // Past occurrences of a habit are kept as its record, shown
+                    // day by day in the habit view.
+                    if root.task.depth == 0 && root.task.has-recurrence: HorizontalLayout {
+                        spacing: Theme.space-sm;
+                        Text {
+                            text: @tr("TaskDetail" => "Habit");
+                            color: Theme.text-muted;
+                            font-size: Theme.font-size-sm;
+                            width: 80px;
+                            vertical-alignment: center;
+                        }
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: Layout.touch-target;
+                            border-radius: Theme.radius-sm;
+                            border-width: 1px;
+                            border-color: root.task.is-habit ? Theme.accent : Theme.border;
+                            background: root.task.is-habit ? Theme.surface-selected
+                                : habit-touch.has-hover ? Theme.surface-hover
+                                : Theme.surface;
+
+                            Text {
+                                x: Theme.space-sm;
+                                width: parent.width - 2 * Theme.space-sm;
+                                height: 100%;
+                                text: root.task.is-habit
+                                    ? @tr("TaskDetail" => "Tracked as a habit")
+                                    : @tr("TaskDetail" => "Not a habit");
+                                color: root.task.is-habit ? Theme.text : Theme.text-muted;
+                                font-size: Theme.font-size-base;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+
+                            habit-touch := TouchArea {
+                                clicked => {
+                                    Actions.set-task-habit(root.task.id, !root.task.is-habit);
+                                }
+                            }
+                            accessible-role: switch;
+                            accessible-checkable: true;
+                            accessible-checked: root.task.is-habit;
+                            accessible-label: @tr("TaskDetail" => "Track this task as a habit");
+                            accessible-action-default => {
+                                Actions.set-task-habit(root.task.id, !root.task.is-habit);
+                            }
+                        }
+                    }
+
                     if Capabilities.local-notification: VerticalLayout {
                         spacing: Theme.space-sm;
 

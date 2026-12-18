@@ -1,5 +1,7 @@
 //! Where a task sits in time, and where a drag moves it.
 
+use std::ops::ControlFlow;
+
 use chrono::{DateTime, NaiveDate, NaiveDateTime, TimeDelta, Utc};
 use flequit_model::models::task_projects::task::TaskTree;
 use flequit_model::types::task_types::TaskStatus;
@@ -7,7 +9,7 @@ use flequit_model::types::task_types::TaskStatus;
 use crate::adapters::datetime::{
     DateTimeParts, DisplayTimezone, from_display_parts, to_display_parts,
 };
-use crate::viewmodels::recurrence::occurrence::next_occurrences;
+use crate::viewmodels::recurrence::occurrence::walk_occurrences;
 
 /// A task's place in time on the local wall clock. A task with only one date
 /// is a point: `start == end`.
@@ -86,12 +88,6 @@ pub fn task_span(task: &TaskTree, timezone: DisplayTimezone) -> Option<Span> {
 /// How many future occurrences one repeating task may draw per view.
 pub const MAX_FUTURE_OCCURRENCES: usize = 200;
 
-/// How many occurrences each call into the expander asks for.
-const OCCURRENCE_BATCH: usize = 256;
-
-/// How many batches are walked before giving up on reaching the view.
-const MAX_OCCURRENCE_BATCHES: usize = 64;
-
 /// The occurrences a repeating task has yet to reach that overlap
 /// `[from, until)`, each as long as the task itself.
 ///
@@ -115,38 +111,23 @@ pub fn future_spans(
     };
     let length = span.duration();
 
-    // The expander counts from its anchor, so a view far ahead is reached by
-    // walking on from the last occurrence found. A finite series shrinks by
-    // what was already walked.
-    let mut rule = rule.clone();
-    let mut anchor = due;
     let mut found = Vec::new();
-    for _ in 0..MAX_OCCURRENCE_BATCHES {
-        let batch = next_occurrences(&rule, &anchor, timezone, OCCURRENCE_BATCH);
-        let Some(&last) = batch.last() else {
-            break;
+    walk_occurrences(rule, &due, timezone, |occurrence| {
+        let Some(end) = local(occurrence, timezone) else {
+            return ControlFlow::Continue(());
         };
-        for occurrence in &batch {
-            let Some(end) = local(occurrence, timezone) else {
-                continue;
-            };
-            let start = end - length;
-            if start >= until {
-                return found;
-            }
-            if end >= from {
-                found.push(Span { start, end });
-                if found.len() >= MAX_FUTURE_OCCURRENCES {
-                    return found;
-                }
+        let start = end - length;
+        if start >= until {
+            return ControlFlow::Break(());
+        }
+        if end >= from {
+            found.push(Span { start, end });
+            if found.len() >= MAX_FUTURE_OCCURRENCES {
+                return ControlFlow::Break(());
             }
         }
-        if let Some(max) = rule.max_occurrences {
-            let walked = i32::try_from(batch.len()).unwrap_or(i32::MAX);
-            rule.max_occurrences = Some(max.saturating_sub(walked));
-        }
-        anchor = last;
-    }
+        ControlFlow::Continue(())
+    });
     found
 }
 
@@ -263,6 +244,8 @@ mod tests {
             plan_end_date: due,
             do_start_date: None,
             do_end_date: None,
+            series_id: None,
+            is_habit: false,
             is_range_date: Some(range),
             recurrence_rule: None,
             reminders: Vec::new(),

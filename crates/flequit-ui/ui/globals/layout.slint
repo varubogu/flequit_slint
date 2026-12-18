@@ -62,6 +62,11 @@ export global Layout {
     // How far the pointer travels before a press on a task becomes a drag.
     out property <length> schedule-drag-threshold: 4px;
 
+    // Habit view, outside compact: one day's column, and the columns of the
+    // week's count and the streak. A narrow window splits its width instead.
+    out property <length> habit-day-width: 40px;
+    out property <length> habit-count-width: 56px;
+
     // Safe area insets, supplied by the platform on mobile.
     in-out property <length> safe-area-top: 0px;
     in-out property <length> safe-area-bottom: 0px;

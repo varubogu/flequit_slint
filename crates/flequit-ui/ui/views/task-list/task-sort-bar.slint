@@ -106,6 +106,13 @@ component ViewSwitch inherits HorizontalLayout {
         selected: AppState.task-view == TaskView.gantt;
         clicked => { Actions.change-task-view(TaskView.gantt); }
     }
+
+    ViewButton {
+        icon: IconName.habit;
+        label: @tr("TaskView" => "Habits");
+        selected: AppState.task-view == TaskView.habit;
+        clicked => { Actions.change-task-view(TaskView.habit); }
+    }
 }
 
 component SortButtons inherits HorizontalLayout {
@@ -151,14 +158,15 @@ component ShowCompleted inherits CheckBox {
 //
 // The view only changes how the same tasks are shown. "Manual" is the stored
 // order and the only one drag and drop can rearrange; the others are derived
-// views of the same tasks. The calendar and the Gantt chart lay tasks out in
-// time, so they have no ordering; their own toolbar (`ScheduleBar`) goes
-// below this one. The checkbox leaves completed tasks out without touching
-// the search query. A narrow window puts the orderings on a second line,
-// since all of it does not fit on one.
+// views of the same tasks. The calendar, the Gantt chart and the habits lay
+// tasks out in time, so they have no ordering; their own toolbar
+// (`ScheduleBar`) goes below this one. The checkbox leaves completed tasks out
+// without touching the search query. A narrow window gives the views a line of
+// their own, since all of it does not fit on one.
 export component TaskSortBar inherits Rectangle {
     private property <bool> sortable: AppState.task-view != TaskView.calendar
-        && AppState.task-view != TaskView.gantt;
+        && AppState.task-view != TaskView.gantt
+        && AppState.task-view != TaskView.habit;
 
     background: Theme.surface;
     height: bar.preferred-height;
@@ -170,30 +178,42 @@ export component TaskSortBar inherits Rectangle {
         padding-bottom: Theme.space-xs;
         spacing: Theme.space-xs;
 
-        if !Layout.is-compact && root.sortable: HorizontalLayout {
+        if !Layout.is-compact: HorizontalLayout {
             spacing: Theme.space-sm;
 
             ViewSwitch { }
 
-            SortButtons {
+            if root.sortable: SortButtons {
+                horizontal-stretch: 1;
+            }
+
+            if !root.sortable: Rectangle {
                 horizontal-stretch: 1;
             }
 
             ShowCompleted { }
         }
 
-        if Layout.is-compact || !root.sortable: HorizontalLayout {
-            spacing: Theme.space-sm;
+        if Layout.is-compact: HorizontalLayout {
+            alignment: start;
 
             ViewSwitch { }
+        }
 
-            Rectangle {
+        if Layout.is-compact: HorizontalLayout {
+            spacing: Theme.space-sm;
+
+            if root.sortable: SortButtons {
                 horizontal-stretch: 1;
+            }
+
+            // Keeps the checkbox's line as tall as a finger needs.
+            if !root.sortable: Rectangle {
+                horizontal-stretch: 1;
+                height: Layout.touch-target;
             }
 
             ShowCompleted { }
         }
-
-        if Layout.is-compact && root.sortable: SortButtons { }
     }
 }
