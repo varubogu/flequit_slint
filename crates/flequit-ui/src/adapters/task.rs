@@ -183,6 +183,7 @@ pub fn to_task_item(
         subtasks: ModelRc::new(VecModel::from(subtasks)),
         ancestors: ModelRc::new(VecModel::from(ancestors)),
         has_recurrence: task.recurrence_rule.is_some(),
+        is_habit: task.is_habit,
         recurrence_unit: task
             .recurrence_rule
             .as_ref()

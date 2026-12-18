@@ -97,7 +97,9 @@
 | 予定開始日時 | plan_start_date | Option\<DateTime\<Utc\>\> | - | NULL | - | - |
 | 予定終了日時 | plan_end_date | Option\<DateTime\<Utc\>\> | - | NULL | - | - |
 | 実開始日時 | do_start_date | Option\<DateTime\<Utc\>\> | - | NULL | - | - |
-| 実終了日時 | do_end_date | Option\<DateTime\<Utc\>\> | - | NULL | - | - |
+| 実終了日時 | do_end_date | Option\<DateTime\<Utc\>\> | - | NULL | - | 完了にした時刻。完了でなくすと NULL に戻す |
+| 系列 ID | series_id | Option\<TaskId\> | - | NULL | - | 繰り返しの系列の最初の回のタスク ID。NULL は自分が最初の回。最初の回を消しても残すため外部キーは付けない |
+| 習慣 | is_habit | bool | NN | false | - | 習慣として記録する繰り返しタスク |
 | リマインダー日時 | reminders | Vec\<DateTime\<Utc\>\> | NN | [] | - | UTC の日時を任意数保持。SQLite は JSON 配列 |
 | 表示順序 | order_index | i32 | NN | 0 | - | - |
 | アーカイブ状態 | is_archived | bool | NN | false | - | - |
@@ -109,7 +111,7 @@
 - PRIMARY KEY: `id`
 - FOREIGN KEY（すべて CASCADE）: `project_id → projects.id`, `(project_id, list_id) → task_lists`,
   `(project_id, parent_task_id) → tasks`
-- NOT NULL: `id, project_id, title, status, priority, importance, reminders, order_index, is_archived, created_at, updated_at`
+- NOT NULL: `id, project_id, title, status, priority, importance, reminders, is_habit, order_index, is_archived, created_at, updated_at`
 
 ### インデックス対象カラム
 
@@ -122,6 +124,9 @@
 ### 補足
 
 - 日時管理は計画 (plan) と実績 (do) を分離。
+- 実績の日時・系列 ID・習慣は、SQLite ではマイグレーション `m20261219_000005_task_habits` で足した。
+  Automerge では項目の追加だけで、無い項目は NULL / false として読む。
+  使い方は [習慣の記録](../../ui/page/main/habit.md)。
 - 親と子は同じプロジェクトに属する。子は保存時に `list_id = NULL` に揃え、
   表示上の位置は最上位の祖先から決まる。リストへ入れられるのは最上位のタスクだけ。
 - 親の付け替えで親子が輪にならないよう、自分や自分の子孫は親にできない。

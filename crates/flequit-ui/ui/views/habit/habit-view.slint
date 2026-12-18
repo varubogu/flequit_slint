@@ -1,0 +1,269 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../../globals/theme.slint";
+import { Layout } from "../../globals/layout.slint";
+import { AppState } from "../../globals/app-state.slint";
+import { Actions } from "../../globals/actions.slint";
+import { I18n } from "../../globals/i18n.slint";
+import { HabitCell, HabitMark, HabitRow, ScheduleDay } from "../../globals/types.slint";
+import { Icon, IconName } from "../../components/icon.slint";
+
+// One day of one habit: filled when it was done, outlined when it was planned,
+// grey when nothing was. A day still ahead is faint and cannot be pressed.
+component DayBox inherits Rectangle {
+    in property <HabitCell> cell;
+    in property <ScheduleDay> day;
+    in property <string> habit;
+    in property <brush> fill;
+    callback toggled();
+
+    private property <bool> done: root.cell.mark == HabitMark.done;
+
+    height: Layout.touch-target;
+
+    box := Rectangle {
+        width: Math.min(parent.width, parent.height) - 2 * Theme.space-xs;
+        height: self.width;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: Theme.radius-sm;
+        border-width: root.cell.mark == HabitMark.planned ? 1px : 0px;
+        border-color: touch.has-hover ? Theme.accent : Theme.text-muted;
+        background: root.done ? root.fill
+            : touch.has-hover ? Theme.surface-selected
+            : root.cell.mark == HabitMark.off ? Theme.border
+            : transparent;
+        opacity: root.cell.future ? 0.4 : 1.0;
+
+        if root.done: Icon {
+            name: IconName.check;
+            tint: Theme.text-on-accent;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: !root.cell.future;
+        clicked => { root.toggled(); }
+    }
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    accessible-checked: root.done;
+    accessible-enabled: !root.cell.future;
+    accessible-label: @tr("Habits" => "{0}, {1} {2}-{3}", root.habit,
+        I18n.weekday-label(root.day.weekday), root.day.month, root.day.day);
+    accessible-action-default => {
+        if (!root.cell.future) { root.toggled(); }
+    }
+}
+
+// The habit's name with its project's colour. Pressing it opens the task.
+component HabitName inherits Rectangle {
+    in property <HabitRow> habit;
+    in property <brush> fill;
+    callback clicked();
+
+    height: Layout.touch-target;
+    horizontal-stretch: 1;
+    min-width: 0px;
+
+    HorizontalLayout {
+        spacing: Theme.space-sm;
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: Theme.space-sm;
+                height: Theme.space-sm;
+                border-radius: Theme.space-sm / 2;
+                background: root.fill;
+            }
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            text: root.habit.title;
+            color: Theme.text;
+            font-size: Theme.font-size-base;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    TouchArea {
+        clicked => { root.clicked(); }
+    }
+    accessible-role: button;
+    accessible-label: root.habit.title;
+    accessible-action-default => { root.clicked(); }
+}
+
+// One habit. A narrow window puts the name above its days.
+component HabitLine inherits Rectangle {
+    in property <HabitRow> habit;
+    in property <bool> selected: false;
+    callback clicked();
+
+    private property <brush> fill: root.habit.has-color ? root.habit.color : Theme.accent;
+    private property <string> summary: @tr("Habits" => "{0}/{1} · Streak {2}",
+        root.habit.done-count, root.habit.planned-count, root.habit.streak);
+
+    height: content.preferred-height;
+    background: root.selected ? Theme.surface-selected : transparent;
+
+    content := VerticalLayout {
+        padding-left: Theme.space-sm;
+        padding-right: Theme.space-sm;
+        padding-top: Theme.space-xs;
+        padding-bottom: Theme.space-xs;
+
+        if Layout.is-compact: HorizontalLayout {
+            spacing: Theme.space-sm;
+
+            HabitName {
+                habit: root.habit;
+                fill: root.fill;
+                clicked => { root.clicked(); }
+            }
+
+            Text {
+                text: root.summary;
+                color: Theme.text-muted;
+                font-size: Theme.font-size-sm;
+                vertical-alignment: center;
+            }
+        }
+
+        HorizontalLayout {
+            if !Layout.is-compact: HabitName {
+                habit: root.habit;
+                fill: root.fill;
+                clicked => { root.clicked(); }
+            }
+
+            for cell[index] in root.habit.cells: DayBox {
+                width: Layout.is-compact
+                    ? (root.width - 2 * Theme.space-sm) / 7
+                    : Layout.habit-day-width;
+                cell: cell;
+                day: AppState.schedule-days[index];
+                habit: root.habit.title;
+                fill: root.fill;
+                toggled => {
+                    Actions.toggle-habit-day(root.habit.task-id,
+                        self.day.year, self.day.month, self.day.day);
+                }
+            }
+
+            if !Layout.is-compact: Text {
+                width: Layout.habit-count-width;
+                text: root.habit.done-count + "/" + root.habit.planned-count;
+                color: Theme.text;
+                font-size: Theme.font-size-base;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                accessible-label: root.summary;
+            }
+
+            if !Layout.is-compact: Text {
+                width: Layout.habit-count-width;
+                text: root.habit.streak;
+                color: root.habit.streak > 0 ? Theme.text : Theme.text-muted;
+                font-size: Theme.font-size-base;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+        }
+    }
+
+    Rectangle {
+        y: parent.height - self.height;
+        height: 1px;
+        background: Theme.border;
+    }
+}
+
+component HeaderText inherits Text {
+    color: Theme.text-muted;
+    font-size: Theme.font-size-sm;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+// The habit view: a week of every habit the search finds. The week is stepped
+// with `ScheduleBar`, above this view.
+export component HabitView inherits Rectangle {
+    // A habit was pressed. The list takes the focus, as a click on its
+    // background does, so the quick-add field gives it up.
+    callback request-focus();
+
+    background: Theme.background;
+
+    if AppState.habit-rows.length == 0 && !AppState.loading: VerticalLayout {
+        width: 100%;
+        height: 100%;
+        padding: Layout.content-padding;
+        alignment: center;
+
+        Text {
+            text: AppState.search-query != ""
+                ? @tr("Habits" => "No habits match your search.")
+                : @tr("Habits" => "No habits yet. Open a repeating task and turn on \"Habit\" to track it here.");
+            color: Theme.text-muted;
+            font-size: Theme.font-size-base;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+
+    if AppState.habit-rows.length > 0: VerticalLayout {
+        width: 100%;
+        height: 100%;
+
+        header := HorizontalLayout {
+            vertical-stretch: 0;
+            height: Layout.touch-target;
+            padding-left: Theme.space-sm;
+            padding-right: Theme.space-sm;
+
+            if !Layout.is-compact: Rectangle {
+                horizontal-stretch: 1;
+            }
+
+            for day in AppState.schedule-days: HeaderText {
+                width: Layout.is-compact
+                    ? (root.width - 2 * Theme.space-sm) / 7
+                    : Layout.habit-day-width;
+                text: I18n.weekday-abbreviation(day.weekday) + "\n" + day.day;
+                color: day.today ? Theme.accent : Theme.text-muted;
+                font-weight: day.today ? 700 : 400;
+            }
+
+            if !Layout.is-compact: HeaderText {
+                width: Layout.habit-count-width;
+                text: @tr("Habits" => "Week");
+            }
+
+            if !Layout.is-compact: HeaderText {
+                width: Layout.habit-count-width;
+                text: @tr("Habits" => "Streak");
+            }
+        }
+
+        ListView {
+            vertical-stretch: 1;
+
+            for habit in AppState.habit-rows: HabitLine {
+                habit: habit;
+                selected: AppState.selected-task-id == habit.task-id;
+                clicked => {
+                    root.request-focus();
+                    Actions.select-task(habit.task-id);
+                }
+            }
+        }
+    }
+}

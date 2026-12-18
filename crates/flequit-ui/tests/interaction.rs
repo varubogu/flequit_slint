@@ -18,12 +18,12 @@ use flequit_ui::bindings::{
     Actions, AddTargetItem, AddTargetProjectItem, AncestorItem, AppState, AppWindow,
     BookmarkedTagItem, CalendarBlock, CalendarChip, Capabilities, ColorOption, DueButtonSetting,
     DueFilterItem, EditorKind, FailedSyncChangeItem, FilterHighlight, FilterKind, GanttRow,
-    GanttRowKind, GanttSpan, Layout, ProjectItem, QueryEdit, RecurrenceEnd, RecurrenceMonthlyMode,
-    RecurrencePresetSetting, RecurrenceState, RecurrenceUnit, RecurrenceWeekOfMonth, ReminderItem,
-    ReminderPresetSetting, ReminderUnit, ScheduleDay, ScheduleEdge, ScheduleScale,
-    SearchSuggestion, SearchSuggestionKind, SettingsCategory, SettingsState, SubTaskItem, TagItem,
-    TagManagerStart, TaskItem, TaskListItem, TaskPriority, TaskSort, TaskStatus, TaskView, Theme,
-    ThemeMode,
+    GanttRowKind, GanttSpan, HabitCell, HabitMark, HabitRow, Layout, ProjectItem, QueryEdit,
+    RecurrenceEnd, RecurrenceMonthlyMode, RecurrencePresetSetting, RecurrenceState, RecurrenceUnit,
+    RecurrenceWeekOfMonth, ReminderItem, ReminderPresetSetting, ReminderUnit, ScheduleDay,
+    ScheduleEdge, ScheduleScale, SearchSuggestion, SearchSuggestionKind, SettingsCategory,
+    SettingsState, SubTaskItem, TagItem, TagManagerStart, TaskItem, TaskListItem, TaskPriority,
+    TaskSort, TaskStatus, TaskView, Theme, ThemeMode,
 };
 use i_slint_backend_testing::ElementHandle;
 use slint::{Brush, Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -94,6 +94,7 @@ fn task_item(id: &str, title: &str) -> TaskItem {
         subtask_done_count: 0,
         ancestors: ModelRc::new(VecModel::default()),
         has_recurrence: false,
+        is_habit: false,
         recurrence_unit: RecurrenceUnit::Day,
         recurrence_interval: 1,
         reminders: ModelRc::new(VecModel::from(vec![ReminderItem {
@@ -2002,6 +2003,7 @@ fn the_view_switch_reaches_its_handler() {
         ("Show as Kanban", TaskView::Kanban),
         ("Show as Calendar", TaskView::Calendar),
         ("Show as Gantt", TaskView::Gantt),
+        ("Show as Habits", TaskView::Habit),
         ("Show as List", TaskView::List),
     ] {
         assert!(
@@ -2542,6 +2544,144 @@ fn the_gantt_chart_reaches_its_handlers() {
     assert_eq!(
         moved.borrow().as_slice(),
         [("t1".to_string(), ScheduleEdge::Move, 9 * 60 + 30)]
+    );
+}
+
+fn the_habit_view_reaches_its_handlers() {
+    let window = window_with_content();
+    let state = window.global::<AppState>();
+    state.set_task_view(TaskView::Habit);
+    state.set_schedule_days(schedule_week());
+    state.set_habit_rows(ModelRc::default());
+    settle();
+    assert!(
+        accessible_labels(&window)
+            .iter()
+            .any(|label| label.starts_with("No habits yet.")),
+        "the empty habit view says nothing; visible labels: {:?}",
+        accessible_labels(&window)
+    );
+
+    let cell = |mark, future| HabitCell { mark, future };
+    state.set_habit_rows(ModelRc::new(VecModel::from(vec![HabitRow {
+        task_id: SharedString::from("t1"),
+        title: SharedString::from("Run"),
+        cells: ModelRc::new(VecModel::from(vec![
+            cell(HabitMark::Done, false),
+            cell(HabitMark::Off, false),
+            cell(HabitMark::Planned, false),
+            cell(HabitMark::Planned, true),
+            cell(HabitMark::Planned, true),
+            cell(HabitMark::Planned, true),
+            cell(HabitMark::Planned, true),
+        ])),
+        done_count: 1,
+        planned_count: 6,
+        streak: 1,
+        color: Brush::default(),
+        has_color: false,
+    }])));
+    let selected = record_selections(&window);
+    let toggled = Rc::new(RefCell::new(Vec::<(String, i32, i32, i32)>::new()));
+    let steps = Rc::new(RefCell::new(Vec::<i32>::new()));
+    {
+        let actions = window.global::<Actions>();
+        let toggled = Rc::clone(&toggled);
+        actions.on_toggle_habit_day(move |id, y, m, d| {
+            toggled.borrow_mut().push((id.to_string(), y, m, d))
+        });
+        let steps = Rc::clone(&steps);
+        actions.on_step_schedule(move |delta| steps.borrow_mut().push(delta));
+    }
+
+    // Wide, then narrow: the name moves above the days, all still reachable.
+    for width in [1200.0, 400.0] {
+        resize(&window, width, 800.0);
+        toggled.borrow_mut().clear();
+        selected.borrow_mut().clear();
+        steps.borrow_mut().clear();
+
+        assert!(
+            activate_button(&window, "Run"),
+            "the habit is not reachable; visible labels: {:?}",
+            accessible_labels(&window)
+        );
+        assert_eq!(selected.borrow().as_slice(), ["t1"]);
+
+        // The query reaches a day more than once inside the nested repeaters,
+        // so each day is kept once, by its label, in the order shown.
+        let mut labels = std::collections::HashSet::new();
+        let days: Vec<ElementHandle> = i_slint_backend_testing::ElementQuery::from_root(&window)
+            .match_descendants()
+            .match_accessible_role(i_slint_backend_testing::AccessibleRole::Checkbox)
+            .find_all()
+            .into_iter()
+            .filter(|day| {
+                day.accessible_label().is_some_and(|label| {
+                    label.starts_with("Run, ") && labels.insert(label.to_string())
+                })
+            })
+            .collect();
+        assert_eq!(days.len(), 7);
+        assert_eq!(days[0].accessible_checked(), Some(true));
+        assert_eq!(days[2].accessible_checked(), Some(false));
+        for day in &days {
+            day.invoke_accessible_default_action();
+        }
+        // The four days ahead do nothing.
+        let shown = state.get_schedule_days();
+        let expected: Vec<(String, i32, i32, i32)> = shown
+            .iter()
+            .take(3)
+            .map(|day| ("t1".to_string(), day.year, day.month, day.day))
+            .collect();
+        assert_eq!(toggled.borrow().as_slice(), expected.as_slice());
+
+        // Habits are always shown by the week, so there is no scale to pick.
+        assert!(!activate(&window, "Show by Month"));
+        assert!(activate_button(&window, "Previous"));
+        assert!(activate_button(&window, "Go to today"));
+        assert!(activate_button(&window, "Next"));
+        assert_eq!(steps.borrow().as_slice(), [-1, 0, 1]);
+    }
+    resize(&window, 1200.0, 800.0);
+}
+
+fn the_habit_switch_shows_only_for_a_repeating_task() {
+    let window = window_with_content();
+    let state = window.global::<AppState>();
+    let seen = Rc::new(RefCell::new(Vec::<(String, bool)>::new()));
+    {
+        let seen = Rc::clone(&seen);
+        window
+            .global::<Actions>()
+            .on_set_task_habit(move |id, on| seen.borrow_mut().push((id.to_string(), on)));
+    }
+    let open = |task: TaskItem| {
+        state.set_selected_task_id(task.id.clone());
+        state.set_selected_task(task);
+        state.set_has_selected_task(true);
+        settle();
+    };
+    let label = "Track this task as a habit";
+
+    open(task_item("t1", "Run"));
+    assert!(!activate(&window, label), "a task that does not repeat");
+
+    open(TaskItem {
+        has_recurrence: true,
+        ..task_item("t1", "Run")
+    });
+    assert!(activate(&window, label));
+    open(TaskItem {
+        has_recurrence: true,
+        is_habit: true,
+        ..task_item("t1", "Run")
+    });
+    assert!(activate(&window, label));
+    assert_eq!(
+        seen.borrow().as_slice(),
+        [("t1".to_string(), true), ("t1".to_string(), false)]
     );
 }
 
@@ -3633,6 +3773,8 @@ fn the_shell_responds_to_user_actions() {
     the_calendar_reaches_its_handlers();
     the_narrow_week_lists_tasks_day_by_day();
     the_gantt_chart_reaches_its_handlers();
+    the_habit_view_reaches_its_handlers();
+    the_habit_switch_shows_only_for_a_repeating_task();
     the_drag_handle_reaches_its_handler();
     the_view_switch_reaches_its_handler();
     grid_cards_reach_their_handlers();

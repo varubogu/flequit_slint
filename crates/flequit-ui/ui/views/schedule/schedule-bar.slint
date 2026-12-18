@@ -40,11 +40,14 @@ component SegmentButton inherits Rectangle {
 }
 
 // The calendar's and the Gantt chart's toolbar, below the view switch: the
-// scale, stepping through periods, and the period shown. Whether completed
-// tasks are drawn stays on the view switch's row, as for the other views.
+// scale, stepping through periods, and the period shown. The habits are always
+// shown by the week, so there the period takes the place of the scales.
+// Whether completed tasks are drawn stays by the view switch, as for the other
+// views.
 export component ScheduleBar inherits Rectangle {
     private property <ScheduleScale> scale: AppState.task-view == TaskView.gantt
         ? AppState.gantt-scale : AppState.calendar-scale;
+    private property <bool> scalable: AppState.task-view != TaskView.habit;
     height: layout.preferred-height;
     background: Theme.surface;
 
@@ -57,26 +60,35 @@ export component ScheduleBar inherits Rectangle {
         HorizontalLayout {
             spacing: Theme.space-xs;
 
-            SegmentButton {
+            if root.scalable: SegmentButton {
                 label: @tr("TaskView" => "Month");
                 action-label: @tr("TaskView" => "Show by {0}", self.label);
                 selected: root.scale == ScheduleScale.month;
                 clicked => { Actions.change-schedule-scale(ScheduleScale.month); }
             }
-            SegmentButton {
+            if root.scalable: SegmentButton {
                 label: @tr("TaskView" => "Week");
                 action-label: @tr("TaskView" => "Show by {0}", self.label);
                 selected: root.scale == ScheduleScale.week;
                 clicked => { Actions.change-schedule-scale(ScheduleScale.week); }
             }
-            SegmentButton {
+            if root.scalable: SegmentButton {
                 label: @tr("TaskView" => "Day");
                 action-label: @tr("TaskView" => "Show by {0}", self.label);
                 selected: root.scale == ScheduleScale.day;
                 clicked => { Actions.change-schedule-scale(ScheduleScale.day); }
             }
 
-            Rectangle { horizontal-stretch: 0; width: Theme.space-sm; }
+            if root.scalable: Rectangle { horizontal-stretch: 0; width: Theme.space-sm; }
+
+            if !root.scalable: Text {
+                horizontal-stretch: 1;
+                text: AppState.schedule-title;
+                color: Theme.text;
+                font-size: Theme.font-size-lg;
+                vertical-alignment: center;
+                overflow: elide;
+            }
 
             IconButton {
                 icon: IconName.chevron-left;
@@ -97,7 +109,7 @@ export component ScheduleBar inherits Rectangle {
             }
         }
 
-        Text {
+        if root.scalable: Text {
             text: AppState.schedule-title;
             color: Theme.text;
             font-size: Theme.font-size-lg;

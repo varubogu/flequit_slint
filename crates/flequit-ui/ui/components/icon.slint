@@ -32,6 +32,7 @@ export enum IconName {
     grid,
     kanban,
     gantt,
+    habit,
 }
 
 // A recoloured SVG glyph.
@@ -76,6 +77,7 @@ export component Icon inherits Image {
         : root.name == IconName.grid ? @image-url("../assets/icons/grid.svg")
         : root.name == IconName.kanban ? @image-url("../assets/icons/kanban.svg")
         : root.name == IconName.gantt ? @image-url("../assets/icons/gantt.svg")
+        : root.name == IconName.habit ? @image-url("../assets/icons/habit.svg")
         : @image-url("../assets/icons/plus.svg");
 
     visible: root.name != IconName.none;

@@ -323,6 +323,7 @@ fn to_user_settings(settings: &Settings) -> UserSettings {
             "kanban" => TaskView::Kanban,
             "calendar" => TaskView::Calendar,
             "gantt" => TaskView::Gantt,
+            "habit" => TaskView::Habit,
             _ => TaskView::List,
         },
     }
@@ -394,6 +395,7 @@ fn apply_user_settings(stored: &mut Settings, settings: UserSettings) {
         TaskView::Kanban => "kanban",
         TaskView::Calendar => "calendar",
         TaskView::Gantt => "gantt",
+        TaskView::Habit => "habit",
     }
     .to_string();
     stored.due_date_buttons = settings
@@ -775,6 +777,7 @@ mod tests {
             (TaskView::Kanban, "kanban"),
             (TaskView::Calendar, "calendar"),
             (TaskView::Gantt, "gantt"),
+            (TaskView::Habit, "habit"),
         ] {
             let mut stored = Settings::default();
             let settings = UserSettings {

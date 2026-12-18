@@ -9,6 +9,8 @@
 //! end. Stepping in UTC would drift an "every day at 09:00" rule by an hour
 //! across a daylight-saving boundary.
 
+use std::ops::ControlFlow;
+
 use chrono::{
     DateTime, Datelike, Days, Months, NaiveDate, NaiveDateTime, TimeDelta, Timelike, Utc, Weekday,
 };
@@ -33,6 +35,12 @@ const MAX_PERIODS: usize = 500;
 /// example the 31st of a month), while still remaining bounded for malformed
 /// rules whose conditions can never match.
 const MAX_PERIODS_PER_WANTED_OCCURRENCE: usize = 32;
+
+/// How many occurrences [`walk_occurrences`] works out at a time.
+const WALK_BATCH: usize = 256;
+
+/// How many batches [`walk_occurrences`] goes through before giving up.
+const MAX_WALK_BATCHES: usize = 64;
 
 /// How far a weekday adjustment will look for a day that fits.
 const ADJUSTMENT_SPAN: u64 = 14;
@@ -108,6 +116,36 @@ pub fn next_occurrences(
         .into_iter()
         .filter_map(|value| to_utc(value, timezone))
         .collect()
+}
+
+/// Hands every date `rule` fires on after `anchor` to `visit`, in order, until
+/// it breaks or the series ends.
+///
+/// The expander counts from its anchor, so a date far ahead is reached by
+/// walking on from the last occurrence found. A finite series shrinks by what
+/// was already walked.
+pub fn walk_occurrences(
+    rule: &RecurrenceRule,
+    anchor: &DateTime<Utc>,
+    timezone: DisplayTimezone,
+    mut visit: impl FnMut(&DateTime<Utc>) -> ControlFlow<()>,
+) {
+    let mut rule = rule.clone();
+    let mut anchor = *anchor;
+    for _ in 0..MAX_WALK_BATCHES {
+        let batch = next_occurrences(&rule, &anchor, timezone, WALK_BATCH);
+        let Some(&last) = batch.last() else {
+            return;
+        };
+        if batch.iter().try_for_each(&mut visit).is_break() {
+            return;
+        }
+        if let Some(max) = rule.max_occurrences {
+            let walked = i32::try_from(batch.len()).unwrap_or(i32::MAX);
+            rule.max_occurrences = Some(max.saturating_sub(walked));
+        }
+        anchor = last;
+    }
 }
 
 /// The candidate dates the `period`-th repetition offers, in ascending order.

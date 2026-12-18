@@ -173,7 +173,8 @@ pub struct NextOccurrence {
 ///
 /// The next task is due on the rule's next date after the completed one's due
 /// date (or after `now` when it had none), and keeps its title, notes,
-/// priority, tags and assignees. A span or reminders move by the same distance
+/// priority, tags and assignees. It belongs to the same series and stays a
+/// habit if the completed one was. A span or reminders move by the same distance
 /// as the due date, and so do the subtasks: the gap the user arranged between
 /// a subtask and its task is what decides when the next subtask is due. `None`
 /// when the series has nothing left ahead of it.
@@ -213,6 +214,8 @@ pub fn next_task(
         plan_end_date: Some(next_due),
         do_start_date: None,
         do_end_date: None,
+        series_id: Some(task.series()),
+        is_habit: task.is_habit,
         is_range_date: task.is_range_date,
         recurrence_rule: Some(handed_over.clone()),
         reminders: if task.plan_end_date.is_some() {
@@ -275,6 +278,8 @@ fn copy_sub_tasks(task: &TaskTree, parent_id: TaskId, copy: &SubTaskCopy, copies
             plan_end_date: sub_task.plan_end_date.map(|date| date + offset),
             do_start_date: None,
             do_end_date: None,
+            series_id: None,
+            is_habit: false,
             is_range_date: sub_task.is_range_date,
             recurrence_rule: None,
             reminders: if keep_reminders {
@@ -373,6 +378,7 @@ fn fields_are_untouched(created: &Task, current: &TaskTree) -> bool {
         && current.do_start_date == created.do_start_date
         && current.do_end_date == created.do_end_date
         && current.is_range_date == created.is_range_date
+        && current.is_habit == created.is_habit
         && current_tags == created_tags
 }
 
@@ -545,6 +551,8 @@ mod tests {
             plan_end_date: due,
             do_start_date: None,
             do_end_date: None,
+            series_id: None,
+            is_habit: false,
             is_range_date: None,
             recurrence_rule: Some(RecurrenceRule {
                 id: RecurrenceRuleId::new(),
@@ -820,6 +828,8 @@ mod tests {
             plan_end_date: due,
             do_start_date: None,
             do_end_date: None,
+            series_id: None,
+            is_habit: false,
             is_range_date: None,
             recurrence_rule: None,
             reminders: Vec::new(),
@@ -863,6 +873,8 @@ mod tests {
             plan_end_date: task.plan_end_date,
             do_start_date: task.do_start_date,
             do_end_date: task.do_end_date,
+            series_id: task.series_id,
+            is_habit: task.is_habit,
             is_range_date: task.is_range_date,
             recurrence_rule: task.recurrence_rule.clone(),
             reminders: task.reminders.clone(),

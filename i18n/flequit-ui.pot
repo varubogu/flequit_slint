@@ -798,6 +798,37 @@ msgctxt "Shell"
 msgid "Loading…"
 msgstr ""
 
+#: crates/flequit-ui/ui/views/habit/habit-view.slint
+msgctxt "Habits"
+msgid "{0}, {1} {2}-{3}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/habit/habit-view.slint
+msgctxt "Habits"
+msgid "{0}/{1} · Streak {2}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/habit/habit-view.slint
+msgctxt "Habits"
+msgid "No habits match your search."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/habit/habit-view.slint
+msgctxt "Habits"
+msgid ""
+"No habits yet. Open a repeating task and turn on \"Habit\" to track it here."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/habit/habit-view.slint
+msgctxt "Habits"
+msgid "Week"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/habit/habit-view.slint
+msgctxt "Habits"
+msgid "Streak"
+msgstr ""
+
 #: crates/flequit-ui/ui/views/schedule/calendar-view.slint
 #: crates/flequit-ui/ui/views/schedule/calendar-view.slint
 #: crates/flequit-ui/ui/views/schedule/calendar-view.slint
@@ -2269,6 +2300,26 @@ msgstr ""
 
 #: crates/flequit-ui/ui/views/task-detail/task-detail.slint
 msgctxt "TaskDetail"
+msgid "Habit"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/task-detail/task-detail.slint
+msgctxt "TaskDetail"
+msgid "Tracked as a habit"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/task-detail/task-detail.slint
+msgctxt "TaskDetail"
+msgid "Not a habit"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/task-detail/task-detail.slint
+msgctxt "TaskDetail"
+msgid "Track this task as a habit"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/task-detail/task-detail.slint
+msgctxt "TaskDetail"
 msgid "Reminders"
 msgstr ""
 
@@ -2535,6 +2586,11 @@ msgstr ""
 #: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
 msgctxt "TaskView"
 msgid "Gantt"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
+msgctxt "TaskView"
+msgid "Habits"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint

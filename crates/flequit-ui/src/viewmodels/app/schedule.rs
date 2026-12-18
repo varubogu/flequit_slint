@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, Utc};
 use flequit_core::InfrastructureRepositoriesTrait;
 use flequit_core::facades::task_facades;
+use flequit_core::services::task_service::finished_at;
 use flequit_model::models::task_projects::project::ProjectTree;
 use flequit_model::models::task_projects::task::{PartialTask, TaskTree};
 use flequit_model::types::id_types::{ProjectId, TaskId, UserId};
@@ -20,7 +21,7 @@ use tokio::runtime::Handle;
 
 use super::query::refresh_tasks;
 use super::{
-    SharedState, display_settings, indexed_task_row, report_error, show_from_tree,
+    SharedState, display_settings, habit, indexed_task_row, report_error, show_from_tree,
     sync_selected_task,
 };
 use crate::UiError;
@@ -64,16 +65,18 @@ impl Default for ScheduleView {
     }
 }
 
-/// Whether `view` draws time, so the calendar or Gantt models have to be
-/// built at all. The list, grid and kanban draw neither.
+/// Whether `view` draws a period of time, so its models have to be built at
+/// all. The list, grid and kanban draw none.
 pub(super) fn draws_time(view: TaskView) -> bool {
-    matches!(view, TaskView::Calendar | TaskView::Gantt)
+    matches!(view, TaskView::Calendar | TaskView::Gantt | TaskView::Habit)
 }
 
 impl ScheduleView {
     fn scale(&self, view: TaskView) -> ScheduleScale {
         match view {
             TaskView::Gantt => self.gantt_scale,
+            // Habits are kept by the week.
+            TaskView::Habit => ScheduleScale::Week,
             _ => self.calendar_scale,
         }
     }
@@ -89,6 +92,7 @@ impl ScheduleView {
                 week_start,
             )),
             TaskView::Gantt => Some(Period::gantt(scale(self.gantt_scale), anchor, week_start)),
+            TaskView::Habit => Some(Period::calendar(Scale::Week, anchor, week_start)),
         }
     }
 }
@@ -324,6 +328,8 @@ pub(super) struct CachedFields {
     plan_start_date: Option<DateTime<Utc>>,
     plan_end_date: Option<DateTime<Utc>>,
     is_range_date: Option<bool>,
+    do_end_date: Option<DateTime<Utc>>,
+    is_habit: bool,
 }
 
 impl CachedFields {
@@ -335,6 +341,8 @@ impl CachedFields {
             plan_start_date: task.plan_start_date,
             plan_end_date: task.plan_end_date,
             is_range_date: task.is_range_date,
+            do_end_date: task.do_end_date,
+            is_habit: task.is_habit,
         }
     }
 
@@ -344,6 +352,8 @@ impl CachedFields {
         task.plan_start_date = self.plan_start_date;
         task.plan_end_date = self.plan_end_date;
         task.is_range_date = self.is_range_date;
+        task.do_end_date = self.do_end_date;
+        task.is_habit = self.is_habit;
     }
 }
 
@@ -365,7 +375,15 @@ pub(super) fn patch_cached(
         task.title.clone_from(title);
     }
     if let Some(status) = &patch.status {
+        // Storage records the moment itself; this one only stands in for it
+        // until the next reload.
+        if let Some(finished) = finished_at(&task.status, status, Utc::now()) {
+            task.do_end_date = finished;
+        }
         task.status = status.clone();
+    }
+    if let Some(is_habit) = patch.is_habit {
+        task.is_habit = is_habit;
     }
     if let Some(start) = patch.plan_start_date {
         task.plan_start_date = start;
@@ -428,7 +446,7 @@ fn follow(
     }
 }
 
-/// Redraws the calendar or the Gantt chart alone, after an edit that leaves
+/// Redraws the calendar, the Gantt chart or the habits alone, after an edit that leaves
 /// the task list's rows as they are. Safe to call from any thread.
 pub(super) fn refresh_later(weak: &Weak<AppWindow>, state: &Arc<Mutex<SharedState>>) {
     let state = Arc::clone(state);
@@ -457,13 +475,16 @@ pub(super) fn publish_view(window: &AppWindow, state: &Arc<Mutex<SharedState>>) 
 }
 
 fn today(display: &DateTimeDisplaySettings) -> NaiveDate {
-    local(&Utc::now(), display.timezone)
-        .map(|now| now.date())
-        .unwrap_or_else(|| Utc::now().date_naive())
+    day_of(Utc::now(), display.timezone)
 }
 
-/// Rebuilds the models of the calendar or the Gantt chart, whichever is
-/// shown, from the tasks `marks` lists.
+/// The day `at` falls on in the display timezone.
+pub(super) fn day_of(at: DateTime<Utc>, timezone: DisplayTimezone) -> NaiveDate {
+    local(&at, timezone).map_or_else(|| at.date_naive(), |at| at.date())
+}
+
+/// Rebuilds the models of the calendar, the Gantt chart or the habits,
+/// whichever is shown, from the tasks `marks` lists.
 pub(super) fn publish(
     window: &AppWindow,
     state: &SharedState,
@@ -500,6 +521,10 @@ pub(super) fn publish(
             let rows = gantt_rows(state, marks, timezone, &period);
             app_state.set_gantt_rows(ModelRc::new(VecModel::from(rows)));
             app_state.set_schedule_days(days(&period, now.date(), None, &[]));
+        }
+        TaskView::Habit => {
+            app_state.set_schedule_days(days(&period, now.date(), None, &[]));
+            habit::publish(window, state, marks, timezone, &period, Utc::now());
         }
     }
 }
@@ -885,11 +910,11 @@ impl GanttContext<'_> {
     }
 }
 
-fn project_color(project: &ProjectTree) -> Option<Color> {
+pub(super) fn project_color(project: &ProjectTree) -> Option<Color> {
     project.color.as_deref().and_then(parse_hex)
 }
 
-fn brush(color: Option<Color>) -> Brush {
+pub(super) fn brush(color: Option<Color>) -> Brush {
     color.map(Brush::from).unwrap_or_default()
 }
 
@@ -936,7 +961,7 @@ fn to_minutes(minutes: i64) -> i32 {
     i32::try_from(minutes.clamp(-(1 << 30), 1 << 30)).unwrap_or(0)
 }
 
-fn to_index(index: usize) -> i32 {
+pub(super) fn to_index(index: usize) -> i32 {
     i32::try_from(index).unwrap_or(i32::MAX)
 }
 

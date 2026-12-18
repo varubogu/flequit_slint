@@ -98,8 +98,10 @@ async fn test_task_create_operation() -> Result<(), Box<dyn std::error::Error>> 
         priority: 2,
         plan_start_date: None,
         plan_end_date: None,
-        do_start_date: None,
-        do_end_date: None,
+        do_start_date: Some(timestamp),
+        do_end_date: Some(timestamp + chrono::Duration::hours(2)),
+        series_id: Some(TaskId::from(Uuid::new_v4())),
+        is_habit: true,
         is_range_date: None,
         recurrence_rule: None,
         assigned_user_ids: vec![],
@@ -127,6 +129,10 @@ async fn test_task_create_operation() -> Result<(), Box<dyn std::error::Error>> 
     assert_eq!(retrieved.project_id, task.project_id);
     assert_eq!(retrieved.list_id, task.list_id);
     assert_eq!(retrieved.reminders, task.reminders);
+    assert_eq!(retrieved.do_start_date, task.do_start_date);
+    assert_eq!(retrieved.do_end_date, task.do_end_date);
+    assert_eq!(retrieved.series_id, task.series_id);
+    assert!(retrieved.is_habit);
 
     Ok(())
 }
@@ -209,6 +215,8 @@ async fn test_task_read_operation() -> Result<(), Box<dyn std::error::Error>> {
         plan_end_date: None,
         do_start_date: None,
         do_end_date: None,
+        series_id: None,
+        is_habit: false,
         is_range_date: None,
         recurrence_rule: None,
         assigned_user_ids: vec![],
@@ -238,6 +246,8 @@ async fn test_task_read_operation() -> Result<(), Box<dyn std::error::Error>> {
         plan_end_date: None,
         do_start_date: None,
         do_end_date: None,
+        series_id: None,
+        is_habit: false,
         is_range_date: None,
         recurrence_rule: None,
         assigned_user_ids: vec![],
@@ -352,6 +362,8 @@ async fn test_task_update_operation() -> Result<(), Box<dyn std::error::Error>> 
         plan_end_date: None,
         do_start_date: None,
         do_end_date: None,
+        series_id: None,
+        is_habit: false,
         is_range_date: None,
         recurrence_rule: None,
         assigned_user_ids: vec![],
@@ -381,6 +393,8 @@ async fn test_task_update_operation() -> Result<(), Box<dyn std::error::Error>> 
         plan_end_date: None,
         do_start_date: None,
         do_end_date: None,
+        series_id: None,
+        is_habit: false,
         is_range_date: None,
         recurrence_rule: None,
         assigned_user_ids: vec![],
@@ -508,6 +522,8 @@ async fn test_task_delete_operation() -> Result<(), Box<dyn std::error::Error>> 
         plan_end_date: None,
         do_start_date: None,
         do_end_date: None,
+        series_id: None,
+        is_habit: false,
         is_range_date: None,
         recurrence_rule: None,
         assigned_user_ids: vec![],
@@ -537,6 +553,8 @@ async fn test_task_delete_operation() -> Result<(), Box<dyn std::error::Error>> 
         plan_end_date: None,
         do_start_date: None,
         do_end_date: None,
+        series_id: None,
+        is_habit: false,
         is_range_date: None,
         recurrence_rule: None,
         assigned_user_ids: vec![],
