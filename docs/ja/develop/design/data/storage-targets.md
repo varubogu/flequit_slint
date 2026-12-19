@@ -2,8 +2,8 @@
 
 タスクデータをどこに置くかは**ユーザーが選ぶ**。アプリの種別（デスクトップ /
 モバイル / Web）が保存先を決めるのではない。本書は保存先の構成と、それを
-どの層に差し込むかを定める。API スキーマ・認証方式・同期プロトコルは
-本書の範囲外で、別途設計する（[未決事項](#未決事項)）。
+どの層に差し込むかを定める。認証方式は [`authentication.md`](./authentication.md)、
+API スキーマ・同期プロトコルは本書の範囲外で、別途設計する（[未決事項](#未決事項)）。
 
 - 決定日: 2026-09-08
 - 状態: 方針確定 / 実装未着手
@@ -102,8 +102,6 @@ Flequit が用意するサーバ。Web の唯一の保存先であり、デス�
 
 本書は「どこに置くか」だけを決めている。以下は着手前に別途設計する。
 
-- 認証方式とアカウントの扱い（`Account` モデルと
-  `flequit-core` の `load_current_account` facade は既にある）
 - 同期の粒度と転送形式（Automerge の変更をそのまま送るのか、REST API を切るのか）
 - 同期の起動契機（起動時 / 変更時 / 定期 / 手動）と、失敗時の再試行
 - サーバ側の実装言語とホスティング。別リポジトリになる可能性がある
@@ -114,5 +112,6 @@ Flequit が用意するサーバ。Web の唯一の保存先であり、デス�
 - [`automerge-structure.md`](./automerge-structure.md): Automerge のドキュメント構造
 - [`automerge-repo-dataflow.md`](./automerge-repo-dataflow.md): 保存と同期のデータフロー
 - [`automerge-sync-queue.md`](./automerge-sync-queue.md): SQLite から Automerge への反映キュー
+- [`authentication.md`](./authentication.md): 保存先ごとの認証とアカウントの結び付け
 - [`data-security.md`](./data-security.md): 暗号化とアカウント情報の扱い
 - [`../architecture.md`](../architecture.md): クレート構成と依存方向
