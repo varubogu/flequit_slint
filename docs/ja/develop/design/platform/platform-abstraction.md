@@ -225,6 +225,12 @@ PlatformError
 - `Cancelled` はエラー表示せず、単に何もしない
 - `PermissionDenied` はユーザーへ理由と再要求導線を提示する
 
+## 資格情報ストアと OS 認証（未実装）
+
+サーバのリフレッシュトークンと暗号化のマスター鍵の置き場所、アプリロック、ログイン後に
+ブラウザから戻る経路を担う。各 OS での実体と Capability は
+[認証方式](../data/authentication.md#プラットフォームに足すもの) を参照。
+
 ## テスト方針
 
 - `flequit-platform` は trait ベースで定義し、`MockPlatform` をテストで注入する
@@ -242,3 +248,4 @@ PlatformError
 - [レスポンシブレイアウト](../ui/responsive-layout.md)
 - [Automerge データフロー](../data/automerge-repo-dataflow.md)
 - [デプロイメント](../deployment.md)
+- [認証方式](../data/authentication.md)
