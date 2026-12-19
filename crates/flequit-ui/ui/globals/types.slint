@@ -16,8 +16,34 @@ export enum TaskSort { manual, due, priority, title }
 
 // How the task list shows what the search finds. `grid` and `kanban` show
 // top-level tasks only, as cards; `calendar` and `gantt` lay tasks at any
-// depth out in time.
-export enum TaskView { list, grid, kanban, calendar, gantt }
+// depth out in time; `habit` shows a week of the tasks kept as habits.
+export enum TaskView { list, grid, kanban, calendar, gantt, habit }
+
+// What one day of a habit looks like: nothing planned, planned but not done,
+// or done.
+export enum HabitMark { off, planned, done }
+
+export struct HabitCell {
+    mark: HabitMark,
+    // Still ahead, so it cannot be ticked.
+    future: bool,
+}
+
+// A habit in the habit view: the open occurrence of a repeating task, with
+// what its whole series was done on.
+export struct HabitRow {
+    task-id: string,
+    title: string,
+    // One per day of `AppState.schedule-days`.
+    cells: [HabitCell],
+    // Days done and planned in the week shown.
+    done-count: int,
+    planned-count: int,
+    // Days in a row up to today, whichever week is shown.
+    streak: int,
+    color: brush,
+    has-color: bool,
+}
 
 // One column of the kanban view.
 //
@@ -36,8 +62,9 @@ export enum ScheduleScale { month, week, day }
 // task moves both its ends, an edge only that end.
 export enum ScheduleEdge { move, start, end }
 
-// A day the calendar or the Gantt chart shows: a column of the week and day
-// views, a cell of the month grid, a column of the Gantt timeline.
+// A day the calendar, the Gantt chart or the habit view shows: a column of the
+// week and day views, a cell of the month grid, a column of the Gantt timeline
+// or of the habits.
 export struct ScheduleDay {
     year: int,
     month: int,
@@ -355,6 +382,8 @@ export struct TaskItem {
     has-recurrence: bool,
     recurrence-unit: RecurrenceUnit,
     recurrence-interval: int,
+    // Kept as a habit. Only means something while it repeats.
+    is-habit: bool,
     reminders: [ReminderItem],
     // Accordion state, owned by TaskListUiViewModel and mirrored here. Also
     // true while the search shows the row only for its matching subtasks.

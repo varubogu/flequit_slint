@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::InfrastructureRepositoriesTrait;
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use flequit_model::models::task_projects::task::{PartialTask, Task};
 use flequit_model::types::id_types::{ProjectId, TaskId, UserId};
 use flequit_model::types::task_types::TaskStatus;
@@ -177,6 +177,9 @@ where
 ///
 /// 親（`parent_task_id`）や所属リスト（`list_id`）を変えるときは階層の決まりを守らせる。
 /// 親を付けるとリストからは外れ、リストへ入れられるのは最上位のタスクだけ。
+///
+/// 状態を完了にすると実績の終了日時（`do_end_date`）に今の時刻を記録し、完了でなくすと消す。
+/// パッチが `do_end_date` を指定しているときはその値に従う。
 pub async fn update_task<R>(
     repositories: &R,
     project_id: &ProjectId,
@@ -210,10 +213,29 @@ where
     }
 
     let now = Utc::now();
+    if let (Some(status), None) = (&patch.status, patch.do_end_date) {
+        let current = repositories.tasks().find_by_id(project_id, task_id).await?;
+        patch.do_end_date = current.and_then(|task| finished_at(&task.status, status, now));
+    }
     Ok(repositories
         .tasks()
         .patch(project_id, task_id, &patch, user_id, &now)
         .await?)
+}
+
+/// 状態を `before` から `after` にしたとき `do_end_date` へ書く値。書き換えないときは `None`
+///
+/// 完了のまま保存し直しても、完了した時刻は動かさない。
+pub fn finished_at(
+    before: &TaskStatus,
+    after: &TaskStatus,
+    now: DateTime<Utc>,
+) -> Option<Option<DateTime<Utc>>> {
+    match (before, after) {
+        (TaskStatus::Completed, TaskStatus::Completed) => None,
+        (_, TaskStatus::Completed) => Some(Some(now)),
+        _ => Some(None),
+    }
 }
 
 pub async fn delete_task<R>(
@@ -435,6 +457,8 @@ mod tests {
             plan_end_date: None,
             do_start_date: None,
             do_end_date: None,
+            series_id: None,
+            is_habit: false,
             is_range_date: None,
             recurrence_rule: None,
             reminders: Vec::new(),
@@ -447,6 +471,17 @@ mod tests {
             deleted: false,
             updated_by: UserId::new(),
         }
+    }
+
+    #[test]
+    fn the_finish_time_follows_the_status() {
+        let now = Utc::now();
+        let (open, done) = (TaskStatus::InProgress, TaskStatus::Completed);
+
+        assert_eq!(finished_at(&open, &done, now), Some(Some(now)));
+        assert_eq!(finished_at(&done, &open, now), Some(None));
+        // 完了のまま保存し直しても、記録した時刻は動かない
+        assert_eq!(finished_at(&done, &done, now), None);
     }
 
     #[test]

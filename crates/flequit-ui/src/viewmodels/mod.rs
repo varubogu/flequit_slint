@@ -7,6 +7,7 @@
 //! See `docs/ja/develop/design/ui/viewmodel-architecture.md`.
 
 pub mod app;
+pub mod habit;
 pub mod ordering;
 pub mod project_editor;
 pub mod recurrence;

@@ -64,6 +64,18 @@ pub struct Model {
     /// 期間指定フラグ
     pub is_range_date: Option<bool>,
 
+    /// 実績の開始日時
+    pub do_start_date: Option<DateTime<Utc>>,
+
+    /// 実績の終了日時（完了にした時刻）
+    pub do_end_date: Option<DateTime<Utc>>,
+
+    /// 繰り返しの系列 ID（最初の回のタスク ID）。NULL は自分が最初の回
+    pub series_id: Option<String>,
+
+    /// 「習慣」として記録するか
+    pub is_habit: bool,
+
     /// 通知日時の JSON 配列（UTC RFC 3339）
     pub reminders: String,
 
@@ -160,8 +172,10 @@ impl SqliteModelConverter<Task> for Model {
             priority: self.priority,
             plan_start_date: self.start_date,
             plan_end_date: self.end_date,
-            do_start_date: None,
-            do_end_date: None,
+            do_start_date: self.do_start_date,
+            do_end_date: self.do_end_date,
+            series_id: self.series_id.clone().map(TaskId::from),
+            is_habit: self.is_habit,
             is_range_date: self.is_range_date,
             recurrence_rule,
             reminders: serde_json::from_str(&self.reminders)
@@ -209,6 +223,10 @@ impl DomainToSqliteConverter<ActiveModel> for Task {
             start_date: Set(self.plan_start_date),
             end_date: Set(self.plan_end_date),
             is_range_date: Set(self.is_range_date),
+            do_start_date: Set(self.do_start_date),
+            do_end_date: Set(self.do_end_date),
+            series_id: Set(self.series_id.map(|id| id.to_string())),
+            is_habit: Set(self.is_habit),
             reminders: Set(serde_json::to_string(&self.reminders)
                 .map_err(|error| format!("Could not serialize task reminders: {error}"))?),
             order_index: Set(self.order_index),
@@ -255,6 +273,10 @@ impl DomainToSqliteConverterWithProjectId<ActiveModel> for Task {
             start_date: Set(self.plan_start_date),
             end_date: Set(self.plan_end_date),
             is_range_date: Set(self.is_range_date),
+            do_start_date: Set(self.do_start_date),
+            do_end_date: Set(self.do_end_date),
+            series_id: Set(self.series_id.map(|id| id.to_string())),
+            is_habit: Set(self.is_habit),
             reminders: Set(serde_json::to_string(&self.reminders)
                 .map_err(|error| format!("Could not serialize task reminders: {error}"))?),
             order_index: Set(self.order_index),

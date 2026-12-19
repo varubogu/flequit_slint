@@ -54,6 +54,8 @@ use crate::types::id_types::ProjectId;
 /// * `end_date` - 終了日時（Optional）
 /// * `is_range_date` - 期間指定フラグ（開始〜終了の期間タスク）
 /// * `recurrence_rule` - 繰り返しルール（定期タスク用）
+/// * `series_id` - 繰り返しの系列 ID（最初の回のタスク ID。`None` は自分が最初の回）
+/// * `is_habit` - 「習慣」として記録するか
 ///
 /// ## チーム機能
 /// * `assigned_user_ids` - アサインされたユーザーIDリスト
@@ -105,8 +107,16 @@ pub struct Task {
     pub plan_end_date: Option<DateTime<Utc>>,
     /// 実開始日時（Optional）
     pub do_start_date: Option<DateTime<Utc>>,
-    /// 実終了日時（Optional）
+    /// 実終了日時（Optional）。完了にした時刻で、完了の取り消しで消える
     pub do_end_date: Option<DateTime<Utc>>,
+    /// 繰り返しの系列 ID。系列の最初の回のタスク ID で、次の回へ引き継ぐ
+    ///
+    /// `None` は自分が最初の回。読むときは `series()` を使う
+    #[serde(default)]
+    pub series_id: Option<TaskId>,
+    /// 「習慣」として記録するか（繰り返しタスクの設定。次の回へ引き継ぐ）
+    #[serde(default)]
+    pub is_habit: bool,
     /// 期間指定フラグ（開始〜終了の期間タスク）
     pub is_range_date: Option<bool>,
     /// 繰り返しルール（定期タスク用）
@@ -184,6 +194,8 @@ pub struct Task {
 ///     plan_end_date: None,
 ///     do_start_date: None,
 ///     do_end_date: None,
+///     series_id: None,
+///     is_habit: false,
 ///     is_range_date: Some(false),
 ///     recurrence_rule: None,
 ///     reminders: vec![],
@@ -223,8 +235,16 @@ pub struct TaskTree {
     pub plan_end_date: Option<DateTime<Utc>>,
     /// 実開始日時（Optional）
     pub do_start_date: Option<DateTime<Utc>>,
-    /// 実終了日時（Optional）
+    /// 実終了日時（Optional）。完了にした時刻で、完了の取り消しで消える
     pub do_end_date: Option<DateTime<Utc>>,
+    /// 繰り返しの系列 ID。系列の最初の回のタスク ID で、次の回へ引き継ぐ
+    ///
+    /// `None` は自分が最初の回。読むときは `series()` を使う
+    #[serde(default)]
+    pub series_id: Option<TaskId>,
+    /// 「習慣」として記録するか（繰り返しタスクの設定。次の回へ引き継ぐ）
+    #[serde(default)]
+    pub is_habit: bool,
     /// 期間指定フラグ（開始〜終了の期間タスク）
     pub is_range_date: Option<bool>, // 追加
     /// 繰り返しルール（定期タスク用）
@@ -257,12 +277,22 @@ impl Task {
     pub fn is_root(&self) -> bool {
         self.parent_task_id.is_none()
     }
+
+    /// 繰り返しの系列を見分ける ID（系列の最初の回のタスク ID）
+    pub fn series(&self) -> TaskId {
+        self.series_id.unwrap_or(self.id)
+    }
 }
 
 impl TaskTree {
     /// 親を持たない（最上位の）タスクか
     pub fn is_root(&self) -> bool {
         self.parent_task_id.is_none()
+    }
+
+    /// 繰り返しの系列を見分ける ID（系列の最初の回のタスク ID）
+    pub fn series(&self) -> TaskId {
+        self.series_id.unwrap_or(self.id)
     }
 
     /// このタスクと子孫を行きがけ順（親 → 子を表示順）にたどる
@@ -336,6 +366,8 @@ impl ModelConverter<Task> for TaskTree {
             plan_end_date: self.plan_end_date,
             do_start_date: self.do_start_date,
             do_end_date: self.do_end_date,
+            series_id: self.series_id,
+            is_habit: self.is_habit,
             is_range_date: self.is_range_date,
             recurrence_rule: self.recurrence_rule.clone(),
             reminders: self.reminders.clone(),

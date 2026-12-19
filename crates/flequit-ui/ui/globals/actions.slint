@@ -36,7 +36,8 @@ export global Actions {
     callback change-task-sort(TaskSort /* sort */);
     callback change-show-completed-tasks(bool /* show */);
     // Shows the same tasks as a list, a grid of cards, a kanban board, a
-    // calendar or a Gantt chart. Saved, so the next start opens the same view.
+    // calendar, a Gantt chart or a week of habits. Saved, so the next start
+    // opens the same view.
     callback change-task-view(TaskView /* view */);
     // Opens or folds a kanban column. Session state.
     callback toggle-board-column(int /* column index */);
@@ -95,6 +96,15 @@ export global Actions {
     // shown period's first midnight, already rounded to the drag step. Rust
     // works out the new dates and saves them.
     callback reschedule-task(string /* task_id */, ScheduleEdge /* edge */, int /* offset */);
+
+    // --- Habits ---
+    // Keeps a repeating task as a habit, or stops. Its past occurrences keep
+    // their record either way.
+    callback set-task-habit(string /* task_id */, bool /* is_habit */);
+    // A day of a habit was pressed. Today completes or reopens the open
+    // occurrence; a past day gets a completed occurrence or loses it.
+    callback toggle-habit-day(string /* task_id */, int /* year */, int /* month */,
+                              int /* day */);
 
     // --- Recurrence ---
     // Fills in `AppState.recurrence` from the task's rule and opens the editor.

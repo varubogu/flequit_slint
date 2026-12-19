@@ -1057,6 +1057,8 @@ async fn test_task_repository_crud_operations() -> Result<(), Box<dyn std::error
         plan_end_date: None,
         do_start_date: None,
         do_end_date: None,
+        series_id: None,
+        is_habit: false,
         is_range_date: None,
         recurrence_rule: None,
         assigned_user_ids: vec![],

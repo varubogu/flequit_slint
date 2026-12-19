@@ -87,6 +87,8 @@ impl LegacySubTask {
             plan_end_date: self.plan_end_date,
             do_start_date: self.do_start_date,
             do_end_date: self.do_end_date,
+            series_id: None,
+            is_habit: false,
             is_range_date: self.is_range_date,
             recurrence_rule: None,
             reminders: Vec::new(),
