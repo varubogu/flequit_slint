@@ -17,7 +17,7 @@
 | 表示順序 | order_index | i32 | NN | 0 | - | - |
 | アーカイブ状態 | is_archived | bool | NN | false | - | - |
 | ステータス | status | Option\<String\> | - | NULL | - | - |
-| オーナー ID | owner_id | Option\<UserId\> | - | NULL | users.id | - |
+| オーナー ID | owner_id | Option\<UserId\> | - | NULL | users.id | メンバーの中の 1 人の② |
 | 作成日時 | created_at | DateTime\<Utc\> | NN | - | - | - |
 | 最終更新日時 | updated_at | DateTime\<Utc\> | NN | - | - | - |
 
@@ -34,6 +34,12 @@
 ### 関連
 
 - task_lists, tasks, tags, members
+
+### 補足
+
+- オーナーはメンバー（`members`）の中から 1 人選ぶ。オーナーが抜けるときは先に別のメンバーへ引き継ぐ。
+  引き継がずにいなくなったとき（アカウントの削除等）の扱いは未決（[`../authentication.md`](../authentication.md#プロジェクトとの関係)）
+- 端末の利用者がどの②としてこのプロジェクトに参加しているかは、メンバーのうち自分の①に登録された②で決まる
 
 ---
 

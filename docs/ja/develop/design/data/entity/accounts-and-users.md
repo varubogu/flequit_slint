@@ -1,22 +1,28 @@
 # アカウント・ユーザー系エンティティ定義
 
-認証アカウントと公開ユーザー情報を管理する。共通フォーマットは `_template.md` を参照。
+アカウントは 2 段に分ける。共通フォーマットは `_template.md`、認証の流れは
+[`../authentication.md`](../authentication.md) を参照。
+
+| 段 | エンティティ | 単位 | 見える範囲 | 持つもの |
+| --- | --- | --- | --- | --- |
+| ① マシンユーザーアカウント | `Account` | 端末 × OS ユーザー | 端末の中だけ。同期しない | 登録した②の一覧（`AccountUser`）。タスクは持たない |
+| ② 公開用ユーザーアカウント | `User` | 人（同期先ごと） | 共有相手に見える | プロフィール。メンバー・担当者になる |
+
+①は複数の②を登録でき、同じ②は別の端末の①にも登録できる。初回起動で①と②を 1 つずつ作り、登録する。
+
+> 実装との差: 現在の `Account` は `user_id`・`provider`・`provider_id`・`email`・`display_name`・
+> `avatar_url` を持つ（①と②が 1 対 1 の形）。本書の形へは実装時のマイグレーションで移す（`plans/plan.md` 5.5）。
 
 ## Account — accounts
 
-**役割**: アカウント内部識別子と認証プロバイダー情報。`AccountId` は他者から参照不可な内部 ID。`UserId` (`users.id`) と分離されている。
+**役割**: ① マシンユーザーアカウント。端末 × OS ユーザーごとに自動で 1 つ作る。認証は OS のユーザーログインに任せる。
+`AccountId` は端末の外へ出さない（[`../data-security.md`](../data-security.md#1-id-設計とセキュリティ)）。
 
 ### フィールド
 
 | 論理名 | 物理名 | Rust 型 | 制約 | デフォルト | 外部キー | 説明 |
 | --- | --- | --- | --- | --- | --- | --- |
 | アカウント ID | id | AccountId | PK, NN | - | - | 内部識別子（非公開） |
-| ユーザー ID | user_id | UserId | NN | - | users.id | 公開識別子 |
-| メール | email | Option\<String\> | - | NULL | - | - |
-| 表示名 | display_name | Option\<String\> | - | NULL | - | プロバイダー提供 |
-| アバター URL | avatar_url | Option\<String\> | - | NULL | - | - |
-| プロバイダー | provider | String | NN | - | - | 認証プロバイダー名 |
-| プロバイダー ID | provider_id | Option\<String\> | - | NULL | - | プロバイダー側 ID |
 | アクティブ状態 | is_active | bool | NN | true | - | - |
 | 作成日時 | created_at | DateTime\<Utc\> | NN | - | - | - |
 | 最終更新日時 | updated_at | DateTime\<Utc\> | NN | - | - | - |
@@ -24,23 +30,60 @@
 ### 制約・インデックス
 
 - PRIMARY KEY: `id`
-- FOREIGN KEY: `user_id → users.id`
-- NOT NULL: `id, user_id, provider, is_active, created_at, updated_at`
-- インデックス: `user_id`, `provider`, `created_at`
+- NOT NULL: `id, is_active, created_at, updated_at`
+- インデックス: `created_at`
 
 ### 関連
 
-- users (公開ユーザー情報)
+- account_users（登録した②）
 
 ### 補足
 
-`AccountId` は他者から参照されない内部管理用 ID。LocalSQLite / LocalAutomerge では完全秘匿し、PC 内で完結。OS 認証連携時のみ暗号化が解除される。
+端末の外へは同期しない。OS 認証によるアプリロックは①にかける。
+
+---
+
+## AccountUser — account_users
+
+**役割**: ①に②を登録した記録。②をどの方法で認証するかと、同期先へ名乗るときの端末 ID を持つ。
+
+### フィールド
+
+| 論理名 | 物理名 | Rust 型 | 制約 | デフォルト | 外部キー | 説明 |
+| --- | --- | --- | --- | --- | --- | --- |
+| アカウント ID | account_id | AccountId | PK, NN | - | accounts.id | ① |
+| ユーザー ID | user_id | UserId | PK, NN | - | users.id | ② |
+| 認証方法 | auth_method | String | NN | - | - | `local` / `cloud_storage` / `server` |
+| ログイン方法 | provider | Option\<String\> | - | NULL | - | サーバでのログイン方法（`password` / `google` / `github` / `apple`）。表示用 |
+| 接続先 | location | Option\<String\> | - | NULL | - | サーバの URL、または同期フォルダの場所 |
+| メール | email | Option\<String\> | - | NULL | - | 表示用 |
+| 端末 ID | device_id | DeviceId | UK, NN | - | - | 同期先へ名乗る端末の ID。登録ごとに別の乱数 |
+| 表示順序 | order_index | i32 | NN | 0 | - | 画面で②を並べる順 |
+| 作成日時 | created_at | DateTime\<Utc\> | NN | - | - | - |
+| 最終更新日時 | updated_at | DateTime\<Utc\> | NN | - | - | - |
+
+### 制約・インデックス
+
+- PRIMARY KEY: `(account_id, user_id)` / UNIQUE: `device_id`
+- FOREIGN KEY: `account_id → accounts.id`, `user_id → users.id`
+- NOT NULL: `account_id, user_id, auth_method, device_id, order_index, created_at, updated_at`
+- インデックス: `account_id`, `user_id`
+
+### 関連
+
+- accounts（①）, users（②）
+
+### 補足
+
+- 端末の外へは同期しない。サーバのトークンはここではなく OS の資格情報ストアに、`device_id` をキーにして置く
+- `device_id` を登録ごとに分けるのは、別々の同期先（仕事用と個人用のサーバ等）が同じ端末だと突き合わせられないようにするため
+- 外部 IdP 側の ID（Google の `sub` 等）はサーバだけが持ち、端末には置かない
 
 ---
 
 ## User — users
 
-**役割**: 公開ユーザー情報。`UserId` は他者から参照可能で、プロジェクトメンバーやタスク担当者として使用される。
+**役割**: ② 公開用ユーザーアカウント。`UserId` は他者から参照可能で、プロジェクトメンバーやタスク担当者として使用される。サーバの②はサーバのアカウントの ID も兼ねる。
 
 ### フィールド
 
@@ -65,4 +108,4 @@
 
 ### 関連
 
-- accounts (内部アカウント), members (プロジェクト参加), task_assignments（サブタスクを含む）
+- account_users（登録した端末の①）, members (プロジェクト参加), task_assignments（サブタスクを含む）
