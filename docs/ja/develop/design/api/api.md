@@ -32,7 +32,7 @@ Flequit の同期サーバ (将来実装) の API 設計。現状はローカル
 | エンドポイント | 説明 | 主リクエスト | 主レスポンス |
 | --- | --- | --- | --- |
 | `GET /v1/auth/methods` | 使えるログイン方法 | - | `password`（bool）, `providers[]`（`google` / `github` / `apple`） |
-| `GET /v1/auth/authorize` | ログイン画面（ブラウザで開く） | `redirect_uri`, `state`, `code_challenge`, `code_challenge_method=S256`, `device_id`, `user_id`（新規登録時に採用してほしい ID） | `redirect_uri?code=…&state=…` へリダイレクト |
+| `GET /v1/auth/authorize` | ログイン画面（ブラウザで開く） | `redirect_uri`, `state`, `code_challenge`, `code_challenge_method=S256`, `device_id`（①に②を登録した記録ごとの ID） | `redirect_uri?code=…&state=…` へリダイレクト |
 | `POST /v1/auth/token` | トークンの発行・更新 | `grant_type`（`authorization_code` / `refresh_token`）, `code` + `code_verifier` または `refresh_token` | `access_token`, `refresh_token`, `expires_in`, `user_id` |
 | `POST /v1/auth/revoke` | サインアウト | `refresh_token` | - |
 | `GET /v1/auth/sessions` | ログイン中の端末の一覧 | - | `sessions[{ id, device_id, device_name, last_used_at }]` |

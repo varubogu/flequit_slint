@@ -448,16 +448,23 @@
 
 ### 5.5 #49 認証方式（設計のみ）
 
-- 設計（正本）: `docs/ja/develop/design/data/authentication.md`。`api/api.md` の認証 API、
-  `storage-targets.md`・`data-security.md`・`settings.md`・`platform-abstraction.md` を合わせて更新した
-- 計画からの変更
-  - サーバとの結び付けは `Account` ではなく同期先の設定に持たせる（`Account.provider` は 1 つしか
-    持てず、同期先は 0 個以上あるため）。ローカルの `Account` は `provider = "local"` のまま
-  - パスワードもアプリでは受け取らず、ソーシャルログインと同じくブラウザのログイン画面に寄せる
+- 設計（正本）: `docs/ja/develop/design/data/authentication.md`。`entity/accounts-and-users.md`・
+  `entity/projects.md`・`api/api.md`・`storage-targets.md`・`data-security.md`・`settings.md`・
+  `platform-abstraction.md` を合わせて更新した
+- 計画からの変更（ユーザーと合意済み）
+  - アカウントを 2 段に分ける。① マシンユーザーアカウント（`Account`、端末 × OS ユーザー、非公開）が
+    ② 公開用ユーザーアカウント（`User`）を複数登録する。登録の記録 `AccountUser`（`account_users`）が
+    認証方法と `DeviceId` を持つ。2 台目の端末は既存の②を登録するだけで、ID の書き換えは無い
+  - `DeviceId` は登録ごとに別の乱数（別々の同期先に同じ端末だと突き合わせられないため）
+  - オーナーはメンバーの中から 1 人。抜ける前に引き継ぐ。引き継がずにいなくなったときの扱いは未決
+  - すべての②のプロジェクトを同時に出し、色などで入れ先の間違いを防ぐ
+  - パスワードもアプリでは受け取らず、ブラウザのログイン画面に寄せる
   - Web のリフレッシュトークンはサーバが発行する `HttpOnly` のクッキーに置く
-    （「ブラウザに保存しない」はタスクのデータの話として扱う）
-- 実装は #48（同期）でサーバを同期先にするときに行う。先に要るのは `flequit-platform` の
-  資格情報ストアと OS 認証
+- 実装時にすること
+  - `Account` から `user_id`・`provider` 等を `account_users` へ移すマイグレーション（SQLite と Automerge）。
+    既存の 1 対 1 の組をそのまま 1 件の登録（`auth_method = "local"`）にする
+  - 「現在のユーザー」（`load_current_account` → `current_user`）を、プロジェクトごとに自分の②を引く形へ
+  - サーバを同期先にするのは #48 の後。先に要るのは `flequit-platform` の資格情報ストアと OS 認証
 
 ### 5.6 #48 同期のタイミング
 
