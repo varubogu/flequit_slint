@@ -9,6 +9,7 @@ mod m20260906_000002_task_reminders;
 mod m20260920_000003_automerge_sync_queue;
 mod m20261001_000004_task_hierarchy;
 mod m20261219_000005_task_habits;
+mod m20261220_000006_account_users;
 
 pub struct Migrator;
 
@@ -21,6 +22,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20260920_000003_automerge_sync_queue::Migration),
             Box::new(m20261001_000004_task_hierarchy::Migration),
             Box::new(m20261219_000005_task_habits::Migration),
+            Box::new(m20261220_000006_account_users::Migration),
         ]
     }
 }

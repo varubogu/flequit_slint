@@ -159,6 +159,8 @@ export global Actions {
     callback search-settings(string /* query */, string /* basic_haystack */,
                              string /* datetime_haystack */, string /* appearance_haystack */,
                              string /* account_haystack */, string /* data_sync_haystack */);
+    // Renames a public user registered on this device. Blank names are refused.
+    callback rename-account-user(string /* user_id */, string /* display_name */);
     // Re-reads the Automerge sync queue into the data sync settings.
     callback refresh-sync-status();
     // Puts failed sync changes back in the queue, keeping the apply order intact.

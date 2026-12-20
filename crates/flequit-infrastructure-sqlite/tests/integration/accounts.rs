@@ -49,6 +49,7 @@ async fn test_account_create_operation() -> Result<(), Box<dyn std::error::Error
         updated_at: timestamp,
         deleted: false,
         updated_by: user_id,
+        users: Vec::new(),
     };
 
     // Create操作（saveメソッドを使用）
@@ -102,6 +103,7 @@ async fn test_account_read_operation() -> Result<(), Box<dyn std::error::Error>>
         updated_at: timestamp1,
         deleted: false,
         updated_by: user_id1,
+        users: Vec::new(),
     };
 
     let account_id2 = AccountId::from(Uuid::new_v4());
@@ -120,6 +122,7 @@ async fn test_account_read_operation() -> Result<(), Box<dyn std::error::Error>>
         updated_at: timestamp2,
         deleted: false,
         updated_by: user_id2,
+        users: Vec::new(),
     };
 
     // 2件とも保存
@@ -177,6 +180,7 @@ async fn test_account_update_operation() -> Result<(), Box<dyn std::error::Error
         updated_at: timestamp1,
         deleted: false,
         updated_by: user_id1,
+        users: Vec::new(),
     };
 
     let account_id2 = AccountId::from(Uuid::new_v4());
@@ -195,6 +199,7 @@ async fn test_account_update_operation() -> Result<(), Box<dyn std::error::Error
         updated_at: timestamp2,
         deleted: false,
         updated_by: user_id2,
+        users: Vec::new(),
     };
 
     // 2件とも保存
@@ -265,6 +270,7 @@ async fn test_account_delete_operation() -> Result<(), Box<dyn std::error::Error
         updated_at: timestamp1,
         deleted: false,
         updated_by: user_id1,
+        users: Vec::new(),
     };
 
     let account_id2 = AccountId::from(Uuid::new_v4());
@@ -283,6 +289,7 @@ async fn test_account_delete_operation() -> Result<(), Box<dyn std::error::Error
         updated_at: timestamp2,
         deleted: false,
         updated_by: user_id2,
+        users: Vec::new(),
     };
 
     // 2件とも保存
@@ -339,6 +346,7 @@ async fn test_account_provider_specific_operations() -> Result<(), Box<dyn std::
         updated_at: timestamp,
         deleted: false,
         updated_by: google_user_id,
+        users: Vec::new(),
     };
 
     // GitHub認証アカウント
@@ -358,6 +366,7 @@ async fn test_account_provider_specific_operations() -> Result<(), Box<dyn std::
         updated_at: timestamp,
         deleted: false,
         updated_by: github_user_id,
+        users: Vec::new(),
     };
 
     // ローカル認証アカウント
@@ -377,6 +386,7 @@ async fn test_account_provider_specific_operations() -> Result<(), Box<dyn std::
         updated_at: timestamp,
         deleted: false,
         updated_by: local_user_id,
+        users: Vec::new(),
     };
 
     // 全て保存
@@ -460,6 +470,7 @@ async fn test_repository_isolation() -> Result<(), Box<dyn std::error::Error>> {
         updated_at: timestamp,
         deleted: false,
         updated_by: user_id1,
+        users: Vec::new(),
     };
     account_repo1.save(&account1, &user_id1, &timestamp).await?;
 
@@ -484,6 +495,7 @@ async fn test_repository_isolation() -> Result<(), Box<dyn std::error::Error>> {
         updated_at: timestamp2,
         deleted: false,
         updated_by: user_id2,
+        users: Vec::new(),
     };
     account_repo2
         .save(&account2, &user_id2, &timestamp2)

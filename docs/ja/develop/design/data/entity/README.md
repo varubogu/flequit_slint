@@ -7,7 +7,7 @@ Flequit アプリケーションのデータベーススキーマ定義とエン
 | ファイル | 内容 |
 | --- | --- |
 | [`_template.md`](./_template.md) | 各エンティティの記述テンプレート (フォーマット定義) |
-| [`accounts-and-users.md`](./accounts-and-users.md) | `accounts`, `account_users`, `users` |
+| [`accounts-and-users.md`](./accounts-and-users.md) | `accounts`（登録の記録 `AccountUser` を含む）, `users` |
 | [`projects.md`](./projects.md) | `projects`, `task_lists`, `tasks`（サブタスクを含む）, `tags`, `tag_bookmarks`, `members`, `task_assignments`, `task_tags`, `task_recurrences`, `date_conditions`, `weekday_conditions` |
 | [`settings.md`](./settings.md) | `settings`, `datetime_formats`, `due_date_buttons`, `recurrence_rules`, `recurrence_details`, `time_labels`, `view_items` |
 | [`user-preferences.md`](./user-preferences.md) | `user_tag_bookmarks` (ユーザー個人設定) |
@@ -17,7 +17,7 @@ Flequit アプリケーションのデータベーススキーマ定義とエン
 
 ### accounts — アカウント管理
 
-① マシンユーザーアカウント（`accounts`）と、①に登録した②の記録（`account_users`）。`AccountId` は内部識別子で他者から参照不可。`UserId` と分離。LocalSQLite/LocalAutomerge では完全秘匿し、PC 内で完結する。暗号化必須。
+① マシンユーザーアカウント（`accounts`）と、①に登録した②の記録（`accounts.users`）。`AccountId` は内部識別子で他者から参照不可。`UserId` と分離。LocalSQLite/LocalAutomerge では完全秘匿し、PC 内で完結する。暗号化必須。
 
 - 物理ファイル: `./accounts.database` / `./accounts.automerge`
 

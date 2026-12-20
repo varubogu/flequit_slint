@@ -12,3 +12,6 @@ uuid = { version = "1", features = ["serde", "v4"] }
 
 # Internal dependencies
 flequit-types = { path = "../flequit-types" }
+
+[dev-dependencies]
+serde_json.workspace = true

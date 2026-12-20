@@ -1,5 +1,6 @@
 use crate::InfrastructureRepositoriesTrait;
 use flequit_model::models::accounts::account::Account;
+use flequit_model::models::accounts::account_user::{AccountUser, AuthMethod};
 use flequit_model::models::task_projects::project::{Project, ProjectTree};
 use flequit_model::models::task_projects::task_list::TaskList;
 use flequit_model::models::users::user::User;
@@ -51,18 +52,42 @@ fn select_primary_user(users: &[User]) -> Option<User> {
         .or_else(|| users.iter().max_by_key(|user| user.created_at).cloned())
 }
 
+/// ①の既定の②。登録がまだ無い（移行前の）①は旧項目の `user_id` を使う
+fn account_primary_user_id(account: &Account) -> UserId {
+    account
+        .primary_user()
+        .map_or(account.user_id, |registration| registration.user_id)
+}
+
 fn resolve_primary_user_id(users: &[User], accounts: &[Account]) -> Option<UserId> {
-    if let Some(current_account) = select_current_account(accounts)
-        && users
-            .iter()
-            .any(|user| user.id == current_account.user_id && !user.deleted)
-    {
-        return Some(current_account.user_id);
+    if let Some(current_account) = select_current_account(accounts) {
+        let user_id = account_primary_user_id(&current_account);
+        if users.iter().any(|user| user.id == user_id && !user.deleted) {
+            return Some(user_id);
+        }
     }
 
-    select_primary_user(users)
-        .map(|user| user.id)
-        .or_else(|| select_current_account(accounts).map(|account| account.user_id))
+    select_primary_user(users).map(|user| user.id).or_else(|| {
+        select_current_account(accounts).map(|account| account_primary_user_id(&account))
+    })
+}
+
+/// ①と②が 1 対 1 だった頃の①を、旧項目から 1 件の登録に移す
+///
+/// 移したかどうかを返す。登録がすでにある①は変えない。
+fn migrate_legacy_registration(account: &mut Account, now: chrono::DateTime<chrono::Utc>) -> bool {
+    if !account.users.is_empty() {
+        return false;
+    }
+    let mut registration = AccountUser::local(account.user_id, 0, now);
+    if account.provider != DEFAULT_LOCAL_ACCOUNT_PROVIDER {
+        registration.auth_method = AuthMethod::Server;
+        registration.provider = Some(account.provider.clone());
+    }
+    registration.email = account.email.clone();
+    account.users.push(registration);
+    account.updated_at = now;
+    true
 }
 
 fn build_unique_user_handle(users: &[User], base: &str) -> String {
@@ -163,6 +188,7 @@ where
             updated_at: now,
             deleted: false,
             updated_by: user_id,
+            users: vec![AccountUser::local(user_id, 0, now)],
         };
 
         repositories
@@ -171,6 +197,18 @@ where
             .await?;
         created_entities.push(format!("account({})", default_account.id));
         accounts.push(default_account);
+    }
+
+    for account in accounts.iter_mut().filter(|account| !account.deleted) {
+        let now = chrono::Utc::now();
+        if migrate_legacy_registration(account, now) {
+            let user_id = account_primary_user_id(account);
+            repositories
+                .accounts()
+                .save(account, &user_id, &now)
+                .await?;
+            created_entities.push(format!("account_user({})", user_id));
+        }
     }
 
     if projects.iter().all(|project| project.deleted) {

@@ -15,15 +15,15 @@ use std::rc::Rc;
 use flequit_ui::bindings::BoardColumn;
 use flequit_ui::bindings::DueUnit;
 use flequit_ui::bindings::{
-    Actions, AddTargetItem, AddTargetProjectItem, AncestorItem, AppState, AppWindow,
-    BookmarkedTagItem, CalendarBlock, CalendarChip, Capabilities, ColorOption, DueButtonSetting,
-    DueFilterItem, EditorKind, FailedSyncChangeItem, FilterHighlight, FilterKind, GanttRow,
-    GanttRowKind, GanttSpan, HabitCell, HabitMark, HabitRow, Layout, ProjectItem, QueryEdit,
-    RecurrenceEnd, RecurrenceMonthlyMode, RecurrencePresetSetting, RecurrenceState, RecurrenceUnit,
-    RecurrenceWeekOfMonth, ReminderItem, ReminderPresetSetting, ReminderUnit, ScheduleDay,
-    ScheduleEdge, ScheduleScale, SearchSuggestion, SearchSuggestionKind, SettingsCategory,
-    SettingsState, SubTaskItem, TagItem, TagManagerStart, TaskItem, TaskListItem, TaskPriority,
-    TaskSort, TaskStatus, TaskView, Theme, ThemeMode,
+    AccountUserItem, AccountUserKind, Actions, AddTargetItem, AddTargetProjectItem, AncestorItem,
+    AppState, AppWindow, BookmarkedTagItem, CalendarBlock, CalendarChip, Capabilities, ColorOption,
+    DueButtonSetting, DueFilterItem, EditorKind, FailedSyncChangeItem, FilterHighlight, FilterKind,
+    GanttRow, GanttRowKind, GanttSpan, HabitCell, HabitMark, HabitRow, Layout, ProjectItem,
+    QueryEdit, RecurrenceEnd, RecurrenceMonthlyMode, RecurrencePresetSetting, RecurrenceState,
+    RecurrenceUnit, RecurrenceWeekOfMonth, ReminderItem, ReminderPresetSetting, ReminderUnit,
+    ScheduleDay, ScheduleEdge, ScheduleScale, SearchSuggestion, SearchSuggestionKind,
+    SettingsCategory, SettingsState, SubTaskItem, TagItem, TagManagerStart, TaskItem, TaskListItem,
+    TaskPriority, TaskSort, TaskStatus, TaskView, Theme, ThemeMode,
 };
 use i_slint_backend_testing::ElementHandle;
 use slint::{Brush, Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -615,7 +615,7 @@ fn search_suggestions_leave_focus_in_the_field() {
     assert_eq!(searches.borrow().as_slice(), ["@", "@t", "@ot"]);
 
     press_key(&window, char::from(Key::DownArrow));
-    press_key(&window, char::from(Key::Return));
+    press_key(&window, char::from(slint::platform::Key::Return));
     assert_eq!(
         chosen.borrow().as_slice(),
         [1],
@@ -3295,6 +3295,56 @@ fn the_start_date_editor_reaches_its_handlers() {
 }
 
 /// Data sync lists the changes Automerge never received so they can be retried.
+/// Settings > Account lists the users on this device; a new name is sent on
+/// Enter, an empty one is not sent at all.
+fn the_account_settings_reach_their_handler() {
+    let window = window_with_content();
+    let renamed = Rc::new(RefCell::new(Vec::<(String, String)>::new()));
+    {
+        let seen = Rc::clone(&renamed);
+        window
+            .global::<Actions>()
+            .on_rename_account_user(move |user_id, name| {
+                seen.borrow_mut()
+                    .push((user_id.to_string(), name.to_string()))
+            });
+    }
+    let settings = window.global::<SettingsState>();
+    settings.set_account_users(ModelRc::new(VecModel::from(vec![AccountUserItem {
+        user_id: SharedString::from("u1"),
+        display_name: SharedString::from("Alice"),
+        email: SharedString::new(),
+        kind: AccountUserKind::Local,
+        primary: true,
+    }])));
+    settings.set_selected_category(SettingsCategory::Account);
+    settings.set_open(true);
+    settle();
+    scroll_settings_to(&window, "Display name of Alice");
+
+    let field = || {
+        ElementHandle::find_by_accessible_label(&window, "Display name of Alice")
+            .find(|element| element.accessible_value().is_some())
+            .expect("the name field is reachable")
+    };
+    field().mock_single_click(slint::platform::PointerEventButton::Left);
+    settle();
+    // Spaces alone are refused by the core, which puts the stored name back.
+    field().set_accessible_value("");
+    settle();
+    press_key(&window, char::from(slint::platform::Key::Return));
+    assert!(renamed.borrow().is_empty(), "a blank name was sent");
+    assert_eq!(field().accessible_value().as_deref(), Some("Alice"));
+
+    field().set_accessible_value("Alicia");
+    settle();
+    press_key(&window, char::from(slint::platform::Key::Return));
+    assert_eq!(
+        renamed.borrow().as_slice(),
+        [("u1".to_string(), "Alicia".to_string())]
+    );
+}
+
 fn the_data_sync_settings_reach_their_handlers() {
     let window = window_with_content();
     let refreshed = Rc::new(RefCell::new(0));
@@ -3812,6 +3862,7 @@ fn the_shell_responds_to_user_actions() {
     the_subtask_detail_pane_reaches_its_handlers();
     the_start_date_editor_reaches_its_handlers();
     the_language_switch_reaches_its_handler();
+    the_account_settings_reach_their_handler();
     the_data_sync_settings_reach_their_handlers();
     recurrence_presets_reach_their_handlers();
     the_font_picker_lists_what_the_platform_reported();

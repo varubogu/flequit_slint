@@ -2118,6 +2118,7 @@ dependencies = [
  "flequit-types",
  "partially",
  "serde",
+ "serde_json",
  "uuid",
 ]
 

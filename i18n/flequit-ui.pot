@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-12-04 04:15+0000\n"
+"POT-Creation-Date: 2026-12-20 04:56+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -924,38 +924,61 @@ msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
+msgid "Stored on this device"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Cloud storage"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Server"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Display name"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Default"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Display name of {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "{0} · {1}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
 msgid "Account settings"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
-msgid "Account type"
-msgstr ""
-
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
-msgctxt "Settings"
-msgid "Local account"
+msgid "Users on this device"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
-msgid "Connected account"
+msgid ""
+"Other people see these names on projects you share and tasks assigned to "
+"you. This device's own account is not shown to anyone."
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
-msgid "Account information is stored only on this device."
-msgstr ""
-
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
-msgctxt "Settings"
-msgid "Provider: {0}"
-msgstr ""
-
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
-msgctxt "Settings"
-msgid "Cloud accounts will be available in a future version."
+msgid ""
+"Adding users kept in cloud storage or on a server will be available in a "
+"future version."
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/appearance-settings.slint
@@ -1578,7 +1601,7 @@ msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/settings-categories.slint
 msgctxt "Settings"
-msgid "Account Local account Email Provider"
+msgid "Account Users Display name Local Cloud storage Server Email"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/settings-categories.slint

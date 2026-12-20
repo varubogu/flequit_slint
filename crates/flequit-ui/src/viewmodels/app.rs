@@ -23,7 +23,7 @@ use chrono::{DateTime, Utc};
 use flequit_core::InfrastructureRepositoriesTrait;
 use flequit_core::facades::{
     initialization_facades, project_facades, recurrence_facades, tag_bookmark_facades, tag_facades,
-    task_facades, task_list_facades, user_facades,
+    task_facades, task_list_facades,
 };
 use flequit_model::models::task_projects::project::ProjectTree;
 use flequit_model::models::task_projects::recurrence_rule::RecurrenceRule;
@@ -66,6 +66,7 @@ use crate::viewmodels::reload_gate::ReloadGate;
 use crate::viewmodels::search::{NameIndex, QueryEdit as SearchEdit, SearchSession, UserEntry};
 use crate::viewmodels::settings::{SearchMemory, SettingsStore, SettingsViewModel, UserSettings};
 
+mod account;
 mod board;
 mod deletion;
 mod habit;
@@ -605,6 +606,7 @@ where
         self.bind_tag_management(window);
         self.settings.bind(window);
         sync_diagnostics::bind(window, &self.repositories, &self.runtime, self.timezone);
+        account::bind(window, &self.state, &self.repositories, &self.runtime);
         self.bind_shell(window);
     }
 
@@ -2783,52 +2785,8 @@ where
                     PermissionState::NotDetermined
                 }
             };
-            let account = initialization_facades::load_current_account(repositories.as_ref()).await;
-            match account {
-                Ok(Some(account)) => {
-                    state.lock().expect("shared state poisoned").current_user =
-                        Some(account.user_id);
-                    let name = account.display_name.unwrap_or_default();
-                    let email = account.email.unwrap_or_default();
-                    let provider = account.provider;
-                    let local = provider == "local";
-                    let posted = weak.upgrade_in_event_loop(move |window| {
-                        let settings = window.global::<UiSettingsState>();
-                        settings.set_account_name(name.into());
-                        settings.set_account_email(email.into());
-                        settings.set_account_provider(provider.into());
-                        settings.set_local_account(local);
-                    });
-                    if let Err(error) = posted {
-                        tracing::error!(%error, "could not publish current account to settings");
-                    }
-                }
-                Ok(None) => tracing::warn!("no current account; writes will be rejected"),
-                Err(error) => {
-                    let ui_error = UiError::from(error);
-                    tracing::error!(%ui_error, "failed to load the current account");
-                    report_error(&weak, ui_error.code());
-                }
-            }
-
-            match user_facades::list_users(repositories.as_ref()).await {
-                Ok(users) => query::set_users(
-                    &state,
-                    users
-                        .into_iter()
-                        .filter(|user| !user.deleted)
-                        .map(|user| UserEntry {
-                            id: user.id.as_str(),
-                            display_name: user.display_name,
-                            handle: user.handle_id,
-                        })
-                        .collect(),
-                ),
-                Err(error) => {
-                    let ui_error = UiError::from(error);
-                    tracing::warn!(%ui_error, "failed to load users; @user search is unavailable");
-                }
-            }
+            account::load(&weak, &state, repositories.as_ref()).await;
+            account::refresh_search_users(&state, repositories.as_ref()).await;
 
             if let Some(reminders) = reload_projects(&weak, &state, &repositories, timezone).await
                 && notification_permission == PermissionState::Granted

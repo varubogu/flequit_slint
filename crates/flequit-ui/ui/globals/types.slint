@@ -551,3 +551,19 @@ export struct FailedSyncChangeItem {
     // When the change was made, formatted in the display timezone.
     created-at: string,
 }
+
+// How a public user registered on this device is signed in.
+export enum AccountUserKind { local, cloud-storage, server }
+
+// A public user (② in the design) registered to this device's machine account,
+// listed under Settings > Account.
+export struct AccountUserItem {
+    // Passed back to `Actions.rename-account-user`.
+    user-id: string,
+    display-name: string,
+    // Empty when none is known.
+    email: string,
+    kind: AccountUserKind,
+    // The default user: new projects and tasks are written as this one.
+    primary: bool,
+}
