@@ -62,13 +62,8 @@ impl ActiveModelBehavior for ActiveModel {}
 #[async_trait]
 impl SqliteModelConverter<Member> for Model {
     async fn to_domain_model(&self) -> Result<Member, String> {
-        let role = match self.role.as_str() {
-            "owner" => MemberRole::Owner,
-            "admin" => MemberRole::Admin,
-            "member" => MemberRole::Member,
-            "viewer" => MemberRole::Viewer,
-            _ => return Err(format!("Unknown role: {}", self.role)),
-        };
+        let role =
+            MemberRole::parse(&self.role).ok_or_else(|| format!("Unknown role: {}", self.role))?;
 
         Ok(Member {
             id: MemberId::from(self.id.clone()),
@@ -88,12 +83,7 @@ impl DomainToSqliteConverterWithProjectId<Model> for Member {
         &self,
         project_id: &ProjectId,
     ) -> Result<Model, String> {
-        let role_str = match self.role {
-            MemberRole::Owner => "owner",
-            MemberRole::Admin => "admin",
-            MemberRole::Member => "member",
-            MemberRole::Viewer => "viewer",
-        };
+        let role_str = self.role.as_str();
 
         Ok(Model {
             id: self.id.to_string(),

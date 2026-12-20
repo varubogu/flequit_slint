@@ -220,7 +220,7 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | プロジェクト ID | project_id | ProjectId | PK, NN | - | projects.id | - |
 | ユーザー ID | user_id | UserId | PK, NN | - | users.id | - |
-| 権限役割 | role | String | NN | "Member" | - | - |
+| 権限役割 | role | MemberRole | NN | "editor" | - | `owner`（所有者）/ `editor`（編集者）/ `viewer`（閲覧者）/ `commenter`（コメンター）。以前の `admin`・`member` は `editor` として読む |
 | 参加日時 | joined_at | DateTime\<Utc\> | NN | - | - | - |
 | 最終更新日時 | updated_at | DateTime\<Utc\> | NN | - | - | - |
 

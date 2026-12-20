@@ -19,10 +19,10 @@ use serde::{Deserialize, Serialize};
 /// # 役割について
 ///
 /// `role`フィールドは[`MemberRole`]enumを使用し、以下の権限管理を行います：
-/// - Owner: プロジェクトの全権限
-/// - Admin: メンバー管理とプロジェクト設定
-/// - Member: タスク作成・編集
-/// - Viewer: 読み取り専用
+/// - Owner（所有者）: プロジェクトの全権限
+/// - Editor（編集者）: タスクの作成・編集・削除
+/// - Viewer（閲覧者）: 読み取り専用
+/// - Commenter（コメンター）: 読み取りとコメント
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Member {
     /// メンバーID

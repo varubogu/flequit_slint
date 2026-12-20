@@ -511,7 +511,7 @@ async fn test_project_document_comprehensive_operations() -> Result<(), Box<dyn 
     let member_2 = Member {
         id: MemberId::new(),
         user_id: UserId::new(),
-        role: MemberRole::Admin,
+        role: MemberRole::Editor,
         joined_at: timestamp,
         updated_at: timestamp,
         deleted: false,
@@ -533,7 +533,7 @@ async fn test_project_document_comprehensive_operations() -> Result<(), Box<dyn 
     let members = repository.get_members(&project_id).await?;
     assert_eq!(members.len(), 2);
     assert!(members.iter().any(|m| matches!(m.role, MemberRole::Owner)));
-    assert!(members.iter().any(|m| matches!(m.role, MemberRole::Admin)));
+    assert!(members.iter().any(|m| matches!(m.role, MemberRole::Editor)));
 
     // 6. 完全なProject Document確認テスト
     println!("\n🔍 Complete Project Document Verification");

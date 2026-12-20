@@ -38,12 +38,7 @@ pub struct MemberAutomerge {
 impl MemberAutomerge {
     /// ドメインモデルから変換
     pub fn from_domain(domain: Member) -> Self {
-        let role_str = match domain.role {
-            MemberRole::Owner => "owner",
-            MemberRole::Admin => "admin",
-            MemberRole::Member => "member",
-            MemberRole::Viewer => "viewer",
-        };
+        let role_str = domain.role.as_str();
 
         Self {
             id: domain.id.to_string(),
@@ -58,13 +53,8 @@ impl MemberAutomerge {
 
     /// ドメインモデルに変換
     pub fn to_domain(self) -> Result<Member, String> {
-        let role = match self.role.as_str() {
-            "owner" => MemberRole::Owner,
-            "admin" => MemberRole::Admin,
-            "member" => MemberRole::Member,
-            "viewer" => MemberRole::Viewer,
-            _ => return Err(format!("Unknown role: {}", self.role)),
-        };
+        let role =
+            MemberRole::parse(&self.role).ok_or_else(|| format!("Unknown role: {}", self.role))?;
 
         Ok(Member {
             id: flequit_model::types::id_types::MemberId::from(self.id),
