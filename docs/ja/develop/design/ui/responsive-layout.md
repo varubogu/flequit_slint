@@ -63,7 +63,9 @@ Flequit は Windows / macOS / Linux / Android / iOS を **単一の UI コード
 
 ### タスク詳細
 
-- `Expanded` / `Medium`: 右ペインに常設
+- `Expanded` / `Medium`: 右ペインに常設。最小幅は 280px（`Layout.detail-min-width`）。
+  入力欄がスクロールビューの中にあり、その最小幅がペインに伝わらないため、一覧に押されて右端が隠れないよう
+  ペイン自体に持たせる
 - `Compact`: 一覧から遷移する全画面。戻るボタンで一覧へ復帰
 
 ### 設定画面

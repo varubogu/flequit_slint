@@ -37,6 +37,12 @@ export global Layout {
 
     out property <length> sidebar-overlay-width: 280px;
 
+    // The task detail beside the list. Its fields sit in a scroll view, which
+    // does not pass their minimum width out, so the pane keeps one of its own:
+    // without it a wide list squeezes the detail and pushes its right edge out
+    // of sight.
+    out property <length> detail-min-width: 280px;
+
     // Task cards (grid and kanban views). The grid fits as many columns of at
     // least `card-min-width` as the list is wide.
     out property <length> card-min-width: root.is-compact ? 160px : 220px;
