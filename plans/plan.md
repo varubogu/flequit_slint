@@ -474,7 +474,8 @@
 - [x] なりすまし防止の設計（`authentication.md` の「署名によるなりすまし防止」）
 - [x] 偽の作成者を書いていた箇所を直す（繰り返しとタグの関連付けが `UserId::from("system")` で毎回別の乱数を
       書いていた）。②のプロフィールの書き換えを、この端末に登録した②に限る（`user_facades::update_user`）
-- [ ] 署名の記録の形を決める（#48 に着手する前）
+- [x] 署名の記録の形を決める（`docs/ja/develop/design/data/change-signatures.md`。文書ごと・鍵ごとの追記だけのファイルに、
+      反映 1 回分の変更のハッシュを連番と直前の記録のハッシュで鎖にして署名する）
 - [ ] 鍵（端末鍵・復旧鍵）、鍵の一覧、署名と検証。他の人との共有より前
 - [x] 役割の名前を設計書に揃える（`MemberRole`: owner / editor / viewer / commenter。以前の admin・member は editor として読む）
 - [ ] `user.automerge` の共有する部分と端末に閉じる部分を分ける

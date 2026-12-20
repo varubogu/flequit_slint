@@ -117,6 +117,7 @@ Repository（統合リポジトリ）
 - `account.automerge`
 - `user.automerge`
 - `project_{uuid}.automerge` (1 プロジェクト = 1 ファイル)
+- `project_{uuid}.sigs/` (変更の署名の記録。同期する文書ごと。形式は [`change-signatures.md`](./change-signatures.md))
 
 ### 動的マッピング (永続化なし)
 
