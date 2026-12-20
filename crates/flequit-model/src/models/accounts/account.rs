@@ -1,84 +1,26 @@
-//! アカウント管理モデル
+//! マシンユーザーアカウント（①）
 //!
-//! このモジュールは認証アカウント情報を管理する構造体を定義します。
+//! 端末 × OS ユーザーごとに自動で 1 つ作るアカウント。端末の外へは同期せず、
+//! 公開用ユーザーアカウント（②、`User`）を登録した記録（[`AccountUser`]）を一覧で持つ。
+//! タスクは持たない。
 //!
-//! ## 概要
-//!
-//! `Account`構造体は、外部認証プロバイダー（Google、GitHub等）または
-//! ローカル認証によるユーザーアカウント情報を表現します。
-//! ユーザー情報とは分離され、認証に特化したデータを管理します。
+//! 設計: `docs/ja/develop/design/data/authentication.md`
 
+use crate::models::accounts::account_user::AccountUser;
 use crate::types::id_types::{AccountId, UserId};
 use chrono::{DateTime, Utc};
 use partially::Partial;
 use serde::{Deserialize, Serialize};
 
-/// 認証アカウント情報を表現する構造体
+/// マシンユーザーアカウント（①）
 ///
-/// 外部認証プロバイダーまたはローカル認証のアカウントデータを管理します。
-/// ユーザー固有の情報（名前、プロフィール等）は別途`User`モデルで管理されます。
+/// `id` は端末の外へ出さない内部識別子。`users` が登録した②の一覧で、
+/// 先頭（`order_index` の小さい順）が既定の②になる。
 ///
-/// # フィールド
-///
-/// * `id` - アカウントの内部識別子（機密、外部公開禁止）
-/// * `user_id` - 公開ユーザー識別子（他者から参照可能、プロジェクト共有用）
-/// * `email` - メールアドレス（Optionalで、プロバイダーによっては取得不可）
-/// * `display_name` - プロバイダーから提供される表示名
-/// * `avatar_url` - プロフィール画像URL（プロバイダー提供）
-/// * `provider` - 認証プロバイダー名（"google", "github", "local"等）
-/// * `provider_id` - プロバイダー側でのユーザーID（OAuth等で使用）
-/// * `is_active` - アカウントの有効性フラグ
-/// * `created_at` - アカウント作成日時
-/// * `updated_at` - 最終更新日時
-/// * `deleted` - 削除フラグ（論理削除）
-/// * `updated_by` - 最終更新者のユーザーID
-///
-/// # 設計思想
-///
-/// - **認証特化**: 認証に必要な情報のみを管理
-/// - **プロバイダー対応**: 複数の認証プロバイダーに対応可能な設計
-/// - **分離設計**: ユーザー情報と認証情報を明確に分離
-/// - **セキュリティ設計**: 内部ID（機密）と公開ID（外部参照用）の二重構造
-///
-/// # 使用例
-///
-/// ```rust,no_run
-/// # use flequit_model::models::accounts::account::Account;
-/// # use flequit_model::types::id_types::{AccountId, UserId};
-/// # use chrono::Utc;
-///
-/// // Google認証アカウントの例
-/// let google_account = Account {
-///     id: AccountId::new(),        // 内部ID（機密）
-///     user_id: UserId::new(),      // 公開ID（外部参照用）
-///     email: Some("user@gmail.com".to_string()),
-///     display_name: Some("John Doe".to_string()),
-///     avatar_url: Some("https://lh3.googleusercontent.com/...".to_string()),
-///     provider: "google".to_string(),
-///     provider_id: Some("google_user_id_456".to_string()),
-///     is_active: true,
-///     created_at: Utc::now(),
-///     updated_at: Utc::now(),
-///     deleted: false,
-///     updated_by: UserId::new(),
-/// };
-///
-/// // ローカル認証アカウントの例
-/// let local_account = Account {
-///     id: AccountId::new(),        // 内部ID（機密）
-///     user_id: UserId::new(),      // 公開ID（外部参照用）
-///     email: Some("user@example.com".to_string()),
-///     display_name: Some("ローカルユーザー".to_string()),
-///     avatar_url: None,
-///     provider: "local".to_string(),
-///     provider_id: None,
-///     is_active: true,
-///     created_at: Utc::now(),
-///     updated_at: Utc::now(),
-///     deleted: false,
-///     updated_by: UserId::new(),
-/// };
-/// ```
+/// `user_id`・`email`・`display_name`・`avatar_url`・`provider`・`provider_id` は
+/// ①と②が 1 対 1 だった頃の項目。既存のデータを `users` へ移すために読み、
+/// 古い版のアプリが読めるよう既定の②と同じ値を書き続ける。移行が行き渡ったら外す
+/// （`plans/plan.md` 5.5）。
 #[derive(Debug, Clone, Serialize, Deserialize, Partial)]
 #[partially(derive(Debug, Clone, Serialize, Deserialize, Default,))]
 pub struct Account {
@@ -108,4 +50,21 @@ pub struct Account {
     pub deleted: bool,
     /// 最終更新者のユーザーID
     pub updated_by: UserId,
+    /// 登録した②の一覧。古いデータには無いため、読み込み時は空になる
+    #[serde(default)]
+    pub users: Vec<AccountUser>,
+}
+
+impl Account {
+    /// 既定の②（`order_index` が最も小さい登録）
+    pub fn primary_user(&self) -> Option<&AccountUser> {
+        self.users.iter().min_by_key(|user| user.order_index)
+    }
+
+    /// 登録した②を表示する順に並べたもの
+    pub fn users_in_order(&self) -> Vec<&AccountUser> {
+        let mut users: Vec<&AccountUser> = self.users.iter().collect();
+        users.sort_by_key(|user| user.order_index);
+        users
+    }
 }

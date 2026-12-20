@@ -278,6 +278,7 @@ mod tests {
             updated_at: Utc::now(),
             deleted: false,
             updated_by: UserId::new(),
+            users: Vec::new(),
         };
 
         // Vec<Account>の完全な保存/読み込みテスト（改良後）
@@ -298,6 +299,7 @@ mod tests {
             updated_at: Utc::now(),
             deleted: false,
             updated_by: UserId::new(),
+            users: Vec::new(),
         };
 
         repo.set_user(&account2).await.unwrap();
@@ -389,6 +391,7 @@ mod tests {
             updated_at: timestamp,
             deleted: false,
             updated_by: user_id,
+            users: Vec::new(),
         };
 
         // Repository トレイトメソッドのテスト

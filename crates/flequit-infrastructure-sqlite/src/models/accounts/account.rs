@@ -55,6 +55,9 @@ pub struct Model {
 
     /// 最終更新者のユーザーID
     pub updated_by: String,
+
+    /// 登録した②の一覧（`AccountUser` の JSON 配列）
+    pub users: String,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
@@ -79,6 +82,7 @@ impl SqliteModelConverter<Account> for Model {
             updated_at: self.updated_at,
             deleted: self.deleted,
             updated_by: UserId::from(self.updated_by.clone()),
+            users: serde_json::from_str(&self.users).map_err(|e| e.to_string())?,
         })
     }
 }
@@ -100,6 +104,7 @@ impl DomainToSqliteConverter<ActiveModel> for Account {
             updated_at: Set(self.updated_at),
             deleted: Set(self.deleted),
             updated_by: Set(self.updated_by.to_string()),
+            users: Set(serde_json::to_string(&self.users).map_err(|e| e.to_string())?),
         })
     }
 }

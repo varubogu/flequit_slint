@@ -1,5 +1,6 @@
 use chrono::{DateTime, Utc};
 use flequit_model::models::accounts::account::Account;
+use flequit_model::models::accounts::account_user::AccountUser;
 use flequit_model::types::id_types::{AccountId, UserId};
 use flequit_types::errors::repository_error::RepositoryError;
 use serde::{Deserialize, Serialize};
@@ -45,6 +46,9 @@ pub struct AccountDocument {
 
     /// 最終更新者のユーザーID
     pub updated_by: String,
+
+    #[serde(default)]
+    pub users: Vec<AccountUser>,
 }
 
 impl AccountDocument {
@@ -63,6 +67,7 @@ impl AccountDocument {
             updated_at: account.updated_at,
             deleted: account.deleted,
             updated_by: account.updated_by.to_string(),
+            users: account.users,
         }
     }
 
@@ -93,6 +98,7 @@ impl AccountDocument {
                     crate::errors::automerge_error::AutomergeError::ConversionError(e.to_string()),
                 )
             })?,
+            users: self.users.clone(),
         })
     }
 }

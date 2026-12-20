@@ -1,4 +1,4 @@
-import { CustomDueFilterSetting, DateTimeFormatSetting, DueButtonSetting, FailedSyncChangeItem,
+import { AccountUserItem, CustomDueFilterSetting, DateTimeFormatSetting, DueButtonSetting, FailedSyncChangeItem,
          RecurrencePresetSetting, ReminderPresetSetting, SettingsCategory } from "types.slint";
 import { ThemeMode } from "theme.slint";
 
@@ -62,11 +62,12 @@ export global SettingsState {
     in-out property <string> font-color: "#000000";
     in-out property <string> background-color: "#FFFFFF";
 
-    // --- Current account (read-only in version 1.0) ---
+    // --- Account ---
+    // The default user's name and email, shown in the sidebar's account menu.
     in-out property <string> account-name;
     in-out property <string> account-email;
-    in-out property <string> account-provider: "local";
-    in-out property <bool> local-account: true;
+    // Every public user registered on this device, default first.
+    in-out property <[AccountUserItem]> account-users;
 
     // --- Data sync (diagnostics, read from the Automerge sync queue) ---
     // False when this build keeps no queue (Automerge storage is off).

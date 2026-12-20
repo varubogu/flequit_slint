@@ -94,7 +94,9 @@ mod tests {
         );
         assert!(!row.try_get::<bool>("", "is_habit").unwrap());
 
-        Migrator::down(&db, Some(1)).await.unwrap();
+        // このマイグレーションより後に足されたものも含めて、000004 まで戻す
+        let later = Migrator::migrations().len() as u32 - 4;
+        Migrator::down(&db, Some(later)).await.unwrap();
         assert!(
             db.execute_unprepared("SELECT is_habit FROM tasks")
                 .await

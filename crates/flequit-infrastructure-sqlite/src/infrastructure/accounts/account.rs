@@ -231,6 +231,7 @@ impl AccountLocalSqliteRepository {
             active_model.email = new_active.email;
             active_model.is_active = new_active.is_active;
             active_model.updated_at = new_active.updated_at;
+            active_model.users = new_active.users;
 
             active_model
                 .update(db)

@@ -67,6 +67,7 @@ define_id!(TaskListId);
 define_id!(TagId);
 define_id!(AccountId);
 define_id!(UserId);
+define_id!(DeviceId);
 define_id!(SettingsId);
 define_id!(MemberId);
 define_id!(DateConditionId);

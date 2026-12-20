@@ -10,8 +10,9 @@
 
 ①は複数の②を登録でき、同じ②は別の端末の①にも登録できる。初回起動で①と②を 1 つずつ作り、登録する。
 
-> 実装との差: 現在の `Account` は `user_id`・`provider`・`provider_id`・`email`・`display_name`・
-> `avatar_url` を持つ（①と②が 1 対 1 の形）。本書の形へは実装時のマイグレーションで移す（`plans/plan.md` 5.5）。
+> 移行中: `Account` は①と②が 1 対 1 だった頃の項目（`user_id`・`email`・`display_name`・`avatar_url`・
+> `provider`・`provider_id`）をまだ持つ。起動時にこれらを 1 件の登録（`users`）へ移し、古い版のアプリが
+> 読めるよう既定の②と同じ値を書き続ける。移行が行き渡ったら外す（`plans/plan.md` 5.5）。
 
 ## Account — accounts
 
@@ -26,16 +27,17 @@
 | アクティブ状態 | is_active | bool | NN | true | - | - |
 | 作成日時 | created_at | DateTime\<Utc\> | NN | - | - | - |
 | 最終更新日時 | updated_at | DateTime\<Utc\> | NN | - | - | - |
+| 登録した② | users | Vec\<AccountUser\> | NN | `[]` | - | 下の `AccountUser` の一覧。SQLite では JSON の配列 |
 
 ### 制約・インデックス
 
 - PRIMARY KEY: `id`
-- NOT NULL: `id, is_active, created_at, updated_at`
+- NOT NULL: `id, is_active, created_at, updated_at, users`
 - インデックス: `created_at`
 
 ### 関連
 
-- account_users（登録した②）
+- users（`users` の各要素の `user_id` が指す②）
 
 ### 補足
 
@@ -43,16 +45,16 @@
 
 ---
 
-## AccountUser — account_users
+## AccountUser（`accounts.users` の要素）
 
 **役割**: ①に②を登録した記録。②をどの方法で認証するかと、同期先へ名乗るときの端末 ID を持つ。
+①も登録も端末の外へ同期せず件数も少ないため、別のテーブルにせず①の中に一覧として持つ。
 
 ### フィールド
 
 | 論理名 | 物理名 | Rust 型 | 制約 | デフォルト | 外部キー | 説明 |
 | --- | --- | --- | --- | --- | --- | --- |
-| アカウント ID | account_id | AccountId | PK, NN | - | accounts.id | ① |
-| ユーザー ID | user_id | UserId | PK, NN | - | users.id | ② |
+| ユーザー ID | user_id | UserId | NN | - | users.id | ② |
 | 認証方法 | auth_method | String | NN | - | - | `local` / `cloud_storage` / `server` |
 | ログイン方法 | provider | Option\<String\> | - | NULL | - | サーバでのログイン方法（`password` / `google` / `github` / `apple`）。表示用 |
 | 接続先 | location | Option\<String\> | - | NULL | - | サーバの URL、または同期フォルダの場所 |
@@ -64,14 +66,12 @@
 
 ### 制約・インデックス
 
-- PRIMARY KEY: `(account_id, user_id)` / UNIQUE: `device_id`
-- FOREIGN KEY: `account_id → accounts.id`, `user_id → users.id`
-- NOT NULL: `account_id, user_id, auth_method, device_id, order_index, created_at, updated_at`
-- インデックス: `account_id`, `user_id`
+- 1 つの①の中で `user_id` と `device_id` は重ならない（アプリで守る）
+- NOT NULL: `user_id, auth_method, device_id, order_index, created_at, updated_at`
 
 ### 関連
 
-- accounts（①）, users（②）
+- accounts（持ち主の①）, users（②）
 
 ### 補足
 
@@ -108,4 +108,4 @@
 
 ### 関連
 
-- account_users（登録した端末の①）, members (プロジェクト参加), task_assignments（サブタスクを含む）
+- accounts（`users` で登録している端末の①）, members (プロジェクト参加), task_assignments（サブタスクを含む）

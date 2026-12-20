@@ -17,9 +17,17 @@ pub struct UpdateUserProfileInput {
 }
 
 /// ユーザープロフィールの編集権限をチェック
-/// 自分のAccount.user_idにマッチするプロフィールのみ編集可能
+///
+/// ①（`Account`）に登録した②のプロフィールだけ編集できる。登録がまだ無い（移行前の）①は
+/// 旧項目の `user_id` で判定する
 pub async fn can_edit_user_profile(current_account: &Account, target_user_id: &UserId) -> bool {
-    current_account.user_id == *target_user_id
+    if current_account.users.is_empty() {
+        return current_account.user_id == *target_user_id;
+    }
+    current_account
+        .users
+        .iter()
+        .any(|registration| registration.user_id == *target_user_id)
 }
 
 pub async fn create_user<R>(

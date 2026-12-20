@@ -59,3 +59,25 @@ where
         Err(error) => Err(error),
     }
 }
+
+/// 現在の①に登録した②を、表示する順に返す
+pub async fn list_registered_users<R>(
+    repositories: &R,
+) -> Result<Vec<account_service::RegisteredUser>, ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    account_service::list_registered_users(repositories).await
+}
+
+/// 現在の①に登録した②の表示名を変える
+pub async fn rename_registered_user<R>(
+    repositories: &R,
+    user_id: &UserId,
+    display_name: &str,
+) -> Result<(), ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    account_service::rename_registered_user(repositories, user_id, display_name).await
+}
