@@ -3452,8 +3452,14 @@ where
     recurrence_facades::create_recurrence_rule(repositories, project_id, rule, user_id).await?;
 
     if associate {
-        recurrence_facades::create_task_recurrence(repositories, project_id, task_id, &rule_id)
-            .await?;
+        recurrence_facades::create_task_recurrence(
+            repositories,
+            project_id,
+            task_id,
+            &rule_id,
+            user_id,
+        )
+        .await?;
     }
     Ok(())
 }

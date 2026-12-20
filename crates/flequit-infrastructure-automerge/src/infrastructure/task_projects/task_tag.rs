@@ -100,13 +100,18 @@ impl TaskTagLocalAutomergeRepository {
         project_id: &ProjectId,
         task_id: &TaskId,
         tag_id: &TagId,
+        user_id: &UserId,
+        timestamp: &DateTime<Utc>,
     ) -> Result<(), RepositoryError> {
         let document = self.get_or_create_document(project_id).await?;
         let key = relation_key(&task_id.to_string(), &tag_id.to_string());
         let existing: Option<TaskTagRelation> = document.load_entry(&TASK_TAGS, &key).await?;
         if existing.is_none() {
             document
-                .put_entry(&TASK_TAGS, &new_relation(task_id, tag_id))
+                .put_entry(
+                    &TASK_TAGS,
+                    &new_relation(task_id, tag_id, user_id, timestamp),
+                )
                 .await?;
         }
         Ok(())
@@ -161,6 +166,8 @@ impl TaskTagLocalAutomergeRepository {
         project_id: &ProjectId,
         task_id: &TaskId,
         tag_ids: &[TagId],
+        user_id: &UserId,
+        timestamp: &DateTime<Utc>,
     ) -> Result<(), RepositoryError> {
         let document = self.get_or_create_document(project_id).await?;
         let task_id_str = task_id.to_string();
@@ -183,7 +190,7 @@ impl TaskTagLocalAutomergeRepository {
         let added: Vec<TaskTagRelation> = tag_ids
             .iter()
             .filter(|tag_id| !current.contains(&tag_id.to_string()))
-            .map(|tag_id| new_relation(task_id, tag_id))
+            .map(|tag_id| new_relation(task_id, tag_id, user_id, timestamp))
             .collect();
         document.put_entries(&TASK_TAGS, &added).await?;
         Ok(())
@@ -198,14 +205,20 @@ impl TaskTagLocalAutomergeRepository {
     }
 }
 
-fn new_relation(task_id: &TaskId, tag_id: &TagId) -> TaskTagRelation {
+/// 関連付けを書いた人と時刻を記録する
+fn new_relation(
+    task_id: &TaskId,
+    tag_id: &TagId,
+    user_id: &UserId,
+    timestamp: &DateTime<Utc>,
+) -> TaskTagRelation {
     TaskTagRelation {
         task_id: task_id.to_string(),
         tag_id: tag_id.to_string(),
-        created_at: Utc::now(),
-        updated_at: Utc::now(),
+        created_at: *timestamp,
+        updated_at: *timestamp,
         deleted: false,
-        updated_by: UserId::from("system").to_string(),
+        updated_by: user_id.to_string(),
     }
 }
 
@@ -219,10 +232,11 @@ impl ProjectRelationRepository<TaskTag, TaskId, TagId> for TaskTagLocalAutomerge
         project_id: &ProjectId,
         parent_id: &TaskId,
         child_id: &TagId,
-        _user_id: &UserId,
-        _timestamp: &DateTime<Utc>,
+        user_id: &UserId,
+        timestamp: &DateTime<Utc>,
     ) -> Result<(), RepositoryError> {
-        self.add_relation(project_id, parent_id, child_id).await
+        self.add_relation(project_id, parent_id, child_id, user_id, timestamp)
+            .await
     }
 
     async fn remove(
@@ -248,23 +262,14 @@ impl ProjectRelationRepository<TaskTag, TaskId, TagId> for TaskTagLocalAutomerge
         project_id: &ProjectId,
         parent_id: &TaskId,
     ) -> Result<Vec<TaskTag>, RepositoryError> {
-        let tag_ids = self.find_tag_ids_by_task_id(project_id, parent_id).await?;
-        let mut relations = Vec::new();
-
-        // 各タグIDに対して TaskTag を作成
-        for tag_id in tag_ids {
-            let tag_relation = TaskTag {
-                task_id: *parent_id,
-                tag_id,
-                created_at: chrono::Utc::now(),
-                updated_at: chrono::Utc::now(),
-                updated_by: UserId::from("system"),
-                deleted: false,
-            };
-            relations.push(tag_relation);
-        }
-
-        Ok(relations)
+        // 保存した関連付けをそのまま返す。書いた人と時刻は記録のもの
+        let task_id = parent_id.to_string();
+        let relations = self.load_all(project_id).await?;
+        Ok(relations
+            .into_iter()
+            .filter(|relation| relation.task_id == task_id)
+            .map(to_task_tag)
+            .collect())
     }
 
     async fn exists(

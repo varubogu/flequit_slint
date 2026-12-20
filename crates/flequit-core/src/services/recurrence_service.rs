@@ -244,17 +244,17 @@ pub async fn create_task_recurrence<R>(
     project_id: &ProjectId,
     task_id: &TaskId,
     recurrence_rule_id: &RecurrenceRuleId,
+    user_id: &UserId,
 ) -> Result<(), ServiceError>
 where
     R: InfrastructureRepositoriesTrait + Send + Sync,
 {
     let now = Utc::now();
-    let user_id = UserId::from("system");
 
     // タスク・繰り返しルール関連付けを保存
     repositories
         .task_recurrences()
-        .add(project_id, task_id, recurrence_rule_id, &user_id, &now)
+        .add(project_id, task_id, recurrence_rule_id, user_id, &now)
         .await
         .map_err(ServiceError::Repository)?;
 

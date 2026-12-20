@@ -141,16 +141,16 @@ impl ProjectRelationRepository<TaskRecurrence, TaskId, RecurrenceRuleId>
         project_id: &ProjectId,
         parent_id: &TaskId,
         child_id: &RecurrenceRuleId,
-        _user_id: &UserId,
-        _timestamp: &DateTime<Utc>,
+        user_id: &UserId,
+        timestamp: &DateTime<Utc>,
     ) -> Result<(), RepositoryError> {
         // タスクごとに1つのルールのみ許可（キーがタスク ID なので既存を置き換える）
         let relation = TaskRecurrenceRelation {
             task_id: parent_id.to_string(),
             recurrence_rule_id: child_id.to_string(),
-            created_at: Utc::now(),
-            updated_at: Utc::now(),
-            updated_by: UserId::from("system").to_string(),
+            created_at: *timestamp,
+            updated_at: *timestamp,
+            updated_by: user_id.to_string(),
             deleted: false,
         };
         let document = self.get_or_create_document(project_id).await?;

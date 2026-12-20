@@ -8,7 +8,7 @@
 use std::error::Error;
 
 use chrono::Utc;
-use flequit_core::facades::{account_facades, initialization_facades};
+use flequit_core::facades::{account_facades, initialization_facades, user_facades};
 use flequit_infrastructure::{InfrastructureRepositories, UnifiedConfig};
 use flequit_model::models::accounts::account::Account;
 use flequit_model::models::accounts::account_user::AuthMethod;
@@ -159,6 +159,29 @@ async fn an_empty_name_and_an_unregistered_user_are_refused() -> TestResult {
     ));
     assert!(matches!(
         account_facades::rename_registered_user(&repositories, &UserId::new(), "Mallory").await,
+        Err(ServiceError::Forbidden(_))
+    ));
+    Ok(())
+}
+
+#[tokio::test]
+async fn only_a_registered_user_profile_can_be_updated() -> TestResult {
+    let repositories = open(&test_dir("update_user")?).await?;
+    let user_id = current_account(&repositories).await?.users[0].user_id;
+    let mut own = repositories
+        .users
+        .find_by_id(&user_id)
+        .await?
+        .expect("the local user exists");
+    own.bio = Some("hello".to_string());
+    assert!(user_facades::update_user(&repositories, &own).await?);
+
+    // 同じ内容でも、この端末に登録していない②は書き換えられない（なりすまし）
+    let mut other = own.clone();
+    other.id = UserId::new();
+    other.handle_id = "someone_else".to_string();
+    assert!(matches!(
+        user_facades::update_user(&repositories, &other).await,
         Err(ServiceError::Forbidden(_))
     ));
     Ok(())

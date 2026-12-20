@@ -254,6 +254,7 @@ pub async fn create_task_recurrence<R>(
     project_id: &ProjectId,
     task_id: &TaskId,
     recurrence_rule_id: &RecurrenceRuleId,
+    user_id: &UserId,
 ) -> Result<bool, ServiceError>
 where
     R: InfrastructureRepositoriesTrait + Send + Sync,
@@ -263,6 +264,7 @@ where
         project_id,
         task_id,
         recurrence_rule_id,
+        user_id,
     )
     .await
     {
