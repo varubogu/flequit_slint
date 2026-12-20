@@ -308,6 +308,7 @@ export component AppWindow inherits Window {
                 // Subtasks open in the same pane; it shows the way back up.
                 if root.show-detail: TaskDetailView {
                     horizontal-stretch: 1;
+                    min-width: Layout.is-compact ? 0px : Layout.detail-min-width;
                     show-back: Layout.is-compact;
                     has-task: AppState.has-selected-task;
                     task: AppState.selected-task;
