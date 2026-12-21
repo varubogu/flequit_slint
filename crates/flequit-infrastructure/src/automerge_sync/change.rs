@@ -188,15 +188,36 @@ pub fn project_document_key(project_id: &ProjectId) -> String {
 }
 
 pub const ACCOUNT_DOCUMENT_KEY: &str = "account";
-pub const USER_DOCUMENT_KEY: &str = "user";
+
+/// ②のプロフィールの文書（`profile_{user_id}.automerge`）のキー
+pub fn profile_document_key(user_id: &UserId) -> String {
+    format!("profile:{user_id}")
+}
+
+/// ②の個人設定の文書（`preferences_{user_id}.automerge`）のキー
+pub fn preferences_document_key(user_id: &UserId) -> String {
+    format!("preferences:{user_id}")
+}
+
+impl TagBookmarkChange {
+    /// ブックマークを持つ②
+    pub fn user_id(&self) -> &UserId {
+        match self {
+            Self::Create { bookmark } | Self::Update { bookmark } => &bookmark.user_id,
+            Self::Delete { user_id, .. } => user_id,
+        }
+    }
+}
 
 impl AutomergeChange {
     /// 反映先ドキュメントのキー
     pub fn document_key(&self) -> String {
         match self {
             Self::Account(_) => ACCOUNT_DOCUMENT_KEY.to_string(),
-            // タグのブックマークはユーザードキュメントに入る
-            Self::User(_) | Self::TagBookmark(_) => USER_DOCUMENT_KEY.to_string(),
+            Self::User(RootChange::Save { entity, .. }) => profile_document_key(&entity.id),
+            Self::User(RootChange::Delete { id }) => profile_document_key(id),
+            // タグのブックマークは、持ち主の②の個人設定の文書に入る
+            Self::TagBookmark(change) => preferences_document_key(change.user_id()),
             Self::Project(RootChange::Save { entity, .. }) => project_document_key(&entity.id),
             Self::Project(RootChange::Delete { id }) => project_document_key(id),
             Self::TaskList(change) => project_document_key(change.project_id()),
@@ -415,13 +436,19 @@ mod tests {
     }
 
     #[test]
-    fn bookmarks_share_the_user_document_with_the_user() {
+    fn bookmarks_go_to_their_owner_preferences_document() {
+        let user_id = UserId::new();
         let change = AutomergeChange::TagBookmark(TagBookmarkChange::Delete {
-            user_id: UserId::new(),
+            user_id,
             project_id: ProjectId::new(),
             tag_id: TagId::new(),
         });
-        assert_eq!(change.document_key(), USER_DOCUMENT_KEY);
+        assert_eq!(change.document_key(), preferences_document_key(&user_id));
+        assert_ne!(
+            change.document_key(),
+            profile_document_key(&user_id),
+            "preferences must never ride along with the shared profile"
+        );
         assert_eq!(change.kind(), "tag_bookmark.delete");
     }
 

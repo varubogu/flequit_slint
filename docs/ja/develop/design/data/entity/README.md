@@ -25,7 +25,7 @@ Flequit アプリケーションのデータベーススキーマ定義とエン
 
 公開識別子 `UserId` を持つ。プロジェクトメンバーやタスク担当者として使用される。
 
-- 物理ファイル: `./users.database` / `./users.automerge`
+- 物理ファイル: `./users.database` / `./profile_{user_id}.automerge`（② 1 人につき 1 つ。個人設定は `preferences_{user_id}.automerge`）
 
 ### projects — プロジェクト管理
 

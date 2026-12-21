@@ -26,7 +26,12 @@ fn item(id: &str, title: &str) -> Item {
 /// 別々の端末に見立てた、独立したドキュメント
 async fn document(dir: &TempDir) -> Document {
     let mut manager = DocumentManager::new(dir.path()).unwrap();
-    manager.get_or_create(&DocumentType::User).await.unwrap()
+    manager
+        .get_or_create(&DocumentType::Profile(
+            flequit_model::types::id_types::UserId::new(),
+        ))
+        .await
+        .unwrap()
 }
 
 fn ops(document: &Document) -> u64 {

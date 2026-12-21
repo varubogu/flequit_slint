@@ -19,8 +19,11 @@
 
 ## Automerge ドキュメント階層
 
+②ごとの文書 `preferences_{user_id}.automerge` に入れる。共有するプロフィール
+（`profile_{user_id}.automerge`）とは文書を分け、同期先へは文書の単位で渡すかを決める。
+
 ```
-/user_preferences/{user_id}
+preferences_{user_id}.automerge
   ├── tag_bookmarks/{project_id}/{tag_id}
   ├── view_preferences/{project_id}/         # 将来: カラム幅、ソート、フィルタ
   ├── sidebar_state/                          # 将来: 開閉、幅、ピン留め

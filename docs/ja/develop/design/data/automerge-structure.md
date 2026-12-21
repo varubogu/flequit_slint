@@ -6,13 +6,14 @@ Flequit のデータ管理は、ローカル環境での CRDT (Conflict-free Rep
 
 ## ドキュメント分割
 
-データは 4 種類の Automerge ドキュメントに分割される:
+データは次の Automerge ドキュメントに分割される:
 
 | ドキュメント | ファイル | 内容 |
 | --- | --- | --- |
 | Settings | `settings.automerge` | 設定情報 + プロジェクト一覧 + カスタム日付/日時フォーマット + ローカル設定 |
 | Account | `account.automerge` | アカウントの集合 + 現在のアカウント ID |
-| User | `user.automerge` | ユーザー情報の集合 (**追加・更新のみ、削除不可**) + ユーザー設定（タグブックマーク） |
+| Profile | `profile_{user_id}.automerge` | ② 1 人分のプロフィール (**追加・更新のみ、削除不可**)。共有相手と同期する |
+| Preferences | `preferences_{user_id}.automerge` | ② 1 人分の個人設定（タグブックマーク）。その②の端末どうしだけで同期する |
 | Project | `project_{id}.automerge` | プロジェクト詳細 + タスクリスト + タスク（サブタスクを含む） + タグ + メンバー (1 プロジェクト = 1 ファイル) |
 
 ### ドキュメント間の関係
@@ -109,9 +110,9 @@ Tauri 版ではこれらは IPC コマンドだったが、Slint 版では facad
 - `assign_task_to_user(task_id, user_id)`: 正規化された紐付けテーブルを使用
 - `associate_recurrence_rule_to_task(task_id, recurrence_rule_id)`: 繰り返しルール関連付け
 
-## User Document の特別な操作制約
+## Profile Document の特別な操作制約
 
-User Document は他と異なり以下の制約がある。
+Profile Document は他と異なり以下の制約がある。
 
 ### 操作制約
 
@@ -120,7 +121,7 @@ User Document は他と異なり以下の制約がある。
 | 追加 | ✓ (新しいプロフィール追加は常に可能) |
 | 更新 | ✓ (既存プロフィールの更新可能) |
 | **削除** | **不可** (情報蓄積方式) |
-| 編集権限 | 自分の `Account.user_id` にマッチするプロフィールのみ編集可能 |
+| 編集権限 | この端末の①に登録した②のプロフィールのみ編集可能 |
 
 ### データ特性
 
@@ -130,7 +131,7 @@ User Document は他と異なり以下の制約がある。
 
 ### 編集可否の判定
 
-`current_account.user_id == target_user_id` の場合のみ編集を許可する。
+対象の②がこの端末の①（`Account.users`）に登録されている場合のみ編集を許可する（`user_service::can_edit_user_profile`）。
 
 実装参照: `crates/flequit-core/src/services/user_service.rs` (該当があれば)
 

@@ -655,7 +655,7 @@ async fn test_multiple_document_types() -> Result<(), Box<dyn std::error::Error>
     let doc_types = vec![
         DocumentType::Settings,
         DocumentType::Account,
-        DocumentType::User,
+        DocumentType::Profile(flequit_model::types::id_types::UserId::new()),
         DocumentType::Project("test-project-1".into()),
         DocumentType::Project("test-project-2".into()),
     ];
@@ -1152,7 +1152,7 @@ async fn test_large_data_incremental_updates() -> Result<(), Box<dyn std::error:
     std::fs::create_dir_all(&temp_dir_path)?;
     let mut manager = DocumentManager::new(&temp_dir_path)?;
 
-    let doc_type = DocumentType::User;
+    let doc_type = DocumentType::Profile(flequit_model::types::id_types::UserId::new());
 
     // 大きな配列データを作成
     let mut items: Vec<serde_json::Value> = Vec::new();
@@ -1599,14 +1599,15 @@ async fn test_json_export_multiple_document_types() -> Result<(), Box<dyn std::e
         .save_data(&DocumentType::Account, "profile", &account_data)
         .await?;
 
-    // ユーザードキュメント
+    // ②のプロフィールの文書
+    let user_id = flequit_model::types::id_types::UserId::new();
     let user_data = json!({
         "display_name": "Test User",
         "avatar_url": "/avatars/default.png",
         "last_login": "2024-01-15T14:30:00Z"
     });
     manager
-        .save_data(&DocumentType::User, "user_info", &user_data)
+        .save_data(&DocumentType::Profile(user_id), "user_info", &user_data)
         .await?;
 
     // プロジェクトドキュメント
@@ -1642,7 +1643,11 @@ async fn test_json_export_multiple_document_types() -> Result<(), Box<dyn std::e
     // 個別ファイルの存在確認
     assert!(json_output_dir.join("settings.json").exists());
     assert!(json_output_dir.join("account.json").exists());
-    assert!(json_output_dir.join("user.json").exists());
+    assert!(
+        json_output_dir
+            .join(format!("profile_{user_id}.json"))
+            .exists()
+    );
     let expected_project_file = format!("project_{}.json", project_id);
     assert!(json_output_dir.join(expected_project_file).exists());
 

@@ -30,14 +30,19 @@ IPC が存在しないため、Tauri 版にあった Commands 層とシリアラ
 
 ## 2. データ階層構造
 
-### Automerge ドキュメント分割 (4 種類)
+### Automerge ドキュメント分割
 
-| ドキュメント | 内容 |
-| --- | --- |
-| `settings.automerge` | アプリ設定 + プロジェクト一覧 + ローカル設定 + ビュー設定 |
-| `account.automerge` | アカウント情報 (認証プロバイダー情報) |
-| `user.automerge` | ユーザープロフィール情報 |
-| `project_{project_id}.automerge` | プロジェクト固有データ (タスクリスト・タスク・サブタスク・タグ・メンバー) |
+| ドキュメント | 内容 | 同期する相手 |
+| --- | --- | --- |
+| `settings.automerge` | アプリ設定 + プロジェクト一覧 + ローカル設定 + ビュー設定 | しない |
+| `account.automerge` | ① マシンユーザーアカウントと、登録した②の一覧 | しない |
+| `profile_{user_id}.automerge` | ② 1 人分の公開プロフィール（後で鍵の一覧も入れる） | その②とプロジェクトを共有する相手 |
+| `preferences_{user_id}.automerge` | ② 1 人分の個人設定（タグのピン留め等） | その②の端末どうしだけ |
+| `project_{project_id}.automerge` | プロジェクト固有データ (タスクリスト・タスク・サブタスク・タグ・メンバー) | プロジェクトのメンバー |
+
+以前は全員のプロフィールと個人設定を `user.automerge` 1 つに入れていた。共有するものとしないものを
+文書の単位で分けるため②ごとの 2 つに分け、起動時に移し替えて `user.automerge` は `.deleted/` へ移す
+（`crates/flequit-infrastructure-automerge/src/infrastructure/users/legacy.rs`）。
 
 ### 設計根拠
 
@@ -45,7 +50,8 @@ IPC が存在しないため、Tauri 版にあった Commands 層とシリアラ
 - **トランザクション境界**: プロジェクト内の複数変更を 1 トランザクションで処理
 - **権限管理**: プロジェクト単位のアクセス制御が自然
 - **パフォーマンス**: 2 層アーキテクチャにより大きなドキュメントの実行時影響を軽減
-- **セキュリティ**: アカウント認証情報とユーザー情報を分離
+- **セキュリティ**: アカウント認証情報とユーザー情報を分離。共有するプロフィールと自分だけの個人設定も文書を分け、
+  同期先へは文書の単位で渡すものを選ぶ
 - **設定分離**: グローバル設定とプロジェクト固有データを独立管理
 
 ## 3. Repository API パターン
@@ -115,7 +121,7 @@ Repository（統合リポジトリ）
 
 - `settings.automerge`
 - `account.automerge`
-- `user.automerge`
+- `profile_{user_id}.automerge`、`preferences_{user_id}.automerge` (② 1 人につき 1 つずつ)
 - `project_{uuid}.automerge` (1 プロジェクト = 1 ファイル)
 - `project_{uuid}.sigs/` (変更の署名の記録。同期する文書ごと。形式は [`change-signatures.md`](./change-signatures.md))
 

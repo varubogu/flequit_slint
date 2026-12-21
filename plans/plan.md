@@ -478,7 +478,9 @@
       反映 1 回分の変更のハッシュを連番と直前の記録のハッシュで鎖にして署名する）
 - [ ] 鍵（端末鍵・復旧鍵）、鍵の一覧、署名と検証。他の人との共有より前
 - [x] 役割の名前を設計書に揃える（`MemberRole`: owner / editor / viewer / commenter。以前の admin・member は editor として読む）
-- [ ] `user.automerge` の共有する部分と端末に閉じる部分を分ける
+- [x] `user.automerge` を②ごとの `profile_{user_id}.automerge`（共有するプロフィール。鍵の一覧の置き場）と
+      `preferences_{user_id}.automerge`（その②の端末どうしだけで同期する個人設定）に分ける。起動時に移し替え、
+      元の文書は `.deleted/` へ移す
 
 #### 5.5.2 実装時の判断
 
