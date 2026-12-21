@@ -455,6 +455,11 @@ impl DocumentManager {
         self.documents.contains_key(doc_type)
     }
 
+    /// 文書のファイルを置くディレクトリ
+    pub fn base_path(&self) -> &Path {
+        &self.base_path
+    }
+
     /// プロフィールの文書がある②の一覧（ファイルと、まだ保存されていない作成済みの文書）
     pub fn list_profile_user_ids(&self) -> Result<Vec<UserId>, AutomergeError> {
         let mut ids: Vec<UserId> = self

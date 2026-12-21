@@ -7,7 +7,7 @@ Automerge の変更に付ける署名を、どこに、どの形で保存する�
 - 状態: 実装済み（`crates/flequit-infrastructure-automerge/src/signatures/`）。鍵の作成と端末鍵の保存
   （`flequit-infrastructure/src/infrastructure_repositories/signing.rs`、OS の資格情報ストアは `flequit-platform`）、
   同期キューのワーカーからの書き込み、取り込みでの検証（`Document::import_verified`）まで。
-  取り込みを呼ぶ同期そのもの（#48）と、隔離した変更の表示は未実装
+  同期フォルダでの送受信（[`folder-sync.md`](./folder-sync.md)）から使う
 
 ## 方針
 

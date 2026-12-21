@@ -1,0 +1,259 @@
+import { CheckBox, LineEdit } from "std-widgets.slint";
+import { Theme } from "../../globals/theme.slint";
+import { Layout } from "../../globals/layout.slint";
+import { Actions } from "../../globals/actions.slint";
+import { SettingsState } from "../../globals/settings.slint";
+import { Capabilities } from "../../globals/capabilities.slint";
+import { DeviceKeyItem, FolderUserItem, PendingDeviceItem } from "../../globals/types.slint";
+import { DialogButton } from "../../components/dialog-button.slint";
+import { FieldLabel } from "settings-controls.slint";
+
+component Note inherits Text {
+    color: Theme.text-muted;
+    font-size: Theme.font-size-sm;
+    wrap: word-wrap;
+}
+
+component Card inherits Rectangle {
+    border-radius: Theme.radius-md;
+    background: Theme.surface;
+    height: content.preferred-height;
+
+    content := VerticalLayout {
+        padding: Theme.space-md;
+        spacing: Theme.space-sm;
+        @children
+    }
+}
+
+component CandidateRow inherits HorizontalLayout {
+    in property <FolderUserItem> user;
+    spacing: Theme.space-sm;
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        Text {
+            text: root.user.display-name;
+            color: Theme.text;
+            font-size: Theme.font-size-base;
+            overflow: elide;
+        }
+        Note { text: @tr("Settings" => "Fingerprint: {0}", root.user.fingerprint); }
+    }
+    DialogButton {
+        label: @tr("Settings" => "Join as {0}", root.user.display-name);
+        primary: true;
+        clicked => { Actions.join-folder-user(root.user.user-id); }
+    }
+}
+
+// Settings > Data sync: the sync folder, which projects sync on their own,
+// and changes held back because they could not be verified.
+export component FolderSyncSection inherits VerticalLayout {
+    spacing: Theme.space-sm;
+
+    FieldLabel { text: @tr("Settings" => "Sync folder"); }
+    Note {
+        text: @tr("Settings" => "Choose a folder that your cloud storage keeps in sync, such as Dropbox or OneDrive. Your other devices that use the same folder receive your projects. Changes are signed, and unverified ones are held back.");
+    }
+
+    if !Capabilities.arbitrary-file-path || !Capabilities.credential-store: Note {
+        text: @tr("Settings" => "Sync folders are not available on this device yet.");
+    }
+
+    if Capabilities.arbitrary-file-path && Capabilities.credential-store && SettingsState.sync-folder != "": VerticalLayout {
+        spacing: Theme.space-sm;
+        Text {
+            text: SettingsState.sync-folder;
+            color: Theme.text;
+            font-size: Theme.font-size-base;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: Theme.space-sm;
+            DialogButton {
+                label: @tr("Settings" => "Sync now");
+                primary: true;
+                enabled: !SettingsState.sync-folder-busy;
+                clicked => { Actions.sync-folder-now(); }
+            }
+            DialogButton {
+                label: @tr("Settings" => "Stop using this folder");
+                clicked => { Actions.clear-sync-folder(); }
+            }
+        }
+        if SettingsState.sync-folder-ran: Note {
+            text: SettingsState.sync-folder-interrupted
+                ? @tr("Settings" => "Last sync: {0} changes added, {1} held back. Some changes made during the sync will be added next time.", SettingsState.sync-folder-applied, SettingsState.sync-folder-held)
+                : @tr("Settings" => "Last sync: {0} changes added, {1} held back.", SettingsState.sync-folder-applied, SettingsState.sync-folder-held);
+        }
+
+        if SettingsState.sync-projects.length > 0: VerticalLayout {
+            spacing: Theme.space-xs;
+            FieldLabel { text: @tr("Settings" => "Sync only when I press Sync now"); }
+            for project in SettingsState.sync-projects: CheckBox {
+                text: project.name;
+                checked: project.manual;
+                toggled => { Actions.set-project-manual-sync(project.project-id, self.checked); }
+            }
+        }
+    }
+
+    if Capabilities.arbitrary-file-path && Capabilities.credential-store && SettingsState.sync-folder == "" && SettingsState.folder-choice == "": HorizontalLayout {
+        alignment: start;
+        DialogButton {
+            label: @tr("Settings" => "Choose a sync folder");
+            primary: true;
+            enabled: !SettingsState.sync-folder-busy;
+            clicked => { Actions.choose-sync-folder(); }
+        }
+    }
+
+    if SettingsState.folder-choice != "": Card {
+        Text {
+            text: SettingsState.folder-choice;
+            color: Theme.text;
+            font-size: Theme.font-size-base;
+            wrap: word-wrap;
+        }
+        if SettingsState.folder-candidates.length > 0: Note {
+            text: @tr("Settings" => "This folder already has data from another device. To share it, join as that user, then approve this device on the other one.");
+        }
+        for user in SettingsState.folder-candidates: CandidateRow { user: user; }
+        HorizontalLayout {
+            alignment: start;
+            spacing: Theme.space-sm;
+            DialogButton {
+                label: @tr("Settings" => "Use for my own data");
+                clicked => { Actions.use-folder-as-mine(); }
+            }
+            DialogButton {
+                label: @tr("Settings" => "Cancel");
+                clicked => { Actions.cancel-folder-choice(); }
+            }
+        }
+    }
+
+    if SettingsState.quarantined-changes.length > 0: Card {
+        FieldLabel { text: @tr("Settings" => "Changes held back"); }
+        Note {
+            text: @tr("Settings" => "{0} changes from other devices could not be verified and were not added. They are checked again on every sync, for example after a device is approved.", SettingsState.quarantined-changes.length);
+        }
+        HorizontalLayout {
+            alignment: start;
+            DialogButton {
+                label: @tr("Settings" => "Discard held-back changes");
+                destructive: true;
+                clicked => { Actions.discard-quarantined(); }
+            }
+        }
+    }
+}
+
+component PendingDeviceRow inherits HorizontalLayout {
+    in property <PendingDeviceItem> device;
+    spacing: Theme.space-sm;
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        Text {
+            text: root.device.device-name;
+            color: Theme.text;
+            font-size: Theme.font-size-base;
+            overflow: elide;
+        }
+        Note { text: @tr("Settings" => "Code: {0}", root.device.code); }
+    }
+    DialogButton {
+        label: @tr("Settings" => "Approve {0}", root.device.device-name);
+        primary: true;
+        clicked => { Actions.approve-device(root.device.device-id); }
+    }
+    DialogButton {
+        label: @tr("Settings" => "Reject {0}", root.device.device-name);
+        clicked => { Actions.reject-device(root.device.device-id); }
+    }
+}
+
+component DeviceKeyRow inherits HorizontalLayout {
+    in property <DeviceKeyItem> key;
+    spacing: Theme.space-sm;
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        Text {
+            text: root.key.role == "recovery" ? @tr("Settings" => "Recovery key")
+                : root.key.this-device ? @tr("Settings" => "This device")
+                : root.key.role == "server" ? @tr("Settings" => "Server")
+                : @tr("Settings" => "Another device");
+            color: root.key.revoked ? Theme.text-muted : Theme.text;
+            font-size: Theme.font-size-base;
+        }
+        Note {
+            text: root.key.revoked
+                ? @tr("Settings" => "{0} · revoked", root.key.fingerprint)
+                : root.key.fingerprint;
+        }
+    }
+    if root.key.role != "recovery" && !root.key.this-device && !root.key.revoked: DialogButton {
+        label: @tr("Settings" => "Revoke {0}", root.key.fingerprint);
+        destructive: true;
+        clicked => { Actions.revoke-device-key(root.key.key-id); }
+    }
+}
+
+// Settings > Account: devices of the default user, approving new ones, and
+// this device's own wait for approval.
+export component DeviceApprovalSection inherits VerticalLayout {
+    spacing: Theme.space-sm;
+
+    if SettingsState.awaiting-approval: Card {
+        Text {
+            text: @tr("Settings" => "Waiting for approval");
+            color: Theme.text;
+            font-size: Theme.font-size-lg;
+            font-weight: 600;
+        }
+        Note {
+            text: @tr("Settings" => "On one of your other devices, open Settings > Account and approve this device if it shows the same code.");
+        }
+        Text {
+            text: SettingsState.my-confirmation-code;
+            color: Theme.text;
+            font-size: Theme.font-size-lg;
+            accessible-label: @tr("Settings" => "Confirmation code {0}", SettingsState.my-confirmation-code);
+        }
+        Note { text: @tr("Settings" => "If you have no other device, enter your recovery key."); }
+        recovery := LineEdit {
+            height: Layout.touch-target;
+            placeholder-text: @tr("Settings" => "Recovery key");
+            accessible-label: @tr("Settings" => "Recovery key to approve this device");
+        }
+        HorizontalLayout {
+            alignment: start;
+            DialogButton {
+                label: @tr("Settings" => "Approve with the recovery key");
+                enabled: recovery.text != "";
+                clicked => {
+                    Actions.approve-with-recovery(recovery.text);
+                    recovery.text = "";
+                }
+            }
+        }
+    }
+
+    if SettingsState.pending-devices.length > 0: Card {
+        FieldLabel { text: @tr("Settings" => "Devices waiting for approval"); }
+        Note {
+            text: @tr("Settings" => "Approve only if the code matches the one on the new device.");
+        }
+        for device in SettingsState.pending-devices: PendingDeviceRow { device: device; }
+    }
+
+    if SettingsState.device-keys.length > 0: VerticalLayout {
+        spacing: Theme.space-xs;
+        FieldLabel { text: @tr("Settings" => "Keys"); }
+        for key in SettingsState.device-keys: DeviceKeyRow { key: key; }
+    }
+}

@@ -99,6 +99,14 @@ pub(super) struct SettingsUpdater {
 }
 
 impl SettingsUpdater {
+    pub(super) fn current(&self) -> UserSettings {
+        self.model
+            .lock()
+            .expect("settings state poisoned")
+            .current
+            .clone()
+    }
+
     pub(super) fn update(&self, mutate: impl FnOnce(&mut UserSettings)) {
         let Some((next, revision)) = self
             .model

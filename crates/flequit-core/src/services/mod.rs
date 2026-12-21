@@ -1,5 +1,6 @@
 pub mod account_service;
 pub mod datetime_service;
+pub mod folder_sync_service;
 pub mod initialization_service;
 pub mod project_service;
 pub mod recurrence_service;

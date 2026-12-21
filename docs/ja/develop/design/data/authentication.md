@@ -237,7 +237,7 @@
 
 | 項目 | Desktop | Android | iOS | Web |
 | --- | --- | --- | --- | --- |
-| 資格情報ストア（`Capability::CredentialStore`、デスクトップは実装済み） | Windows 資格情報マネージャー / macOS キーチェーン / Linux Secret Service | Android Keystore で包んだ値 | キーチェーン | なし（クッキー） |
+| 資格情報ストア（`Capability::CredentialStore`。デスクトップは実装済み、Android / iOS はビルドの確認のみ） | Windows 資格情報マネージャー / macOS キーチェーン / Linux Secret Service | Android Keystore で包んだ値 | キーチェーン | なし（クッキー） |
 | OS 認証（`Capability::OsAuthentication`） | Windows Hello / Touch ID。Linux は無し | BiometricPrompt | LocalAuthentication | なし |
 | 認可コードの受け取り | ループバックの待ち受け | App Links / カスタムスキーム | ASWebAuthenticationSession | 同じタブのリダイレクト |
 

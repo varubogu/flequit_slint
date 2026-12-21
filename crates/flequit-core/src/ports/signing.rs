@@ -26,6 +26,8 @@ pub struct NewSigningIdentity {
     pub fingerprint: String,
     /// 復旧鍵。1 度だけ利用者に見せ、端末には残さない
     pub recovery_code: String,
+    /// この端末の鍵の公開鍵（16 進）
+    pub device_public_key: String,
 }
 
 /// 署名の鍵を作り、端末鍵で変更への署名を始める
@@ -48,6 +50,53 @@ pub trait SigningPort: Send + Sync {
 
     /// 起点（16 進の鍵 ID）を人が見比べる指紋にする。形が正しくなければ `None`
     fn fingerprint(&self, root: &str) -> Option<String>;
+
+    /// 参加する端末の鍵を作り、`store` に置いて公開鍵（16 進）を返す。起点は作らない
+    fn create_device_key<S: SecretStore>(
+        &self,
+        device_id: &DeviceId,
+        store: &S,
+    ) -> Result<String, RepositoryError>;
+
+    /// この端末の鍵（有効にしたもの）で、`public_key` の端末鍵の追加に署名した項目（JSON）
+    fn approve_device_key(
+        &self,
+        user_id: &UserId,
+        public_key: &str,
+    ) -> Result<String, RepositoryError>;
+
+    /// 復旧鍵で、`public_key` の端末鍵の追加に署名した項目（JSON）。復旧鍵が起点と合わなければエラー
+    fn approve_with_recovery(
+        &self,
+        user_id: &UserId,
+        root: &str,
+        recovery_code: &str,
+        public_key: &str,
+    ) -> Result<String, RepositoryError>;
+
+    /// この端末の鍵で、`key_id` の鍵の失効に署名した項目（JSON）。失効の境目は手元の記録から決める
+    fn revoke_device_key(&self, user_id: &UserId, key_id: &str) -> Result<String, RepositoryError>;
+
+    /// 鍵の一覧の中身（画面に出す）
+    fn describe_keys(&self, user_id: &UserId, root: &str, entries: &[String]) -> Vec<DeviceKey>;
+
+    /// 2 台の画面で見比べる確認コード
+    fn confirmation_code(&self, root: &str, public_key: &str) -> Option<String>;
+
+    /// 公開鍵（16 進）の鍵 ID（16 進）
+    fn key_id_of(&self, public_key: &str) -> Option<String>;
+}
+
+/// 鍵の一覧の 1 つ
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeviceKey {
+    pub key_id: String,
+    pub fingerprint: String,
+    /// `device` / `server` / `recovery`
+    pub role: String,
+    pub revoked: bool,
+    /// この端末の鍵（有効にしているもの）
+    pub this_device: bool,
 }
 
 /// 端末の秘密鍵を資格情報ストアに置く名前

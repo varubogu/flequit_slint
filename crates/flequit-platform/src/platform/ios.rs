@@ -80,7 +80,17 @@ unsafe extern "C" {
     ) -> c_int;
     fn flequit_ios_write_document(reference: *const c_char, bytes: *const u8, len: usize) -> c_int;
     fn flequit_ios_free(bytes: *mut u8, len: usize);
+    fn flequit_ios_read_secret(
+        name: *const c_char,
+        out_bytes: *mut *mut u8,
+        out_len: *mut usize,
+    ) -> c_int;
+    fn flequit_ios_write_secret(name: *const c_char, bytes: *const u8, len: usize) -> c_int;
+    fn flequit_ios_delete_secret(name: *const c_char) -> c_int;
 }
+
+/// The Keychain has no item under that name.
+const SECRET_NOT_FOUND: c_int = 2;
 
 fn bridge_error(operation: &'static str, code: c_int) -> PlatformError {
     if code == BRIDGE_MISSING {
@@ -212,6 +222,7 @@ impl IosPlatform {
                 Capability::LocalNotification,
                 Capability::FilePicker,
                 Capability::BackgroundSync,
+                Capability::CredentialStore,
             ]),
             paths,
             form_factor: if idiom == IDIOM_PAD {
@@ -250,6 +261,57 @@ impl IosPlatform {
 
 #[async_trait::async_trait]
 impl Platform for IosPlatform {
+    fn read_secret(&self, name: &str) -> PlatformResult<Option<Vec<u8>>> {
+        let name = c_string(name)?;
+        let mut bytes: *mut u8 = std::ptr::null_mut();
+        let mut len: usize = 0;
+        // SAFETY: both out-parameters are valid for writes for the call, and the
+        // bridge only writes them when it returns BRIDGE_OK.
+        let code = unsafe { flequit_ios_read_secret(name.as_ptr(), &mut bytes, &mut len) };
+        if code == SECRET_NOT_FOUND {
+            return Ok(None);
+        }
+        if code != BRIDGE_OK {
+            return Err(PlatformError::CredentialStore(format!(
+                "keychain read failed with code {code}"
+            )));
+        }
+        if bytes.is_null() {
+            return Ok(Some(Vec::new()));
+        }
+        // SAFETY: the bridge reports a buffer of `len` initialised bytes that
+        // stays alive until `flequit_ios_free`, called right after the copy.
+        let secret = unsafe { std::slice::from_raw_parts(bytes, len) }.to_vec();
+        // SAFETY: the pointer and length are exactly what the bridge handed out.
+        unsafe { flequit_ios_free(bytes, len) };
+        Ok(Some(secret))
+    }
+
+    fn write_secret(&self, name: &str, secret: &[u8]) -> PlatformResult<()> {
+        let name = c_string(name)?;
+        // SAFETY: `secret` is valid for reads of its length for the call.
+        let code =
+            unsafe { flequit_ios_write_secret(name.as_ptr(), secret.as_ptr(), secret.len()) };
+        if code != BRIDGE_OK {
+            return Err(PlatformError::CredentialStore(format!(
+                "keychain write failed with code {code}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn delete_secret(&self, name: &str) -> PlatformResult<()> {
+        let name = c_string(name)?;
+        // SAFETY: `name` is a valid NUL-terminated string for the call.
+        let code = unsafe { flequit_ios_delete_secret(name.as_ptr()) };
+        if code != BRIDGE_OK {
+            return Err(PlatformError::CredentialStore(format!(
+                "keychain delete failed with code {code}"
+            )));
+        }
+        Ok(())
+    }
+
     fn capabilities(&self) -> &Capabilities {
         &self.capabilities
     }

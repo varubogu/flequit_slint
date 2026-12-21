@@ -234,11 +234,20 @@ PlatformError
 | --- | --- |
 | インターフェース | `read_secret(name)` / `write_secret(name, secret)` / `delete_secret(name)` |
 | Desktop | `keyring`（Windows 資格情報マネージャー / macOS キーチェーン / Linux Secret Service）。サービス名は `com.varubogu.flequit` |
-| Android / iOS / Web | 未実装（`Unsupported`）。`Capability::CredentialStore` を出さない |
+| Android | Android Keystore の AES 鍵（エイリアス `com.varubogu.flequit.secrets`）で AES-GCM に封をし、アプリ内部の `files/secrets/{name}.sealed` に置く（JNI） |
+| iOS | キーチェーンの汎用パスワード（サービス `com.varubogu.flequit`、`AfterFirstUnlockThisDeviceOnly`）。Swift ブリッジの `flequit_ios_{read,write,delete}_secret` |
+| Web | 未実装（`Unsupported`）。`Capability::CredentialStore` を出さない |
+
+Android / iOS は実機・シミュレータで動かしていない（クロスコンパイルの確認のみ）。
 
 - 平文のファイルで代わりをしない。Linux で Secret Service が動いていないときなどは
   `PlatformError::CredentialStore` を返し、呼び出し側は秘密を使わずに続ける（署名なら、その端末では署名しない）
 - OS 認証（アプリロック）とログイン後にブラウザから戻る経路は未実装
+
+## フォルダの選択
+
+`pick_folder()` はデスクトップだけ（`rfd`）。モバイルはパスではなく文書の参照を返すため `Unsupported`。
+同期フォルダ（[`folder-sync.md`](../data/folder-sync.md)）で使う。
 
 ## テスト方針
 

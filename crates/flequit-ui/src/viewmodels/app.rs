@@ -69,6 +69,7 @@ use crate::viewmodels::settings::{SearchMemory, SettingsStore, SettingsViewModel
 mod account;
 mod board;
 mod deletion;
+mod folder_sync;
 mod habit;
 mod query;
 mod schedule;
@@ -613,6 +614,15 @@ where
             &self.repositories,
             &self.platform,
             &self.runtime,
+        );
+        folder_sync::bind(
+            window,
+            &self.state,
+            &self.repositories,
+            &self.platform,
+            &self.runtime,
+            self.settings.search_memory(window),
+            self.timezone,
         );
         self.bind_shell(window);
     }

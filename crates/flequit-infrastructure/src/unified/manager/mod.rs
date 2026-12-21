@@ -36,6 +36,8 @@ pub struct UnifiedManager {
     pub(super) automerge_repositories: Option<Arc<RwLock<LocalAutomergeRepositories>>>,
     /// 共有DocumentManager - Automerge Repoの重複を避けるため
     pub(super) shared_document_manager: Option<Arc<Mutex<DocumentManager>>>,
+    /// Automerge の文書を置くディレクトリ（Automerge を使わない構成では無い）
+    pub(super) automerge_dir: Option<std::path::PathBuf>,
     /// Automerge 同期キュー（SQLite ストレージが有効なとき）
     pub(super) sync_queue: Option<AutomergeSyncQueue>,
     /// キューを Automerge へ反映する処理（SQLite と Automerge の両方が有効なとき）
@@ -53,6 +55,7 @@ impl UnifiedManager {
             shared_database_manager: None,
             automerge_repositories: None,
             shared_document_manager: None,
+            automerge_dir: None,
             sync_queue: None,
             automerge_sync: None,
             automerge_repo_stop: None,
@@ -69,6 +72,7 @@ impl UnifiedManager {
             shared_database_manager: None,
             automerge_repositories: None,
             shared_document_manager: None,
+            automerge_dir: None,
             sync_queue: None,
             automerge_sync: None,
             automerge_repo_stop: None,
@@ -130,6 +134,7 @@ impl UnifiedManager {
             let document_manager = DocumentManager::new(base_path.clone())?;
             self.automerge_repo_stop = Some(document_manager.stop_handle());
             self.shared_document_manager = Some(Arc::new(Mutex::new(document_manager)));
+            self.automerge_dir = Some(base_path.clone());
 
             // 共有DocumentManagerを使用してAutomergeリポジトリを初期化
             let automerge_repos = flequit_infrastructure_automerge::LocalAutomergeRepositories::setup_with_shared_manager(
@@ -195,6 +200,16 @@ impl UnifiedManager {
     }
 
     /// キューを Automerge へ反映する処理。SQLite と Automerge の両方が有効なときだけある
+    /// Automerge の文書を置くディレクトリ
+    pub fn automerge_dir(&self) -> Option<&std::path::Path> {
+        self.automerge_dir.as_deref()
+    }
+
+    /// 統合リポジトリと同期キューが共有する Automerge の文書の管理
+    pub fn document_manager(&self) -> Option<&Arc<Mutex<DocumentManager>>> {
+        self.shared_document_manager.as_ref()
+    }
+
     pub fn automerge_sync(&self) -> Option<&Arc<AutomergeSyncProcessor>> {
         self.automerge_sync.as_ref()
     }

@@ -141,6 +141,15 @@ pub trait Platform: Send + Sync {
     /// Returns `Ok(None)` when the user cancels.
     async fn pick_file(&self, filter: Option<FileFilter>) -> PlatformResult<Option<FileHandle>>;
 
+    /// Opens a folder picker and returns the chosen directory.
+    ///
+    /// Only where [`Capability::ArbitraryFilePath`] is supported; mobile
+    /// platforms hand out document handles, not paths. Returns `Ok(None)` when
+    /// the user cancels.
+    async fn pick_folder(&self) -> PlatformResult<Option<std::path::PathBuf>> {
+        Err(PlatformError::Unsupported("folder picker"))
+    }
+
     /// Opens a save dialog.
     ///
     /// Returns `Ok(None)` when the user cancels.

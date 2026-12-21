@@ -9,6 +9,7 @@ use std::fs;
 use std::path::Path;
 
 use automerge::{Automerge, ReadDoc};
+use serde_json::Value as Json;
 
 use super::SignatureError;
 use super::key_list::KeyList;
@@ -16,6 +17,7 @@ use super::log::{SignatureLog, signatures_dir};
 use super::record::ChangeHash;
 use super::verify::{ChangeClaim, authenticate};
 use crate::infrastructure::document::Document;
+use crate::infrastructure::json::read::read_map;
 
 /// 届いた変更 1 つと、それについて署名から言えること
 #[derive(Clone, Debug)]
@@ -25,6 +27,21 @@ pub struct IncomingChange {
     pub claims: Vec<ChangeClaim>,
     /// この変更を（署名の導入前の変更として）引き受けた②。所有者のものかは `accept` で確かめる
     pub adopted_by: Vec<ChangeClaim>,
+    /// 引き受けた時点（引き受けた先頭）の文書の中身。`adopted_by` と同じ順
+    pub adopted_states: Vec<Json>,
+    /// 依存先（deps）の時点の文書の中身
+    pub before: Json,
+    /// 依存先にこの変更を加えた時点の文書の中身
+    pub after: Json,
+}
+
+/// 取り込まなかった変更
+#[derive(Clone, Debug)]
+pub struct QuarantinedChange {
+    pub hash: ChangeHash,
+    pub reason: QuarantineReason,
+    /// 変更の生のバイト列（確かめ直すために残す）
+    pub bytes: Vec<u8>,
 }
 
 /// 取り込まなかった理由
@@ -42,7 +59,7 @@ pub enum QuarantineReason {
 #[derive(Clone, Debug, Default)]
 pub struct ImportReport {
     pub applied: Vec<ChangeHash>,
-    pub quarantined: Vec<(ChangeHash, QuarantineReason)>,
+    pub quarantined: Vec<QuarantinedChange>,
 }
 
 impl Document {
@@ -77,7 +94,7 @@ impl Document {
         let authentication = authenticate(self.signed_id(), &logs, key_lists);
 
         // 引き受けた先頭とその祖先（自分を含む）
-        let mut adopted: Vec<(HashSet<ChangeHash>, ChangeClaim)> = Vec::new();
+        let mut adopted: Vec<(HashSet<ChangeHash>, ChangeClaim, Json)> = Vec::new();
         for (heads, claim) in &authentication.adopted {
             let heads: Vec<automerge::ChangeHash> = heads
                 .iter()
@@ -94,7 +111,7 @@ impl Document {
                 .map(|change| change.hash().0)
                 .filter(|hash| !after.contains(hash))
                 .collect();
-            adopted.push((ancestors, *claim));
+            adopted.push((ancestors, *claim, state_at(&incoming, &heads)));
         }
 
         let mut report = ImportReport::default();
@@ -109,30 +126,37 @@ impl Document {
                 let deps_ok = change.deps().iter().all(|dep| {
                     accepted.contains(&dep.0) || local.get_change_by_hash(dep).is_some()
                 });
-                let view = IncomingChange {
-                    hash: hash.0,
-                    claims: authentication
-                        .claims
-                        .get(&hash.0)
-                        .cloned()
-                        .unwrap_or_default(),
-                    adopted_by: adopted
-                        .iter()
-                        .filter(|(ancestors, _)| ancestors.contains(&hash.0))
-                        .map(|(_, claim)| *claim)
-                        .collect(),
-                };
+                let claims = authentication
+                    .claims
+                    .get(&hash.0)
+                    .cloned()
+                    .unwrap_or_default();
+                let (adopted_by, adopted_states): (Vec<ChangeClaim>, Vec<Json>) = adopted
+                    .iter()
+                    .filter(|(ancestors, _, _)| ancestors.contains(&hash.0))
+                    .map(|(_, claim, state)| (*claim, state.clone()))
+                    .unzip();
                 let reason = if !deps_ok {
                     Some(QuarantineReason::MissingDependency)
-                } else if view.claims.is_empty() && view.adopted_by.is_empty() {
+                } else if claims.is_empty() && adopted_by.is_empty() {
                     Some(QuarantineReason::Unsigned)
-                } else if !accept(&view) {
-                    Some(QuarantineReason::Rejected)
                 } else {
-                    None
+                    let view = IncomingChange {
+                        hash: hash.0,
+                        claims,
+                        adopted_by,
+                        adopted_states,
+                        before: state_at(&incoming, change.deps()),
+                        after: state_at(&incoming, &[hash]),
+                    };
+                    (!accept(&view)).then_some(QuarantineReason::Rejected)
                 };
                 match reason {
-                    Some(reason) => report.quarantined.push((hash.0, reason)),
+                    Some(reason) => report.quarantined.push(QuarantinedChange {
+                        hash: hash.0,
+                        reason,
+                        bytes: change.raw_bytes().to_vec(),
+                    }),
                     None => {
                         accepted.insert(hash.0);
                         report.applied.push(hash.0);
@@ -157,6 +181,17 @@ impl Document {
             );
         }
         Ok(report)
+    }
+}
+
+/// `heads` の時点の文書の中身
+fn state_at(doc: &Automerge, heads: &[automerge::ChangeHash]) -> Json {
+    match doc.fork_at(heads) {
+        Ok(fork) => read_map(&fork, &automerge::ROOT),
+        Err(error) => {
+            tracing::warn!(%error, "could not read a document at the heads of a change");
+            Json::Null
+        }
     }
 }
 
@@ -295,7 +330,7 @@ mod tests {
         let reasons: Vec<QuarantineReason> = report
             .quarantined
             .iter()
-            .map(|(_, reason)| *reason)
+            .map(|change| change.reason)
             .collect();
         assert_eq!(
             reasons,
@@ -360,7 +395,7 @@ mod tests {
         let report = local
             .import_verified(&bytes, &signatures, &[alice.list()], |_| false)
             .unwrap();
-        assert_eq!(report.quarantined[0].1, QuarantineReason::Rejected);
+        assert_eq!(report.quarantined[0].reason, QuarantineReason::Rejected);
         close(manager);
     }
 

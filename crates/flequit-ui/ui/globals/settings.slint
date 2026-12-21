@@ -1,4 +1,5 @@
-import { AccountUserItem, CustomDueFilterSetting, DateTimeFormatSetting, DueButtonSetting, FailedSyncChangeItem,
+import { AccountUserItem, DeviceKeyItem, FolderUserItem, PendingDeviceItem, QuarantineItem,
+         SyncProjectItem, CustomDueFilterSetting, DateTimeFormatSetting, DueButtonSetting, FailedSyncChangeItem,
          RecurrencePresetSetting, ReminderPresetSetting, SettingsCategory } from "types.slint";
 import { ThemeMode } from "theme.slint";
 
@@ -74,6 +75,28 @@ export global SettingsState {
     // stored on the device. Empty otherwise.
     in-out property <string> signing-recovery-code;
     in-out property <bool> signing-busy: false;
+
+    // --- Sync folder (docs/ja/develop/design/data/folder-sync.md) ---
+    // The default user's sync folder; empty when none is set.
+    in-out property <string> sync-folder;
+    in-out property <bool> sync-folder-busy: false;
+    // Result of the last sync: changes added, changes held back, and whether a
+    // document was left for the next sync because of a write made meanwhile.
+    in-out property <bool> sync-folder-ran: false;
+    in-out property <int> sync-folder-applied;
+    in-out property <int> sync-folder-held;
+    in-out property <bool> sync-folder-interrupted: false;
+    // A folder just picked, waiting for the user to choose how to use it.
+    in-out property <string> folder-choice;
+    // Users already in that folder, offered to join.
+    in-out property <[FolderUserItem]> folder-candidates;
+    // This device joined a user and waits for another device's approval.
+    in-out property <bool> awaiting-approval: false;
+    in-out property <string> my-confirmation-code;
+    in-out property <[PendingDeviceItem]> pending-devices;
+    in-out property <[DeviceKeyItem]> device-keys;
+    in-out property <[QuarantineItem]> quarantined-changes;
+    in-out property <[SyncProjectItem]> sync-projects;
 
     // --- Data sync (diagnostics, read from the Automerge sync queue) ---
     // False when this build keeps no queue (Automerge storage is off).

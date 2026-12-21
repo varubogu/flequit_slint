@@ -17,12 +17,13 @@ use flequit_ui::bindings::DueUnit;
 use flequit_ui::bindings::{
     AccountUserItem, AccountUserKind, Actions, AddTargetItem, AddTargetProjectItem, AncestorItem,
     AppState, AppWindow, BookmarkedTagItem, CalendarBlock, CalendarChip, Capabilities, ColorOption,
-    DueButtonSetting, DueFilterItem, EditorKind, FailedSyncChangeItem, FilterHighlight, FilterKind,
-    GanttRow, GanttRowKind, GanttSpan, HabitCell, HabitMark, HabitRow, Layout, ProjectItem,
-    QueryEdit, RecurrenceEnd, RecurrenceMonthlyMode, RecurrencePresetSetting, RecurrenceState,
-    RecurrenceUnit, RecurrenceWeekOfMonth, ReminderItem, ReminderPresetSetting, ReminderUnit,
-    ScheduleDay, ScheduleEdge, ScheduleScale, SearchSuggestion, SearchSuggestionKind,
-    SettingsCategory, SettingsState, SubTaskItem, TagItem, TagManagerStart, TaskItem, TaskListItem,
+    DeviceKeyItem, DueButtonSetting, DueFilterItem, EditorKind, FailedSyncChangeItem,
+    FilterHighlight, FilterKind, FolderUserItem, GanttRow, GanttRowKind, GanttSpan, HabitCell,
+    HabitMark, HabitRow, Layout, PendingDeviceItem, ProjectItem, QuarantineItem, QueryEdit,
+    RecurrenceEnd, RecurrenceMonthlyMode, RecurrencePresetSetting, RecurrenceState, RecurrenceUnit,
+    RecurrenceWeekOfMonth, ReminderItem, ReminderPresetSetting, ReminderUnit, ScheduleDay,
+    ScheduleEdge, ScheduleScale, SearchSuggestion, SearchSuggestionKind, SettingsCategory,
+    SettingsState, SubTaskItem, SyncProjectItem, TagItem, TagManagerStart, TaskItem, TaskListItem,
     TaskPriority, TaskSort, TaskStatus, TaskView, Theme, ThemeMode,
 };
 use i_slint_backend_testing::ElementHandle;
@@ -3394,6 +3395,126 @@ fn the_signing_keys_reach_their_handlers() {
     assert_eq!(*dismissed.borrow(), 1);
 }
 
+/// The sync folder, device approval and key revocation controls reach their
+/// handlers, and only where the device can keep keys and pick folders.
+fn the_folder_sync_controls_reach_their_handlers() {
+    let window = window_with_content();
+    let calls = Rc::new(RefCell::new(Vec::<String>::new()));
+    {
+        let actions = window.global::<Actions>();
+        let log = |name: &'static str| {
+            let calls = Rc::clone(&calls);
+            move || calls.borrow_mut().push(name.to_string())
+        };
+        actions.on_choose_sync_folder(log("choose"));
+        actions.on_sync_folder_now(log("sync"));
+        actions.on_discard_quarantined(log("discard"));
+        let seen = Rc::clone(&calls);
+        actions.on_join_folder_user(move |id| seen.borrow_mut().push(format!("join {id}")));
+        let seen = Rc::clone(&calls);
+        actions.on_approve_device(move |id| seen.borrow_mut().push(format!("approve {id}")));
+        let seen = Rc::clone(&calls);
+        actions.on_revoke_device_key(move |id| seen.borrow_mut().push(format!("revoke {id}")));
+        let seen = Rc::clone(&calls);
+        actions.on_set_project_manual_sync(move |id, manual| {
+            seen.borrow_mut().push(format!("manual {id} {manual}"))
+        });
+    }
+    let capabilities = window.global::<Capabilities>();
+    capabilities.set_arbitrary_file_path(true);
+    capabilities.set_credential_store(true);
+    let settings = window.global::<SettingsState>();
+    settings.set_selected_category(SettingsCategory::DataSync);
+    settings.set_open(true);
+    settle();
+    scroll_settings_to(&window, "Choose a sync folder");
+    assert!(activate(&window, "Choose a sync folder"));
+
+    settings.set_folder_choice("/cloud/Flequit".into());
+    settings.set_folder_candidates(ModelRc::new(VecModel::from(vec![FolderUserItem {
+        user_id: "u1".into(),
+        display_name: "Alice".into(),
+        fingerprint: "abcd".into(),
+    }])));
+    settle();
+    scroll_settings_to(&window, "Join as Alice");
+    assert!(activate(&window, "Join as Alice"));
+
+    settings.set_folder_choice("".into());
+    settings.set_sync_folder("/cloud/Flequit".into());
+    settings.set_sync_projects(ModelRc::new(VecModel::from(vec![SyncProjectItem {
+        project_id: "p1".into(),
+        name: "Work".into(),
+        manual: false,
+    }])));
+    settings.set_quarantined_changes(ModelRc::new(VecModel::from(vec![QuarantineItem {
+        document: "project_p1.automerge".into(),
+        reason: "unsigned".into(),
+    }])));
+    settle();
+    scroll_settings_to(&window, "Sync now");
+    assert!(activate(&window, "Sync now"));
+    scroll_settings_to(&window, "Work");
+    assert!(
+        activate(&window, "Work"),
+        "the manual-sync checkbox is reachable"
+    );
+    scroll_settings_to(&window, "Discard held-back changes");
+    assert!(activate(&window, "Discard held-back changes"));
+
+    settings.set_selected_category(SettingsCategory::Account);
+    settings.set_pending_devices(ModelRc::new(VecModel::from(vec![PendingDeviceItem {
+        device_id: "d2".into(),
+        device_name: "Laptop".into(),
+        code: "123456 654321".into(),
+    }])));
+    settings.set_device_keys(ModelRc::new(VecModel::from(vec![
+        DeviceKeyItem {
+            key_id: "k1".into(),
+            fingerprint: "1111".into(),
+            role: "device".into(),
+            revoked: false,
+            this_device: true,
+        },
+        DeviceKeyItem {
+            key_id: "k2".into(),
+            fingerprint: "2222".into(),
+            role: "device".into(),
+            revoked: false,
+            this_device: false,
+        },
+    ])));
+    settle();
+    scroll_settings_to(&window, "Approve Laptop");
+    assert!(activate(&window, "Approve Laptop"));
+    scroll_settings_to(&window, "Revoke 2222");
+    assert!(activate(&window, "Revoke 2222"));
+    assert!(
+        !activate(&window, "Revoke 1111"),
+        "this device's own key cannot be revoked"
+    );
+
+    assert_eq!(
+        calls.borrow().as_slice(),
+        [
+            "choose",
+            "join u1",
+            "sync",
+            "manual p1 true",
+            "discard",
+            "approve d2",
+            "revoke k2",
+        ]
+    );
+
+    // Without a credential store there is nothing to sign with: no folder sync.
+    capabilities.set_credential_store(false);
+    settings.set_sync_folder("".into());
+    settings.set_selected_category(SettingsCategory::DataSync);
+    settle();
+    assert!(!activate(&window, "Choose a sync folder"));
+}
+
 fn the_data_sync_settings_reach_their_handlers() {
     let window = window_with_content();
     let refreshed = Rc::new(RefCell::new(0));
@@ -3913,6 +4034,7 @@ fn the_shell_responds_to_user_actions() {
     the_language_switch_reaches_its_handler();
     the_account_settings_reach_their_handler();
     the_signing_keys_reach_their_handlers();
+    the_folder_sync_controls_reach_their_handlers();
     the_data_sync_settings_reach_their_handlers();
     recurrence_presets_reach_their_handlers();
     the_font_picker_lists_what_the_platform_reported();

@@ -325,6 +325,7 @@ impl AndroidPlatform {
                 Capability::LocalNotification,
                 Capability::FilePicker,
                 Capability::BackgroundSync,
+                Capability::CredentialStore,
             ]),
             paths,
             // A device we cannot measure is treated as the smaller class, so the
@@ -507,6 +508,56 @@ fn sdk_int() -> PlatformResult<i32> {
 
 #[async_trait::async_trait]
 impl Platform for AndroidPlatform {
+    fn read_secret(&self, name: &str) -> PlatformResult<Option<Vec<u8>>> {
+        let path = secret_path(name)?;
+        let sealed = match std::fs::read(&path) {
+            Ok(sealed) => sealed,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(source) => {
+                return Err(PlatformError::Io {
+                    path: Some(path),
+                    source,
+                });
+            }
+        };
+        if sealed.len() < GCM_IV_LEN {
+            return Err(PlatformError::CredentialStore(
+                "a stored secret is truncated".into(),
+            ));
+        }
+        let (iv, ciphertext) = sealed.split_at(GCM_IV_LEN);
+        keystore_decrypt(iv, ciphertext).map(Some)
+    }
+
+    fn write_secret(&self, name: &str, secret: &[u8]) -> PlatformResult<()> {
+        let path = secret_path(name)?;
+        let (iv, ciphertext) = keystore_encrypt(secret)?;
+        let mut sealed = iv;
+        sealed.extend_from_slice(&ciphertext);
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|source| PlatformError::Io {
+                path: Some(dir.to_path_buf()),
+                source,
+            })?;
+        }
+        std::fs::write(&path, sealed).map_err(|source| PlatformError::Io {
+            path: Some(path),
+            source,
+        })
+    }
+
+    fn delete_secret(&self, name: &str) -> PlatformResult<()> {
+        let path = secret_path(name)?;
+        match std::fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(source) => Err(PlatformError::Io {
+                path: Some(path),
+                source,
+            }),
+        }
+    }
+
     fn capabilities(&self) -> &Capabilities {
         &self.capabilities
     }
@@ -880,4 +931,214 @@ pub unsafe extern "system" fn Java_com_varubogu_flequit_FlequitActivity_nativeOn
         Some(event) => lifecycle_hub().dispatch(event),
         None => tracing::warn!(event, "unknown lifecycle code from the android bridge"),
     }
+}
+
+// --- Credential store -------------------------------------------------------
+//
+// Each secret is sealed with AES-GCM under one key that lives in the Android
+// Keystore (it never leaves the secure hardware or the keystore daemon), and the
+// IV plus ciphertext is kept in the app's private files directory. A copied
+// file is useless without this device's keystore key.
+
+/// Alias of the Keystore key that seals every Flequit secret.
+const KEYSTORE_ALIAS: &str = "com.varubogu.flequit.secrets";
+/// Length of the GCM IV the Keystore generates.
+const GCM_IV_LEN: usize = 12;
+const CIPHER_ENCRYPT_MODE: i32 = 1;
+const CIPHER_DECRYPT_MODE: i32 = 2;
+/// `KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT`.
+const KEY_PURPOSES: i32 = 3;
+
+/// Where the sealed secret `name` is kept. Names are restricted so they cannot
+/// escape the directory.
+fn secret_path(name: &str) -> PlatformResult<PathBuf> {
+    if name.is_empty()
+        || !name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err(PlatformError::CredentialStore(format!(
+            "unsupported secret name {name:?}"
+        )));
+    }
+    Ok(files_dir()?.join("secrets").join(format!("{name}.sealed")))
+}
+
+fn keystore_error(error: PlatformError) -> PlatformError {
+    PlatformError::CredentialStore(error.to_string())
+}
+
+fn byte_array_to_vec(env: &mut Env<'_>, array: &JByteArray<'_>) -> jni::errors::Result<Vec<u8>> {
+    let len = array.len(env)?;
+    let mut buffer = vec![0i8; len];
+    array.get_region(env, 0, &mut buffer)?;
+    Ok(buffer.into_iter().map(|byte| byte as u8).collect())
+}
+
+/// The Keystore key, created on first use.
+fn keystore_key<'local>(env: &mut Env<'local>) -> jni::errors::Result<JObject<'local>> {
+    let provider = java_string(env, "AndroidKeyStore")?;
+    let keystore = java_call_static(
+        env,
+        "java/security/KeyStore",
+        "getInstance",
+        "(Ljava/lang/String;)Ljava/security/KeyStore;",
+        &[JValue::Object(&provider)],
+    )?
+    .l()?;
+    java_call(
+        env,
+        &keystore,
+        "load",
+        "(Ljava/security/KeyStore$LoadStoreParameter;)V",
+        &[JValue::Object(&JObject::null())],
+    )?;
+    let alias = java_string(env, KEYSTORE_ALIAS)?;
+    let exists = java_call(
+        env,
+        &keystore,
+        "containsAlias",
+        "(Ljava/lang/String;)Z",
+        &[JValue::Object(&alias)],
+    )?
+    .z()?;
+    if !exists {
+        let algorithm = java_string(env, "AES")?;
+        let generator = java_call_static(
+            env,
+            "javax/crypto/KeyGenerator",
+            "getInstance",
+            "(Ljava/lang/String;Ljava/lang/String;)Ljavax/crypto/KeyGenerator;",
+            &[JValue::Object(&algorithm), JValue::Object(&provider)],
+        )?
+        .l()?;
+        let builder = java_new(
+            env,
+            "android/security/keystore/KeyGenParameterSpec$Builder",
+            "(Ljava/lang/String;I)V",
+            &[JValue::Object(&alias), JValue::Int(KEY_PURPOSES)],
+        )?;
+        let gcm = java_string(env, "GCM")?;
+        let modes = env.new_object_array(1, JNIString::new("java/lang/String"), &gcm)?;
+        java_call(
+            env,
+            &builder,
+            "setBlockModes",
+            "([Ljava/lang/String;)Landroid/security/keystore/KeyGenParameterSpec$Builder;",
+            &[JValue::Object(&modes)],
+        )?;
+        let no_padding = java_string(env, "NoPadding")?;
+        let paddings = env.new_object_array(1, JNIString::new("java/lang/String"), &no_padding)?;
+        java_call(
+            env,
+            &builder,
+            "setEncryptionPaddings",
+            "([Ljava/lang/String;)Landroid/security/keystore/KeyGenParameterSpec$Builder;",
+            &[JValue::Object(&paddings)],
+        )?;
+        let spec = java_call(
+            env,
+            &builder,
+            "build",
+            "()Landroid/security/keystore/KeyGenParameterSpec;",
+            &[],
+        )?
+        .l()?;
+        java_call(
+            env,
+            &generator,
+            "init",
+            "(Ljava/security/spec/AlgorithmParameterSpec;)V",
+            &[JValue::Object(&spec)],
+        )?;
+        java_call(
+            env,
+            &generator,
+            "generateKey",
+            "()Ljavax/crypto/SecretKey;",
+            &[],
+        )?;
+    }
+    java_call(
+        env,
+        &keystore,
+        "getKey",
+        "(Ljava/lang/String;[C)Ljava/security/Key;",
+        &[JValue::Object(&alias), JValue::Object(&JObject::null())],
+    )?
+    .l()
+}
+
+fn keystore_encrypt(plaintext: &[u8]) -> PlatformResult<(Vec<u8>, Vec<u8>)> {
+    with_env(
+        "seal a secret with the android keystore",
+        |env, _activity| {
+            let key = keystore_key(env)?;
+            let cipher = new_cipher(env)?;
+            java_call(
+                env,
+                &cipher,
+                "init",
+                "(ILjava/security/Key;)V",
+                &[JValue::Int(CIPHER_ENCRYPT_MODE), JValue::Object(&key)],
+            )?;
+            let input = env.byte_array_from_slice(plaintext)?;
+            let sealed =
+                java_call(env, &cipher, "doFinal", "([B)[B", &[JValue::Object(&input)])?.l()?;
+            let sealed = env.cast_local::<JByteArray>(sealed)?;
+            let iv = java_call(env, &cipher, "getIV", "()[B", &[])?.l()?;
+            let iv = env.cast_local::<JByteArray>(iv)?;
+            Ok((
+                byte_array_to_vec(env, &iv)?,
+                byte_array_to_vec(env, &sealed)?,
+            ))
+        },
+    )
+    .map_err(keystore_error)
+}
+
+fn keystore_decrypt(iv: &[u8], input: &[u8]) -> PlatformResult<Vec<u8>> {
+    with_env(
+        "open a secret with the android keystore",
+        |env, _activity| {
+            let key = keystore_key(env)?;
+            let cipher = new_cipher(env)?;
+            let iv = env.byte_array_from_slice(iv)?;
+            let spec = java_new(
+                env,
+                "javax/crypto/spec/GCMParameterSpec",
+                "(I[B)V",
+                &[JValue::Int(128), JValue::Object(&iv)],
+            )?;
+            java_call(
+                env,
+                &cipher,
+                "init",
+                "(ILjava/security/Key;Ljava/security/spec/AlgorithmParameterSpec;)V",
+                &[
+                    JValue::Int(CIPHER_DECRYPT_MODE),
+                    JValue::Object(&key),
+                    JValue::Object(&spec),
+                ],
+            )?;
+            let data = env.byte_array_from_slice(input)?;
+            let plain =
+                java_call(env, &cipher, "doFinal", "([B)[B", &[JValue::Object(&data)])?.l()?;
+            let plain = env.cast_local::<JByteArray>(plain)?;
+            byte_array_to_vec(env, &plain)
+        },
+    )
+    .map_err(keystore_error)
+}
+
+fn new_cipher<'local>(env: &mut Env<'local>) -> jni::errors::Result<JObject<'local>> {
+    let transformation = java_string(env, "AES/GCM/NoPadding")?;
+    java_call_static(
+        env,
+        "javax/crypto/Cipher",
+        "getInstance",
+        "(Ljava/lang/String;)Ljavax/crypto/Cipher;",
+        &[JValue::Object(&transformation)],
+    )?
+    .l()
 }

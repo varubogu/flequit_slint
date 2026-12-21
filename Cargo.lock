@@ -2184,6 +2184,7 @@ name = "flequit-infrastructure"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "automerge",
  "chrono",
  "dirs",
  "flequit-core",
@@ -2193,6 +2194,7 @@ dependencies = [
  "flequit-repository",
  "flequit-testing",
  "flequit-types",
+ "hex",
  "log",
  "sea-orm",
  "serde",

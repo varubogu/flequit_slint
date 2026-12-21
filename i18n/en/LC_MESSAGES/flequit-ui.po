@@ -2540,3 +2540,163 @@ msgstr "Recovery key"
 msgctxt "Settings"
 msgid "I have written it down"
 msgstr "I have written it down"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Join as {0}"
+msgstr "Join as {0}"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Sync folder"
+msgstr "Sync folder"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Choose a folder that your cloud storage keeps in sync, such as Dropbox or OneDrive. Your other devices that use the same folder receive your projects. Changes are signed, and unverified ones are held back."
+msgstr "Choose a folder that your cloud storage keeps in sync, such as Dropbox or OneDrive. Your other devices that use the same folder receive your projects. Changes are signed, and unverified ones are held back."
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Sync folders are not available on this device yet."
+msgstr "Sync folders are not available on this device yet."
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Sync now"
+msgstr "Sync now"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Stop using this folder"
+msgstr "Stop using this folder"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Last sync: {0} changes added, {1} held back. Some changes made during the sync will be added next time."
+msgstr "Last sync: {0} changes added, {1} held back. Some changes made during the sync will be added next time."
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Last sync: {0} changes added, {1} held back."
+msgstr "Last sync: {0} changes added, {1} held back."
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Sync only when I press Sync now"
+msgstr "Sync only when I press Sync now"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Choose a sync folder"
+msgstr "Choose a sync folder"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "This folder already has data from another device. To share it, join as that user, then approve this device on the other one."
+msgstr "This folder already has data from another device. To share it, join as that user, then approve this device on the other one."
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Use for my own data"
+msgstr "Use for my own data"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Cancel"
+msgstr "Cancel"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Changes held back"
+msgstr "Changes held back"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "{0} changes from other devices could not be verified and were not added. They are checked again on every sync, for example after a device is approved."
+msgstr "{0} changes from other devices could not be verified and were not added. They are checked again on every sync, for example after a device is approved."
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Discard held-back changes"
+msgstr "Discard held-back changes"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Code: {0}"
+msgstr "Code: {0}"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Approve {0}"
+msgstr "Approve {0}"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Reject {0}"
+msgstr "Reject {0}"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "This device"
+msgstr "This device"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Another device"
+msgstr "Another device"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "{0} · revoked"
+msgstr "{0} · revoked"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Revoke {0}"
+msgstr "Revoke {0}"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Waiting for approval"
+msgstr "Waiting for approval"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "On one of your other devices, open Settings > Account and approve this device if it shows the same code."
+msgstr "On one of your other devices, open Settings > Account and approve this device if it shows the same code."
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Confirmation code {0}"
+msgstr "Confirmation code {0}"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "If you have no other device, enter your recovery key."
+msgstr "If you have no other device, enter your recovery key."
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Recovery key to approve this device"
+msgstr "Recovery key to approve this device"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Approve with the recovery key"
+msgstr "Approve with the recovery key"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Devices waiting for approval"
+msgstr "Devices waiting for approval"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Approve only if the code matches the one on the new device."
+msgstr "Approve only if the code matches the one on the new device."
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Keys"
+msgstr "Keys"

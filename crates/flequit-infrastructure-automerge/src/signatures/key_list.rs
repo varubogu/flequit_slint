@@ -352,6 +352,11 @@ impl KeyList {
         self.keys.get(key)
     }
 
+    /// 有効な鍵すべて（失効したものも、境目付きで含む）
+    pub fn keys(&self) -> impl Iterator<Item = (&KeyId, &ValidKey)> {
+        self.keys.iter()
+    }
+
     /// `key` が文書 `doc` の連番 `seq` の記録に署名してよいか（復旧鍵は変更に署名しない）
     pub fn allows(&self, key: &KeyId, doc: SignedDocumentId, seq: u64) -> bool {
         let Some(valid) = self.keys.get(key) else {

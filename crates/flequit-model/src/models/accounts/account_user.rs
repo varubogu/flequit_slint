@@ -39,6 +39,9 @@ pub struct AccountUser {
     pub device_id: DeviceId,
     /// 画面で②を並べる順。最も小さいものが既定の②
     pub order_index: i32,
+    /// この登録の端末鍵の公開鍵（16 進）。署名の鍵を作るまでは無い
+    #[serde(default)]
+    pub public_key: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -54,6 +57,7 @@ impl AccountUser {
             email: None,
             device_id: DeviceId::new(),
             order_index,
+            public_key: None,
             created_at: now,
             updated_at: now,
         }

@@ -106,4 +106,19 @@ impl SearchMemory {
             settings.task_view = view;
         });
     }
+
+    /// Projects set to sync only on "Sync now".
+    pub fn manual_sync_projects(&self) -> Vec<String> {
+        self.updater.current().manual_sync_projects
+    }
+
+    /// Sets whether `project_id` syncs only on "Sync now".
+    pub fn set_manual_sync(&self, project_id: String, manual: bool) {
+        self.updater.update_silently(move |settings| {
+            settings.manual_sync_projects.retain(|id| *id != project_id);
+            if manual {
+                settings.manual_sync_projects.push(project_id);
+            }
+        });
+    }
 }

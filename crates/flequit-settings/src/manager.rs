@@ -241,5 +241,8 @@ impl SettingsManager {
         if let Some(recent_task_destinations) = &partial.recent_task_destinations {
             target.recent_task_destinations = recent_task_destinations.clone();
         }
+        if let Some(manual_sync_projects) = &partial.manual_sync_projects {
+            target.manual_sync_projects = manual_sync_projects.clone();
+        }
     }
 }

@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-12-21 11:29+0000\n"
+"POT-Creation-Date: 2026-12-21 15:18+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -933,6 +933,7 @@ msgid "Cloud storage"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "Server"
 msgstr ""
@@ -970,6 +971,7 @@ msgid ""
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "Fingerprint: {0}"
 msgstr ""
@@ -998,6 +1000,8 @@ msgid ""
 "a new device if you lose all of yours."
 msgstr ""
 
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
 #: crates/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "Recovery key"
@@ -1595,6 +1599,177 @@ msgstr ""
 #: crates/flequit-ui/ui/views/settings/datetime-settings.slint
 msgctxt "Settings"
 msgid "Delete custom format for good"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Join as {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Sync folder"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid ""
+"Choose a folder that your cloud storage keeps in sync, such as Dropbox or "
+"OneDrive. Your other devices that use the same folder receive your projects. "
+"Changes are signed, and unverified ones are held back."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Sync folders are not available on this device yet."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Sync now"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Stop using this folder"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid ""
+"Last sync: {0} changes added, {1} held back. Some changes made during the "
+"sync will be added next time."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Last sync: {0} changes added, {1} held back."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Sync only when I press Sync now"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Choose a sync folder"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid ""
+"This folder already has data from another device. To share it, join as that "
+"user, then approve this device on the other one."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Use for my own data"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Cancel"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Changes held back"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid ""
+"{0} changes from other devices could not be verified and were not added. "
+"They are checked again on every sync, for example after a device is approved."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Discard held-back changes"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Code: {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Approve {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Reject {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "This device"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Another device"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "{0} · revoked"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Revoke {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Waiting for approval"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid ""
+"On one of your other devices, open Settings > Account and approve this "
+"device if it shows the same code."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Confirmation code {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "If you have no other device, enter your recovery key."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Recovery key to approve this device"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Approve with the recovery key"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Devices waiting for approval"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Approve only if the code matches the one on the new device."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Keys"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/reminder-settings.slint
