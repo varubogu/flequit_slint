@@ -74,6 +74,28 @@ pub trait Platform: Send + Sync {
         Err(PlatformError::Unsupported("system theme notifications"))
     }
 
+    /// Reads a secret from the OS credential store; `None` when nothing is stored under `name`.
+    ///
+    /// Only where [`Capability::CredentialStore`] is supported. Even there the
+    /// store can be unreachable at run time ([`PlatformError::CredentialStore`]);
+    /// callers then go without the secret rather than fall back to a file.
+    fn read_secret(&self, name: &str) -> PlatformResult<Option<Vec<u8>>> {
+        let _ = name;
+        Err(PlatformError::Unsupported("credential store"))
+    }
+
+    /// Stores `secret` under `name` in the OS credential store, replacing any previous value.
+    fn write_secret(&self, name: &str, secret: &[u8]) -> PlatformResult<()> {
+        let _ = (name, secret);
+        Err(PlatformError::Unsupported("credential store"))
+    }
+
+    /// Removes the secret stored under `name`. Removing a missing secret succeeds.
+    fn delete_secret(&self, name: &str) -> PlatformResult<()> {
+        let _ = name;
+        Err(PlatformError::Unsupported("credential store"))
+    }
+
     /// Font families installed on the system, sorted and deduplicated.
     ///
     /// Enumerating them touches the filesystem, so callers must treat this as

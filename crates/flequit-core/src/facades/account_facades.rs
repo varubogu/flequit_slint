@@ -81,3 +81,34 @@ where
 {
     account_service::rename_registered_user(repositories, user_id, display_name).await
 }
+
+/// 既定の②の署名の鍵の状態
+pub async fn signing_status<R>(
+    repositories: &R,
+) -> Result<account_service::SigningStatus, ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    account_service::signing_status(repositories).await
+}
+
+/// 既定の②の署名の鍵を作り、署名を始める。復旧鍵はこの戻り値でしか得られない
+pub async fn set_up_signing<R, S>(
+    repositories: &R,
+    store: &S,
+) -> Result<account_service::SigningSetup, ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+    S: crate::ports::signing::SecretStore,
+{
+    account_service::set_up_signing(repositories, store).await
+}
+
+/// 鍵があれば変更への署名を始める（起動時に呼ぶ）
+pub async fn activate_signing<R, S>(repositories: &R, store: &S) -> Result<bool, ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+    S: crate::ports::signing::SecretStore,
+{
+    account_service::activate_signing(repositories, store).await
+}

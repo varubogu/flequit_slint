@@ -119,6 +119,8 @@ mod tests {
             updated_at: now,
             deleted: false,
             updated_by: id,
+            signing_root: None,
+            signing_keys: Vec::new(),
         }
     }
 

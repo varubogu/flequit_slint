@@ -2495,3 +2495,48 @@ msgstr "Adding users kept in cloud storage or on a server will be available in a
 msgctxt "Settings"
 msgid "Account Users Display name Local Cloud storage Server Email"
 msgstr "Account Users Display name Local Cloud storage Server Email"
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Signing keys"
+msgstr "Signing keys"
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Your changes are signed with a key kept on this device, so people you share projects with can tell they come from you."
+msgstr "Your changes are signed with a key kept on this device, so people you share projects with can tell they come from you."
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Fingerprint: {0}"
+msgstr "Fingerprint: {0}"
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Make signing keys"
+msgstr "Make signing keys"
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "This device has no secure place to keep keys, so changes made here are not signed."
+msgstr "This device has no secure place to keep keys, so changes made here are not signed."
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Write down your recovery key"
+msgstr "Write down your recovery key"
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "It is shown only now and is not kept on this device. You need it to approve a new device if you lose all of yours."
+msgstr "It is shown only now and is not kept on this device. You need it to approve a new device if you lose all of yours."
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Recovery key"
+msgstr "Recovery key"
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "I have written it down"
+msgstr "I have written it down"

@@ -24,6 +24,11 @@ pub enum PlatformError {
     #[error("could not resolve {kind} directory")]
     DirectoryUnavailable { kind: &'static str },
 
+    /// The OS credential store exists on this platform but could not be used
+    /// (locked, no Secret Service running, access refused).
+    #[error("credential store unavailable: {0}")]
+    CredentialStore(String),
+
     /// Underlying I/O failure, with the path that caused it when known.
     #[error("io error at {path:?}: {source}")]
     Io {

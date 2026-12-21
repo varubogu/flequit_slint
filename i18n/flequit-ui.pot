@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-12-20 04:56+0000\n"
+"POT-Creation-Date: 2026-12-21 11:29+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -955,6 +955,57 @@ msgstr ""
 #: crates/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "{0} · {1}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Signing keys"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid ""
+"Your changes are signed with a key kept on this device, so people you share "
+"projects with can tell they come from you."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Fingerprint: {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Make signing keys"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid ""
+"This device has no secure place to keep keys, so changes made here are not "
+"signed."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Write down your recovery key"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid ""
+"It is shown only now and is not kept on this device. You need it to approve "
+"a new device if you lose all of yours."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Recovery key"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "I have written it down"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/account-settings.slint

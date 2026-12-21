@@ -225,11 +225,20 @@ PlatformError
 - `Cancelled` はエラー表示せず、単に何もしない
 - `PermissionDenied` はユーザーへ理由と再要求導線を提示する
 
-## 資格情報ストアと OS 認証（未実装）
+## 資格情報ストアと OS 認証
 
-サーバのリフレッシュトークンと暗号化のマスター鍵の置き場所、アプリロック、ログイン後に
-ブラウザから戻る経路を担う。各 OS での実体と Capability は
+署名の端末鍵、サーバのリフレッシュトークン、暗号化のマスター鍵の置き場所。各 OS での実体と Capability は
 [認証方式](../data/authentication.md#プラットフォームに足すもの) を参照。
+
+| 項目 | 内容 |
+| --- | --- |
+| インターフェース | `read_secret(name)` / `write_secret(name, secret)` / `delete_secret(name)` |
+| Desktop | `keyring`（Windows 資格情報マネージャー / macOS キーチェーン / Linux Secret Service）。サービス名は `com.varubogu.flequit` |
+| Android / iOS / Web | 未実装（`Unsupported`）。`Capability::CredentialStore` を出さない |
+
+- 平文のファイルで代わりをしない。Linux で Secret Service が動いていないときなどは
+  `PlatformError::CredentialStore` を返し、呼び出し側は秘密を使わずに続ける（署名なら、その端末では署名しない）
+- OS 認証（アプリロック）とログイン後にブラウザから戻る経路は未実装
 
 ## テスト方針
 

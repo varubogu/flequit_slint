@@ -161,6 +161,10 @@ export global Actions {
                              string /* account_haystack */, string /* data_sync_haystack */);
     // Renames a public user registered on this device. Blank names are refused.
     callback rename-account-user(string /* user_id */, string /* display_name */);
+    // Makes the default user's signing keys; the recovery key is shown once.
+    callback set-up-signing();
+    // The recovery key has been written down; forget it.
+    callback dismiss-recovery-code();
     // Re-reads the Automerge sync queue into the data sync settings.
     callback refresh-sync-status();
     // Puts failed sync changes back in the queue, keeping the apply order intact.

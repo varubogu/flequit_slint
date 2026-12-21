@@ -9,14 +9,18 @@
 //! 設計: `docs/ja/develop/design/data/change-signatures.md`、
 //! `docs/ja/develop/design/data/authentication.md`（署名によるなりすまし防止）
 
+mod document_signer;
 mod error;
+mod import;
 mod key_list;
 mod keys;
 mod log;
 mod record;
 mod verify;
 
+pub use document_signer::{SigningState, is_signable};
 pub use error::SignatureError;
+pub use import::{ImportReport, IncomingChange, QuarantineReason};
 pub use key_list::{KeyEntry, KeyEntryOp, KeyList, KeyRole, ValidKey};
 pub use keys::{KeyId, PublicKey, SecretKey};
 pub use log::{SignatureLog, SignatureWriter, signatures_dir, valid_prefix};

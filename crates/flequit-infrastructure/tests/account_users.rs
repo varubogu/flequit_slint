@@ -93,6 +93,8 @@ async fn an_account_from_before_registrations_is_moved_over() -> TestResult {
                 updated_at: now,
                 deleted: false,
                 updated_by: user_id,
+                signing_root: None,
+                signing_keys: Vec::new(),
             },
             &user_id,
             &now,

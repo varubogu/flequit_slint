@@ -9,7 +9,9 @@ use std::sync::Arc;
 use tokio::sync::Mutex;
 
 use flequit_infrastructure_automerge::infrastructure::accounts::account::AccountLocalAutomergeRepository;
-use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentManager;
+use flequit_infrastructure_automerge::infrastructure::document_manager::{
+    DocumentManager, DocumentType,
+};
 use flequit_infrastructure_automerge::infrastructure::task_projects::{
     project::ProjectLocalAutomergeRepository,
     recurrence_rule::RecurrenceRuleLocalAutomergeRepository, tag::TagLocalAutomergeRepository,
@@ -20,6 +22,7 @@ use flequit_infrastructure_automerge::infrastructure::task_projects::{
 };
 use flequit_infrastructure_automerge::infrastructure::user_preferences::tag_bookmark::TagBookmarkLocalAutomergeRepository;
 use flequit_infrastructure_automerge::infrastructure::users::user::UserLocalAutomergeRepository;
+use flequit_infrastructure_automerge::signatures::SigningState;
 use flequit_repository::repositories::base_repository_trait::Repository;
 use flequit_repository::repositories::project_relation_repository_trait::ProjectRelationRepository;
 use flequit_repository::repositories::project_repository_trait::ProjectRepository;
@@ -49,6 +52,9 @@ pub struct AutomergeSyncTargets {
     task_assignments: TaskAssignmentLocalAutomergeRepository,
     task_recurrences: TaskRecurrenceLocalAutomergeRepository,
     tag_bookmarks: TagBookmarkLocalAutomergeRepository,
+    document_manager: Arc<Mutex<DocumentManager>>,
+    /// 反映した変更に署名する鍵（アプリが有効にするまでは何もしない）
+    signing: SigningState,
 }
 
 impl AutomergeSyncTargets {
@@ -71,7 +77,14 @@ impl AutomergeSyncTargets {
             task_recurrences: TaskRecurrenceLocalAutomergeRepository::new_with_manager(manager())
                 .await?,
             tag_bookmarks: TagBookmarkLocalAutomergeRepository::new_with_manager(manager()).await?,
+            signing: SigningState::default(),
+            document_manager,
         })
+    }
+
+    /// 反映した変更に署名する鍵の状態。アプリが端末鍵を読み込んだら有効にする
+    pub fn signing(&self) -> &SigningState {
+        &self.signing
     }
 
     /// ゴミ箱からの復元で削除済みデータを読むためのプロジェクトリポジトリ
@@ -83,7 +96,30 @@ impl AutomergeSyncTargets {
     ///
     /// プロジェクトのドキュメントへ書く前に、旧形式のサブタスクをタスクへ移す。
     /// 旧形式の行（`sub_task` 系）はその後に、移した先のタスクへの操作として当てる。
+    /// 署名する文書への変更なら、反映の前後の差（この反映で作った変更）に署名する
+    /// （`docs/ja/develop/design/data/change-signatures.md`「書くとき」）。
     pub async fn apply(&self, change: &AutomergeChange) -> Result<(), RepositoryError> {
+        let document = match (self.signing.key(), signed_document_type(change)) {
+            (Some(_), Some(doc_type)) => Some(
+                self.document_manager
+                    .lock()
+                    .await
+                    .get_or_create(&doc_type)
+                    .await?,
+            ),
+            _ => None,
+        };
+        let before = document
+            .as_ref()
+            .and_then(|document| self.signing.before_apply(document));
+        self.apply_unsigned(change).await?;
+        if let Some(document) = &document {
+            self.signing.after_apply(document, before);
+        }
+        Ok(())
+    }
+
+    async fn apply_unsigned(&self, change: &AutomergeChange) -> Result<(), RepositoryError> {
         if let Some(project_id) = change.project_id() {
             self.projects.migrate_legacy_subtasks(&project_id).await?;
         }
@@ -387,4 +423,19 @@ pub fn is_permanent(error: &RepositoryError) -> bool {
             | RepositoryError::ConversionError(_)
             | RepositoryError::Conversion(_)
     )
+}
+
+/// 変更の反映先の文書。署名しない文書（①）は `None`
+fn signed_document_type(change: &AutomergeChange) -> Option<DocumentType> {
+    if let Some(project_id) = change.project_id() {
+        return Some(DocumentType::Project(project_id));
+    }
+    match change {
+        AutomergeChange::User(RootChange::Save { entity, .. }) => {
+            Some(DocumentType::Profile(entity.id))
+        }
+        AutomergeChange::User(RootChange::Delete { id }) => Some(DocumentType::Profile(*id)),
+        AutomergeChange::TagBookmark(change) => Some(DocumentType::Preferences(*change.user_id())),
+        _ => None,
+    }
 }

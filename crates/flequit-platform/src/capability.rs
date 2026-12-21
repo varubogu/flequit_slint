@@ -33,6 +33,9 @@ pub enum Capability {
     /// Mobile platforms ship a fixed set, so the picker offers named choices
     /// there instead of an enumeration.
     FontEnumeration,
+    /// An OS credential store (Keychain, Credential Manager, Secret Service)
+    /// for secrets such as signing keys. Never emulated with a plain file.
+    CredentialStore,
 }
 
 /// The set of features available on the current platform and build.

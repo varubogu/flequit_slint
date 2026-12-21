@@ -3345,6 +3345,55 @@ fn the_account_settings_reach_their_handler() {
     );
 }
 
+/// The signing-key section offers to make keys only where the OS can keep them,
+/// and shows the recovery key until it is dismissed.
+fn the_signing_keys_reach_their_handlers() {
+    let window = window_with_content();
+    let set_up = Rc::new(RefCell::new(0));
+    let dismissed = Rc::new(RefCell::new(0));
+    {
+        let actions = window.global::<Actions>();
+        let count = Rc::clone(&set_up);
+        actions.on_set_up_signing(move || *count.borrow_mut() += 1);
+        let count = Rc::clone(&dismissed);
+        actions.on_dismiss_recovery_code(move || *count.borrow_mut() += 1);
+    }
+    let settings = window.global::<SettingsState>();
+    settings.set_selected_category(SettingsCategory::Account);
+    settings.set_open(true);
+
+    window.global::<Capabilities>().set_credential_store(false);
+    settle();
+    scroll_settings_to(&window, "Signing keys");
+    assert!(
+        !activate(&window, "Make signing keys"),
+        "no keys are offered without a secure place to keep them"
+    );
+
+    window.global::<Capabilities>().set_credential_store(true);
+    settle();
+    scroll_settings_to(&window, "Make signing keys");
+    assert!(activate(&window, "Make signing keys"));
+    assert_eq!(*set_up.borrow(), 1);
+
+    settings.set_signing_fingerprint("abcd-ef01".into());
+    settings.set_signing_recovery_code("AAAA-BBBB".into());
+    settle();
+    scroll_settings_to(&window, "I have written it down");
+    assert!(
+        accessible_labels(&window)
+            .iter()
+            .any(|label| label == "Fingerprint: abcd-ef01"),
+        "the fingerprint is shown once keys exist"
+    );
+    assert!(
+        !activate(&window, "Make signing keys"),
+        "keys are made only once"
+    );
+    assert!(activate(&window, "I have written it down"));
+    assert_eq!(*dismissed.borrow(), 1);
+}
+
 fn the_data_sync_settings_reach_their_handlers() {
     let window = window_with_content();
     let refreshed = Rc::new(RefCell::new(0));
@@ -3863,6 +3912,7 @@ fn the_shell_responds_to_user_actions() {
     the_start_date_editor_reaches_its_handlers();
     the_language_switch_reaches_its_handler();
     the_account_settings_reach_their_handler();
+    the_signing_keys_reach_their_handlers();
     the_data_sync_settings_reach_their_handlers();
     recurrence_presets_reach_their_handlers();
     the_font_picker_lists_what_the_platform_reported();

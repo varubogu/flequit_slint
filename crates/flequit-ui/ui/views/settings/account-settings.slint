@@ -1,8 +1,10 @@
-import { LineEdit } from "std-widgets.slint";
+import { LineEdit, TextEdit } from "std-widgets.slint";
 import { Theme } from "../../globals/theme.slint";
 import { Layout } from "../../globals/layout.slint";
 import { SettingsState } from "../../globals/settings.slint";
 import { Actions } from "../../globals/actions.slint";
+import { Capabilities } from "../../globals/capabilities.slint";
+import { DialogButton } from "../../components/dialog-button.slint";
 import { AccountUserItem, AccountUserKind } from "../../globals/types.slint";
 import { FieldLabel, SectionTitle } from "settings-controls.slint";
 
@@ -82,6 +84,89 @@ component AccountUserCard inherits Rectangle {
     }
 }
 
+// The default user's signing keys: changes are signed with this device's key
+// so others can tell they really come from this user. Making the keys shows
+// the recovery key once; it is not kept on the device.
+component SigningKeys inherits VerticalLayout {
+    spacing: Theme.space-sm;
+
+    FieldLabel { text: @tr("Settings" => "Signing keys"); }
+    Text {
+        text: @tr("Settings" => "Your changes are signed with a key kept on this device, so people you share projects with can tell they come from you.");
+        color: Theme.text-muted;
+        font-size: Theme.font-size-sm;
+        wrap: word-wrap;
+    }
+
+    if SettingsState.signing-fingerprint != "": Text {
+        text: @tr("Settings" => "Fingerprint: {0}", SettingsState.signing-fingerprint);
+        color: Theme.text;
+        font-size: Theme.font-size-base;
+        wrap: word-wrap;
+    }
+
+    if SettingsState.signing-fingerprint == "" && Capabilities.credential-store: HorizontalLayout {
+        alignment: start;
+
+        DialogButton {
+            label: @tr("Settings" => "Make signing keys");
+            primary: true;
+            enabled: !SettingsState.signing-busy;
+            clicked => { Actions.set-up-signing(); }
+        }
+    }
+
+    if !Capabilities.credential-store: Text {
+        text: @tr("Settings" => "This device has no secure place to keep keys, so changes made here are not signed.");
+        color: Theme.text-muted;
+        font-size: Theme.font-size-sm;
+        wrap: word-wrap;
+    }
+
+    if SettingsState.signing-recovery-code != "": Rectangle {
+        border-radius: Theme.radius-md;
+        border-width: 1px;
+        border-color: Theme.accent;
+        background: Theme.surface;
+        height: recovery.preferred-height;
+
+        recovery := VerticalLayout {
+            padding: Theme.space-lg;
+            spacing: Theme.space-sm;
+
+            Text {
+                text: @tr("Settings" => "Write down your recovery key");
+                color: Theme.text;
+                font-size: Theme.font-size-lg;
+                font-weight: 600;
+            }
+            Text {
+                text: @tr("Settings" => "It is shown only now and is not kept on this device. You need it to approve a new device if you lose all of yours.");
+                color: Theme.text-muted;
+                font-size: Theme.font-size-sm;
+                wrap: word-wrap;
+            }
+            // Read-only, but selectable so it can be copied.
+            TextEdit {
+                text: SettingsState.signing-recovery-code;
+                read-only: true;
+                wrap: word-wrap;
+                height: 4 * Theme.space-xl;
+                accessible-label: @tr("Settings" => "Recovery key");
+            }
+            HorizontalLayout {
+                alignment: end;
+
+                DialogButton {
+                    label: @tr("Settings" => "I have written it down");
+                    primary: true;
+                    clicked => { Actions.dismiss-recovery-code(); }
+                }
+            }
+        }
+    }
+}
+
 export component AccountSettings inherits Rectangle {
     background: Theme.background;
     VerticalLayout {
@@ -103,6 +188,8 @@ export component AccountSettings inherits Rectangle {
                 user: user;
             }
         }
+
+        SigningKeys { }
 
         Text {
             text: @tr("Settings" => "Adding users kept in cloud storage or on a server will be available in a future version.");

@@ -1,6 +1,7 @@
 use chrono::Utc;
 
 use crate::InfrastructureRepositoriesTrait;
+use crate::ports::signing::SecretStore;
 use crate::services::{initialization_service, user_service};
 use flequit_model::models::accounts::account::{Account, PartialAccount};
 use flequit_model::models::accounts::account_user::AccountUser;
@@ -133,4 +134,95 @@ where
     user.updated_by = *user_id;
     repositories.users().save(&user, user_id, &now).await?;
     Ok(())
+}
+
+/// 既定の②の署名の鍵の状態
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SigningStatus {
+    /// 鍵を作っていれば、②の指紋
+    pub fingerprint: Option<String>,
+}
+
+/// 署名の鍵を作った直後にだけ見せるもの
+#[derive(Debug, Clone)]
+pub struct SigningSetup {
+    pub fingerprint: String,
+    /// 復旧鍵。端末には残らないので、利用者が書き留める
+    pub recovery_code: String,
+}
+
+/// 現在の①の既定の②と、その登録
+async fn primary_registration<R>(repositories: &R) -> Result<(AccountUser, User), ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    let account = initialization_service::load_current_account(repositories)
+        .await?
+        .ok_or_else(|| ServiceError::NotFound("No current account".to_string()))?;
+    let registration = account
+        .primary_user()
+        .cloned()
+        .ok_or_else(|| ServiceError::NotFound("No registered user".to_string()))?;
+    let user = repositories
+        .users()
+        .find_by_id(&registration.user_id)
+        .await?
+        .ok_or_else(|| ServiceError::NotFound("User not found".to_string()))?;
+    Ok((registration, user))
+}
+
+/// 既定の②の署名の鍵の状態
+pub async fn signing_status<R>(repositories: &R) -> Result<SigningStatus, ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    let (_, user) = primary_registration(repositories).await?;
+    Ok(SigningStatus {
+        fingerprint: user
+            .signing_root
+            .as_deref()
+            .and_then(|root| repositories.fingerprint(root)),
+    })
+}
+
+/// 既定の②の署名の鍵（復旧鍵とこの端末の鍵）を作り、署名を始める
+///
+/// すでに鍵を持つ②には作らない（作り直すと、他の端末や共有相手が覚えている指紋と合わなくなる）。
+pub async fn set_up_signing<R, S>(repositories: &R, store: &S) -> Result<SigningSetup, ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+    S: SecretStore,
+{
+    let (registration, mut user) = primary_registration(repositories).await?;
+    if user.signing_root.is_some() {
+        return Err(ServiceError::ValidationError(
+            "This user already has signing keys".to_string(),
+        ));
+    }
+    let identity =
+        repositories.create_signing_identity(&user.id, &registration.device_id, store)?;
+    let now = Utc::now();
+    user.signing_root = Some(identity.root.clone());
+    user.signing_keys = identity.entries.clone();
+    user.updated_at = now;
+    user.updated_by = user.id;
+    repositories.users().save(&user, &user.id, &now).await?;
+    repositories.activate_device_key(&registration.device_id, store)?;
+    Ok(SigningSetup {
+        fingerprint: identity.fingerprint,
+        recovery_code: identity.recovery_code,
+    })
+}
+
+/// 既定の②が鍵を持ち、この端末の鍵が資格情報ストアにあれば、変更への署名を始める
+pub async fn activate_signing<R, S>(repositories: &R, store: &S) -> Result<bool, ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+    S: SecretStore,
+{
+    let (registration, user) = primary_registration(repositories).await?;
+    if user.signing_root.is_none() {
+        return Ok(false);
+    }
+    Ok(repositories.activate_device_key(&registration.device_id, store)?)
 }

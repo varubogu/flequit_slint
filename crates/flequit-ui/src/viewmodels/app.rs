@@ -540,6 +540,7 @@ where
         ui.set_background_sync(caps.has(Capability::BackgroundSync));
         ui.set_self_update(caps.has(Capability::SelfUpdate));
         ui.set_font_enumeration(caps.has(Capability::FontEnumeration));
+        ui.set_credential_store(caps.has(Capability::CredentialStore));
     }
 
     /// Publishes the settings-backed due-date filter buttons.
@@ -606,7 +607,13 @@ where
         self.bind_tag_management(window);
         self.settings.bind(window);
         sync_diagnostics::bind(window, &self.repositories, &self.runtime, self.timezone);
-        account::bind(window, &self.state, &self.repositories, &self.runtime);
+        account::bind(
+            window,
+            &self.state,
+            &self.repositories,
+            &self.platform,
+            &self.runtime,
+        );
         self.bind_shell(window);
     }
 
@@ -2786,6 +2793,7 @@ where
                 }
             };
             account::load(&weak, &state, repositories.as_ref()).await;
+            account::activate_signing(&weak, repositories.as_ref(), &platform).await;
             account::refresh_search_users(&state, repositories.as_ref()).await;
 
             if let Some(reminders) = reload_projects(&weak, &state, &repositories, timezone).await

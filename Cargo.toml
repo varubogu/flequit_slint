@@ -82,6 +82,8 @@ rfd = "0.18"
 notify-rust = "4"
 opener = "0.9"
 trash = "5"
+# OS credential store: Windows Credential Manager, macOS Keychain, Linux Secret Service (pure-Rust D-Bus).
+keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native", "async-secret-service", "tokio", "crypto-rust"] }
 
 # Dev
 tempfile = "3"
