@@ -12,9 +12,11 @@ use std::sync::{Arc, Mutex};
 
 use flequit_core::InfrastructureRepositoriesTrait;
 use flequit_core::facades::{account_facades, user_facades};
+use flequit_core::ports::signing::SecretStore;
 use flequit_core::services::account_service::RegisteredUser;
 use flequit_model::models::accounts::account_user::AuthMethod;
 use flequit_model::types::id_types::UserId;
+use flequit_platform::{Capability, Platform};
 use slint::{ComponentHandle, ModelRc, VecModel, Weak};
 use tokio::runtime::Handle;
 
@@ -27,10 +29,13 @@ pub(super) fn bind<R>(
     window: &AppWindow,
     state: &Arc<Mutex<SharedState>>,
     repositories: &Arc<R>,
+    platform: &Arc<dyn Platform>,
     runtime: &Handle,
 ) where
     R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
 {
+    bind_signing(window, repositories, platform, runtime);
+
     let weak = window.as_weak();
     let state = Arc::clone(state);
     let repositories = Arc::clone(repositories);
@@ -154,5 +159,117 @@ fn item(registered: &RegisteredUser, primary: bool) -> AccountUserItem {
             AuthMethod::Server => AccountUserKind::Server,
         },
         primary,
+    }
+}
+
+/// The OS credential store, reached through `flequit-platform`. Secrets never go to a file.
+struct PlatformSecretStore(Arc<dyn Platform>);
+
+impl SecretStore for PlatformSecretStore {
+    fn read_secret(&self, name: &str) -> Result<Option<Vec<u8>>, String> {
+        self.0.read_secret(name).map_err(|error| error.to_string())
+    }
+
+    fn write_secret(&self, name: &str, secret: &[u8]) -> Result<(), String> {
+        self.0
+            .write_secret(name, secret)
+            .map_err(|error| error.to_string())
+    }
+}
+
+fn bind_signing<R>(
+    window: &AppWindow,
+    repositories: &Arc<R>,
+    platform: &Arc<dyn Platform>,
+    runtime: &Handle,
+) where
+    R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
+{
+    let actions = window.global::<Actions>();
+    {
+        let weak = window.as_weak();
+        let repositories = Arc::clone(repositories);
+        let platform = Arc::clone(platform);
+        let runtime = runtime.clone();
+        actions.on_set_up_signing(move || {
+            if let Some(window) = weak.upgrade() {
+                window.global::<SettingsState>().set_signing_busy(true);
+            }
+            let weak = weak.clone();
+            let repositories = Arc::clone(&repositories);
+            let store = PlatformSecretStore(Arc::clone(&platform));
+            runtime.spawn(async move {
+                let result = account_facades::set_up_signing(repositories.as_ref(), &store).await;
+                let (fingerprint, recovery_code) = match result {
+                    Ok(setup) => (Some(setup.fingerprint), setup.recovery_code),
+                    Err(error) => {
+                        let ui_error = UiError::from(error);
+                        tracing::error!(%ui_error, "failed to make signing keys");
+                        report_error(&weak, ui_error.code());
+                        (None, String::new())
+                    }
+                };
+                let posted = weak.upgrade_in_event_loop(move |window| {
+                    let settings = window.global::<SettingsState>();
+                    settings.set_signing_busy(false);
+                    if let Some(fingerprint) = fingerprint {
+                        settings.set_signing_fingerprint(fingerprint.into());
+                    }
+                    settings.set_signing_recovery_code(recovery_code.into());
+                });
+                if let Err(error) = posted {
+                    tracing::error!(%error, "could not publish the signing keys");
+                }
+            });
+        });
+    }
+    {
+        let weak = window.as_weak();
+        actions.on_dismiss_recovery_code(move || {
+            if let Some(window) = weak.upgrade() {
+                window
+                    .global::<SettingsState>()
+                    .set_signing_recovery_code(Default::default());
+            }
+        });
+    }
+}
+
+/// Starts signing changes with this device's key when the default user has
+/// keys, and publishes the fingerprint. Does nothing where there is no OS
+/// credential store.
+pub(super) async fn activate_signing<R>(
+    weak: &Weak<AppWindow>,
+    repositories: &R,
+    platform: &Arc<dyn Platform>,
+) where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    if !platform.capabilities().has(Capability::CredentialStore) {
+        return;
+    }
+    let store = PlatformSecretStore(Arc::clone(platform));
+    match account_facades::activate_signing(repositories, &store).await {
+        Ok(true) => tracing::info!("signing changes with this device's key"),
+        Ok(false) => {}
+        Err(error) => {
+            // Without the key, changes are written unsigned; nothing else stops.
+            tracing::warn!(error = %UiError::from(error), "could not start signing changes");
+        }
+    }
+    let fingerprint = match account_facades::signing_status(repositories).await {
+        Ok(status) => status.fingerprint.unwrap_or_default(),
+        Err(error) => {
+            tracing::warn!(error = %UiError::from(error), "could not read the signing status");
+            return;
+        }
+    };
+    let posted = weak.upgrade_in_event_loop(move |window| {
+        window
+            .global::<SettingsState>()
+            .set_signing_fingerprint(fingerprint.into());
+    });
+    if let Err(error) = posted {
+        tracing::error!(%error, "could not publish the signing status");
     }
 }

@@ -2,6 +2,7 @@
 //!
 //! Service層からアクセスするためのリポジトリ統合管理クラス
 
+mod signing;
 mod sync_diagnostics;
 mod transaction;
 

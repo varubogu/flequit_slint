@@ -79,6 +79,8 @@ impl UserDocument {
             updated_at: self.updated_at,
             deleted: self.deleted,
             updated_by: UserId::try_from_str(&self.updated_by).map_err(|e| e.to_string())?,
+            signing_root: None,
+            signing_keys: Vec::new(),
         })
     }
 }

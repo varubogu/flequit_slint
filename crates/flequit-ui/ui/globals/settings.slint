@@ -68,6 +68,12 @@ export global SettingsState {
     in-out property <string> account-email;
     // Every public user registered on this device, default first.
     in-out property <[AccountUserItem]> account-users;
+    // The default user's signing-key fingerprint; empty until keys are made.
+    in-out property <string> signing-fingerprint;
+    // The recovery key, shown once right after the keys are made and never
+    // stored on the device. Empty otherwise.
+    in-out property <string> signing-recovery-code;
+    in-out property <bool> signing-busy: false;
 
     // --- Data sync (diagnostics, read from the Automerge sync queue) ---
     // False when this build keeps no queue (Automerge storage is off).

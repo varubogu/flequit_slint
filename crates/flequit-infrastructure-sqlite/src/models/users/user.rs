@@ -52,6 +52,12 @@ pub struct Model {
 
     /// 最終更新者のユーザーID
     pub updated_by: String,
+
+    /// ②の指紋（鍵の連鎖の起点）
+    pub signing_root: Option<String>,
+
+    /// 鍵の一覧の項目（JSON 文字列の JSON 配列）
+    pub signing_keys: String,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
@@ -76,6 +82,8 @@ impl SqliteModelConverter<User> for Model {
             updated_at: self.updated_at,
             deleted: self.deleted,
             updated_by: UserId::from(self.updated_by.clone()),
+            signing_root: self.signing_root.clone(),
+            signing_keys: serde_json::from_str(&self.signing_keys).map_err(|e| e.to_string())?,
         })
     }
 }
@@ -97,6 +105,8 @@ impl DomainToSqliteConverter<ActiveModel> for User {
             updated_at: Set(self.updated_at),
             deleted: Set(self.deleted),
             updated_by: Set(self.updated_by.to_string()),
+            signing_root: Set(self.signing_root.clone()),
+            signing_keys: Set(serde_json::to_string(&self.signing_keys).map_err(|e| e.to_string())?),
         })
     }
 }

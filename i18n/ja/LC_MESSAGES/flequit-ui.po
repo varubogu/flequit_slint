@@ -2496,3 +2496,48 @@ msgstr "クラウドストレージやサーバのユーザーの追加は、今
 msgctxt "Settings"
 msgid "Account Users Display name Local Cloud storage Server Email"
 msgstr "アカウント ユーザー 表示名 ローカル クラウドストレージ サーバ メール"
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Signing keys"
+msgstr "署名の鍵"
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Your changes are signed with a key kept on this device, so people you share projects with can tell they come from you."
+msgstr "変更はこの端末にある鍵で署名されます。プロジェクトを共有する相手は、その変更が本当にあなたのものか確かめられます。"
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Fingerprint: {0}"
+msgstr "指紋: {0}"
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Make signing keys"
+msgstr "署名の鍵を作る"
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "This device has no secure place to keep keys, so changes made here are not signed."
+msgstr "この端末には鍵を安全に置く場所が無いため、ここでの変更には署名されません。"
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Write down your recovery key"
+msgstr "復旧鍵を書き留めてください"
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "It is shown only now and is not kept on this device. You need it to approve a new device if you lose all of yours."
+msgstr "表示されるのは今だけで、この端末には残りません。すべての端末を失ったとき、新しい端末を承認するのに必要です。"
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Recovery key"
+msgstr "復旧鍵"
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "I have written it down"
+msgstr "書き留めた"

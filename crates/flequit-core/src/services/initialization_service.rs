@@ -154,6 +154,8 @@ where
             updated_at: now,
             deleted: false,
             updated_by: user_id,
+            signing_root: None,
+            signing_keys: Vec::new(),
         };
 
         repositories

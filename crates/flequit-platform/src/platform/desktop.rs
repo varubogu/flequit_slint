@@ -77,6 +77,7 @@ impl DesktopPlatform {
                 Capability::BackgroundSync,
                 Capability::SelfUpdate,
                 Capability::FontEnumeration,
+                Capability::CredentialStore,
             ]),
             paths,
             scheduled_notifications: Mutex::new(HashMap::new()),
@@ -123,6 +124,27 @@ impl Platform for DesktopPlatform {
 
     fn paths(&self) -> &AppPaths {
         &self.paths
+    }
+
+    fn read_secret(&self, name: &str) -> PlatformResult<Option<Vec<u8>>> {
+        match credential_entry(name)?.get_secret() {
+            Ok(secret) => Ok(Some(secret)),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(error) => Err(credential_error(error)),
+        }
+    }
+
+    fn write_secret(&self, name: &str, secret: &[u8]) -> PlatformResult<()> {
+        credential_entry(name)?
+            .set_secret(secret)
+            .map_err(credential_error)
+    }
+
+    fn delete_secret(&self, name: &str) -> PlatformResult<()> {
+        match credential_entry(name)?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(error) => Err(credential_error(error)),
+        }
     }
 
     fn available_fonts(&self) -> PlatformResult<Vec<String>> {
@@ -273,6 +295,19 @@ impl From<DesktopPlatform> for Arc<dyn Platform> {
     fn from(value: DesktopPlatform) -> Self {
         Arc::new(value)
     }
+}
+
+/// Service name under which every Flequit secret is filed in the OS store.
+const CREDENTIAL_SERVICE: &str = "com.varubogu.flequit";
+
+fn credential_entry(name: &str) -> PlatformResult<keyring::Entry> {
+    keyring::Entry::new(CREDENTIAL_SERVICE, name).map_err(credential_error)
+}
+
+fn credential_error(error: keyring::Error) -> PlatformError {
+    // The message names the store and the failure, never the secret.
+    tracing::warn!(%error, "credential store request failed");
+    PlatformError::CredentialStore(error.to_string())
 }
 
 #[cfg(test)]

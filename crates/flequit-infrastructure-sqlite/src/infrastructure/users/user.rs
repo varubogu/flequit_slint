@@ -207,6 +207,8 @@ impl UserLocalSqliteRepository {
             active_model.timezone = new_active.timezone;
             active_model.is_active = new_active.is_active;
             active_model.updated_at = new_active.updated_at;
+            active_model.signing_root = new_active.signing_root;
+            active_model.signing_keys = new_active.signing_keys;
 
             active_model
                 .update(db)

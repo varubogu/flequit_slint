@@ -323,6 +323,7 @@ pub trait InfrastructureRepositoriesTrait:
     TransactionalDeletionPort
     + TransactionalRestorePort
     + SyncDiagnosticsPort
+    + crate::ports::signing::SigningPort
     + Send
     + Sync
     + std::fmt::Debug

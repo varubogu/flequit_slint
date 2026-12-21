@@ -49,6 +49,8 @@ async fn test_user_create_operation() -> Result<(), Box<dyn std::error::Error>> 
         updated_at: timestamp,
         deleted: false,
         updated_by: user_id,
+        signing_root: None,
+        signing_keys: Vec::new(),
     };
 
     // Create操作（saveメソッドを使用）
@@ -100,6 +102,8 @@ async fn test_user_read_operation() -> Result<(), Box<dyn std::error::Error>> {
         updated_at: timestamp,
         deleted: false,
         updated_by: user_id1,
+        signing_root: None,
+        signing_keys: Vec::new(),
     };
 
     let user_id2 = UserId::from(Uuid::new_v4());
@@ -117,6 +121,8 @@ async fn test_user_read_operation() -> Result<(), Box<dyn std::error::Error>> {
         updated_at: timestamp,
         deleted: false,
         updated_by: user_id2,
+        signing_root: None,
+        signing_keys: Vec::new(),
     };
 
     // 2件とも保存
@@ -172,6 +178,8 @@ async fn test_user_update_operation() -> Result<(), Box<dyn std::error::Error>> 
         updated_at: timestamp,
         deleted: false,
         updated_by: user_id1,
+        signing_root: None,
+        signing_keys: Vec::new(),
     };
 
     let user_id2 = UserId::from(Uuid::new_v4());
@@ -189,6 +197,8 @@ async fn test_user_update_operation() -> Result<(), Box<dyn std::error::Error>> 
         updated_at: timestamp,
         deleted: false,
         updated_by: user_id2,
+        signing_root: None,
+        signing_keys: Vec::new(),
     };
 
     // 2件とも保存
@@ -260,6 +270,8 @@ async fn test_user_delete_operation() -> Result<(), Box<dyn std::error::Error>> 
         updated_at: timestamp,
         deleted: false,
         updated_by: user_id1,
+        signing_root: None,
+        signing_keys: Vec::new(),
     };
 
     let user_id2 = UserId::from(Uuid::new_v4());
@@ -277,6 +289,8 @@ async fn test_user_delete_operation() -> Result<(), Box<dyn std::error::Error>> 
         updated_at: timestamp,
         deleted: false,
         updated_by: user_id2,
+        signing_root: None,
+        signing_keys: Vec::new(),
     };
 
     // 2件とも保存
@@ -341,6 +355,8 @@ async fn test_repository_isolation() -> Result<(), Box<dyn std::error::Error>> {
         updated_at: timestamp,
         deleted: false,
         updated_by: user_id1,
+        signing_root: None,
+        signing_keys: Vec::new(),
     };
     user_repo1.save(&user1, &user_id1, &timestamp).await?;
 
@@ -364,6 +380,8 @@ async fn test_repository_isolation() -> Result<(), Box<dyn std::error::Error>> {
         updated_at: timestamp,
         deleted: false,
         updated_by: user_id2,
+        signing_root: None,
+        signing_keys: Vec::new(),
     };
     user_repo2.save(&user2, &user_id2, &timestamp).await?;
 

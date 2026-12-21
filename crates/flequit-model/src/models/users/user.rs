@@ -76,6 +76,8 @@ use serde::{Deserialize, Serialize};
 ///     updated_at: Utc::now(),
 ///     deleted: false,
 ///     updated_by: UserId::new(),
+///     signing_root: None,
+///     signing_keys: Vec::new(),
 /// };
 /// ```
 ///
@@ -112,6 +114,13 @@ pub struct User {
     pub deleted: bool,
     /// 最終更新者のユーザーID
     pub updated_by: UserId,
+    /// ②の指紋: 鍵の連鎖の起点（復旧鍵の鍵 ID、16 進）。署名の鍵を作るまでは無い
+    #[serde(default)]
+    pub signing_root: Option<String>,
+    /// 鍵の一覧の項目（追加・失効）。1 件ずつ JSON で、それぞれ自分の署名を持つ。
+    /// 形式は `docs/ja/develop/design/data/change-signatures.md`「鍵の一覧の項目」
+    #[serde(default)]
+    pub signing_keys: Vec<String>,
 }
 
 /// ユーザーとその割り当て情報を含むTree構造体
@@ -206,6 +215,8 @@ impl ModelConverter<User> for UserTree {
             updated_at: self.updated_at,
             deleted: self.deleted,
             updated_by: self.updated_by,
+            signing_root: None,
+            signing_keys: Vec::new(),
         })
     }
 }

@@ -212,6 +212,8 @@ mod tests {
             updated_at: timestamp,
             deleted: false,
             updated_by: user_id,
+            signing_root: None,
+            signing_keys: Vec::new(),
         };
 
         // Vec<User>の完全な保存/読み込みテスト
@@ -235,6 +237,8 @@ mod tests {
             updated_at: timestamp2,
             deleted: false,
             updated_by: user_id,
+            signing_root: None,
+            signing_keys: Vec::new(),
         };
 
         repo.set_user(&user2).await.unwrap();
@@ -320,6 +324,8 @@ mod tests {
             updated_at: timestamp,
             deleted: false,
             updated_by: test_user_id,
+            signing_root: None,
+            signing_keys: Vec::new(),
         };
 
         // Repository トレイトメソッドのテスト

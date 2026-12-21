@@ -21,6 +21,7 @@ rfd.workspace = true
 notify-rust.workspace = true
 opener.workspace = true
 trash.workspace = true
+keyring.workspace = true
 tokio = { workspace = true, features = ["rt", "time"] }
 
 # Notification scheduling and the picker's oneshot channel are shared by every

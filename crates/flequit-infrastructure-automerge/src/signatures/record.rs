@@ -20,6 +20,11 @@ pub type ChangeHash = [u8; 32];
 pub struct SignedDocumentId(pub [u8; 16]);
 
 impl SignedDocumentId {
+    /// 文書のファイル名（`project_{uuid}.automerge` 等）から決まる ID（UUID v5、OID 名前空間）
+    pub fn for_filename(filename: &str) -> Self {
+        Self(uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, filename.as_bytes()).into_bytes())
+    }
+
     pub fn to_hex(&self) -> String {
         hex::encode(self.0)
     }
