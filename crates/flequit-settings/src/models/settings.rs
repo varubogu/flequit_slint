@@ -103,6 +103,11 @@ pub struct Settings {
     /// 最近タスクを追加したタスクリストの ID（新しい順）
     #[serde(default, alias = "recent_task_destinations")]
     pub recent_task_destinations: Vec<String>,
+
+    /// 同期フォルダとの同期を「手動」にしたプロジェクトの ID。それ以外は即時
+    /// （`docs/ja/develop/design/data/folder-sync.md`）
+    #[serde(default, alias = "manual_sync_projects")]
+    pub manual_sync_projects: Vec<String>,
 }
 
 // `partially` forwards serde attributes to Option-wrapped fields. A missing
@@ -167,6 +172,7 @@ impl Default for Settings {
             task_view: "list".to_string(),
             search_query: String::new(),
             recent_task_destinations: vec![],
+            manual_sync_projects: vec![],
         }
     }
 }

@@ -139,7 +139,12 @@ where
     if users.iter().all(|user| user.deleted) {
         let now = chrono::Utc::now();
         let user_id = resolve_primary_user_id(&users, &accounts).unwrap_or_default();
-        let handle_id = build_unique_user_handle(&users, DEFAULT_LOCAL_USER_HANDLE_BASE);
+        // 端末ごとに別のハンドルにする（同期フォルダで別の端末の②を取り込んだとき重ならないため）
+        let base = format!(
+            "{DEFAULT_LOCAL_USER_HANDLE_BASE}_{}",
+            &user_id.to_string()[..8]
+        );
+        let handle_id = build_unique_user_handle(&users, &base);
 
         let default_user = User {
             id: user_id,

@@ -240,6 +240,13 @@ impl Platform for DesktopPlatform {
             .map(|f| FileHandle::Path(f.path().to_path_buf())))
     }
 
+    async fn pick_folder(&self) -> PlatformResult<Option<std::path::PathBuf>> {
+        Ok(rfd::AsyncFileDialog::new()
+            .pick_folder()
+            .await
+            .map(|folder| folder.path().to_path_buf()))
+    }
+
     async fn save_file(&self, suggested_name: &str) -> PlatformResult<Option<FileHandle>> {
         Ok(rfd::AsyncFileDialog::new()
             .set_file_name(suggested_name)

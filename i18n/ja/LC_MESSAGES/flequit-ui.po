@@ -2541,3 +2541,163 @@ msgstr "復旧鍵"
 msgctxt "Settings"
 msgid "I have written it down"
 msgstr "書き留めた"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Join as {0}"
+msgstr "{0} として参加"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Sync folder"
+msgstr "同期フォルダ"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Choose a folder that your cloud storage keeps in sync, such as Dropbox or OneDrive. Your other devices that use the same folder receive your projects. Changes are signed, and unverified ones are held back."
+msgstr "Dropbox や OneDrive など、クラウドストレージが同期するフォルダを選びます。同じフォルダを使う自分の他の端末にプロジェクトが届きます。変更には署名が付き、確かめられない変更は取り込みません。"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Sync folders are not available on this device yet."
+msgstr "この端末ではまだ同期フォルダを使えません。"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Sync now"
+msgstr "今すぐ同期"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Stop using this folder"
+msgstr "このフォルダを使うのをやめる"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Last sync: {0} changes added, {1} held back. Some changes made during the sync will be added next time."
+msgstr "前回の同期: {0} 件を取り込み、{1} 件を保留しました。同期中の変更の一部は次回取り込みます。"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Last sync: {0} changes added, {1} held back."
+msgstr "前回の同期: {0} 件を取り込み、{1} 件を保留しました。"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Sync only when I press Sync now"
+msgstr "「今すぐ同期」を押したときだけ同期する"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Choose a sync folder"
+msgstr "同期フォルダを選ぶ"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "This folder already has data from another device. To share it, join as that user, then approve this device on the other one."
+msgstr "このフォルダには他の端末のデータがあります。共有するには、そのユーザーとして参加し、もう一方の端末でこの端末を承認してください。"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Use for my own data"
+msgstr "自分のデータに使う"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Cancel"
+msgstr "キャンセル"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Changes held back"
+msgstr "保留中の変更"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "{0} changes from other devices could not be verified and were not added. They are checked again on every sync, for example after a device is approved."
+msgstr "他の端末からの {0} 件の変更は確かめられなかったため、取り込んでいません。端末を承認した後など、同期のたびに確かめ直します。"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Discard held-back changes"
+msgstr "保留中の変更を破棄"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Code: {0}"
+msgstr "コード: {0}"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Approve {0}"
+msgstr "{0} を承認"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Reject {0}"
+msgstr "{0} を拒否"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "This device"
+msgstr "この端末"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Another device"
+msgstr "他の端末"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "{0} · revoked"
+msgstr "{0}・失効済み"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Revoke {0}"
+msgstr "{0} を失効"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Waiting for approval"
+msgstr "承認待ち"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "On one of your other devices, open Settings > Account and approve this device if it shows the same code."
+msgstr "自分の他の端末で 設定 > アカウント を開き、同じコードが表示されていればこの端末を承認してください。"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Confirmation code {0}"
+msgstr "確認コード {0}"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "If you have no other device, enter your recovery key."
+msgstr "他に端末が無いときは、復旧鍵を入力してください。"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Recovery key to approve this device"
+msgstr "この端末を承認する復旧鍵"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Approve with the recovery key"
+msgstr "復旧鍵で承認"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Devices waiting for approval"
+msgstr "承認待ちの端末"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Approve only if the code matches the one on the new device."
+msgstr "新しい端末と同じコードのときだけ承認してください。"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "Keys"
+msgstr "鍵"

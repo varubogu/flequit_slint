@@ -70,6 +70,21 @@ impl fmt::Debug for PublicKey {
     }
 }
 
+/// 端末を承認するときに 2 台の画面で見比べる確認コード（6 桁 × 2 組）
+///
+/// ②の起点（指紋）と新しい端末の公開鍵から作るので、どちらかが別物なら一致しない。
+pub fn confirmation_code(root: &KeyId, public_key: &PublicKey) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(b"flequit/confirmation/v1\0");
+    hasher.update(root.0);
+    hasher.update(public_key.as_bytes());
+    let digest = hasher.finalize();
+    let mut value = [0u8; 8];
+    value.copy_from_slice(&digest[..8]);
+    let number = u64::from_be_bytes(value) % 1_000_000_000_000;
+    format!("{:06} {:06}", number / 1_000_000, number % 1_000_000)
+}
+
 /// 秘密鍵。中身は表示しない。手放すとメモリから消える（`ed25519-dalek` の zeroize）
 pub struct SecretKey(SigningKey);
 

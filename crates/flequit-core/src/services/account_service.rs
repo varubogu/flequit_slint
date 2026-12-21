@@ -151,8 +151,37 @@ pub struct SigningSetup {
     pub recovery_code: String,
 }
 
+/// 登録に端末鍵の公開鍵を記録する
+async fn set_registration_public_key<R>(
+    repositories: &R,
+    registration: &AccountUser,
+    public_key: &str,
+) -> Result<(), ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    let mut account = initialization_service::load_current_account(repositories)
+        .await?
+        .ok_or_else(|| ServiceError::NotFound("No current account".to_string()))?;
+    let now = Utc::now();
+    for entry in account.users.iter_mut() {
+        if entry.device_id == registration.device_id {
+            entry.public_key = Some(public_key.to_string());
+            entry.updated_at = now;
+        }
+    }
+    account.updated_at = now;
+    repositories
+        .accounts()
+        .save(&account, &registration.user_id, &now)
+        .await?;
+    Ok(())
+}
+
 /// 現在の①の既定の②と、その登録
-async fn primary_registration<R>(repositories: &R) -> Result<(AccountUser, User), ServiceError>
+pub(crate) async fn primary_registration<R>(
+    repositories: &R,
+) -> Result<(AccountUser, User), ServiceError>
 where
     R: InfrastructureRepositoriesTrait + Send + Sync,
 {
@@ -207,6 +236,7 @@ where
     user.updated_at = now;
     user.updated_by = user.id;
     repositories.users().save(&user, &user.id, &now).await?;
+    set_registration_public_key(repositories, &registration, &identity.device_public_key).await?;
     repositories.activate_device_key(&registration.device_id, store)?;
     Ok(SigningSetup {
         fingerprint: identity.fingerprint,

@@ -5,6 +5,7 @@ import { SettingsState } from "../../globals/settings.slint";
 import { FailedSyncChangeItem } from "../../globals/types.slint";
 import { DialogButton } from "../../components/dialog-button.slint";
 import { FieldLabel, SectionTitle } from "settings-controls.slint";
+import { FolderSyncSection } from "folder-sync-settings.slint";
 
 component CountRow inherits Rectangle {
     in property <string> label;
@@ -98,6 +99,8 @@ export component DataSyncSettings inherits Rectangle {
         spacing: Theme.space-xl;
         alignment: start;
         SectionTitle { text: @tr("Settings" => "Data sync"); }
+
+        FolderSyncSection { }
         Text {
             text: @tr("Settings" => "Changes are saved on this device first and then added to the sync history in the background.");
             color: Theme.text-muted;

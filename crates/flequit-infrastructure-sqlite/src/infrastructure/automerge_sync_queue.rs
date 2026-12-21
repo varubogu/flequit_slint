@@ -317,6 +317,23 @@ impl AutomergeSyncQueueLocalSqliteRepository {
             .map_err(db_error)
     }
 
+    /// `document_key` の文書へまだ反映していない行の数（`txn` の中で数える）
+    ///
+    /// 同期フォルダから取り込んだ内容で SQLite を作り直す直前に、その文書への新しい書き込みが
+    /// 割り込んでいないかを確かめるために使う。
+    pub async fn count_pending_for_document_with_txn(
+        &self,
+        txn: &sea_orm::DatabaseTransaction,
+        document_key: &str,
+    ) -> Result<u64, RepositoryError> {
+        SyncQueueEntity::find()
+            .filter(Column::Status.eq(SyncQueueStatus::Pending.as_str()))
+            .filter(Column::DocumentKey.eq(document_key))
+            .count(txn)
+            .await
+            .map_err(db_error)
+    }
+
     /// 1 行を取得する（診断・テスト用）
     pub async fn find_by_id(&self, id: i64) -> Result<Option<Model>, RepositoryError> {
         let db_manager = self.db_manager.read().await;

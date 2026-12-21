@@ -50,6 +50,20 @@ impl SigningState {
         Some(heads)
     }
 
+    /// 他の端末へ渡す前に呼ぶ。この鍵の記録がまだ無い文書なら、今の先頭を引き受ける
+    /// （署名の鍵を作る前に書いた変更を、署名付きで渡せるようにする）
+    pub fn ensure_adopted(&self, document: &Document) {
+        let Some(key) = self.key() else {
+            return;
+        };
+        if !is_signable(&document.doc_type) {
+            return;
+        }
+        if let Err(error) = adopt_if_first(&key, document, &document.heads()) {
+            tracing::error!(document = %document.doc_type.filename(), %error, "could not record the adoption of earlier changes");
+        }
+    }
+
     /// 反映の後に呼ぶ。`before` は [`Self::before_apply`] の戻り値
     pub fn after_apply(&self, document: &Document, before: Option<Vec<ChangeHash>>) {
         let (Some(before), Some(key)) = (before, self.key()) else {

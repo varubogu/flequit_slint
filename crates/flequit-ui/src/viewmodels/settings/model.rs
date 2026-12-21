@@ -293,6 +293,8 @@ pub struct UserSettings {
     pub search_query: String,
     /// Task lists recently used as the quick-add destination, newest first.
     pub recent_add_targets: Vec<String>,
+    /// Projects whose sync-folder sync waits for "Sync now"; the rest sync immediately.
+    pub manual_sync_projects: Vec<String>,
     /// How the task list shows its tasks, restored at startup.
     pub task_view: TaskView,
 }
@@ -337,6 +339,7 @@ impl Default for UserSettings {
             background_color: "default".to_string(),
             search_query: String::new(),
             recent_add_targets: Vec::new(),
+            manual_sync_projects: Vec::new(),
             task_view: TaskView::List,
         }
     }

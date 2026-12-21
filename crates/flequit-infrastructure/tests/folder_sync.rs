@@ -1,0 +1,301 @@
+//! 同期フォルダによる同期の統合テスト: 2 台の端末が 1 つのフォルダで同期する
+//!
+//! 設計: `docs/ja/develop/design/data/folder-sync.md`
+
+use std::collections::{HashMap, HashSet};
+use std::error::Error;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use chrono::Utc;
+use flequit_core::facades::{account_facades, initialization_facades};
+use flequit_core::ports::signing::SecretStore;
+use flequit_infrastructure::{InfrastructureRepositories, UnifiedConfig};
+use flequit_model::models::task_projects::project::Project;
+use flequit_model::types::id_types::{ProjectId, UserId};
+use flequit_repository::repositories::base_repository_trait::Repository;
+use flequit_testing::TestPathGenerator;
+
+type TestResult = Result<(), Box<dyn Error>>;
+
+#[derive(Default)]
+struct MemoryStore(Mutex<HashMap<String, Vec<u8>>>);
+
+impl SecretStore for MemoryStore {
+    fn read_secret(&self, name: &str) -> Result<Option<Vec<u8>>, String> {
+        Ok(self.0.lock().unwrap().get(name).cloned())
+    }
+    fn write_secret(&self, name: &str, secret: &[u8]) -> Result<(), String> {
+        self.0
+            .lock()
+            .unwrap()
+            .insert(name.to_string(), secret.to_vec());
+        Ok(())
+    }
+}
+
+struct Device {
+    repositories: InfrastructureRepositories,
+    store: MemoryStore,
+}
+
+async fn device(dir: &Path) -> Result<Device, Box<dyn Error>> {
+    std::fs::create_dir_all(dir)?;
+    let automerge_dir = TestPathGenerator::create_automerge_dir(dir)?;
+    let config = UnifiedConfig::new(true, true, true)
+        .with_storage_paths(dir.join("flequit.sqlite"), automerge_dir);
+    let repositories = InfrastructureRepositories::setup_with_sqlite_and_automerge(config).await?;
+    initialization_facades::load_current_account(&repositories).await?;
+    Ok(Device {
+        repositories,
+        store: MemoryStore::default(),
+    })
+}
+
+impl Device {
+    async fn sync(
+        &self,
+    ) -> Result<flequit_core::ports::folder_sync::FolderSyncReport, Box<dyn Error>> {
+        Ok(account_facades::sync_folder_now(&self.repositories, &HashSet::new(), true).await?)
+    }
+
+    async fn primary_user(&self) -> Result<UserId, Box<dyn Error>> {
+        Ok(
+            initialization_facades::load_current_account(&self.repositories)
+                .await?
+                .expect("an account")
+                .primary_user()
+                .expect("a user")
+                .user_id,
+        )
+    }
+
+    async fn project_owned_by(&self, user: UserId) -> Result<Option<Project>, Box<dyn Error>> {
+        Ok(self
+            .repositories
+            .projects
+            .find_all()
+            .await?
+            .into_iter()
+            .find(|project| project.owner_id == Some(user)))
+    }
+
+    async fn rename(&self, project: &Project, name: &str) -> TestResult {
+        let user = self.primary_user().await?;
+        let mut renamed = project.clone();
+        renamed.name = name.to_string();
+        renamed.updated_by = user;
+        renamed.updated_at = Utc::now();
+        self.repositories
+            .projects
+            .save(&renamed, &user, &Utc::now())
+            .await?;
+        Ok(())
+    }
+
+    async fn project_name(&self, id: &ProjectId) -> Result<Option<String>, Box<dyn Error>> {
+        Ok(self
+            .repositories
+            .projects
+            .find_by_id(id)
+            .await?
+            .map(|project| project.name))
+    }
+}
+
+fn dirs(case: &str) -> Result<(PathBuf, PathBuf, PathBuf), Box<dyn Error>> {
+    let base = TestPathGenerator::generate_test_dir(file!(), case);
+    let folder = base.join("shared");
+    std::fs::create_dir_all(&folder)?;
+    Ok((base.join("a"), base.join("b"), folder))
+}
+
+/// A が鍵を作って同期フォルダを決め、B が参加して A が承認するまで
+async fn paired(case: &str) -> Result<(Device, Device, PathBuf, UserId), Box<dyn Error>> {
+    let (a_dir, b_dir, folder) = dirs(case)?;
+    let a = device(&a_dir).await?;
+    let b = device(&b_dir).await?;
+    account_facades::set_up_signing(&a.repositories, &a.store).await?;
+    account_facades::set_sync_folder(&a.repositories, Some(folder.clone())).await?;
+    let user = a.primary_user().await?;
+    a.sync().await?;
+
+    let candidates = account_facades::folder_users(&b.repositories, &folder).await?;
+    assert_eq!(
+        candidates.iter().map(|c| c.user_id).collect::<Vec<_>>(),
+        [user]
+    );
+    let code_on_b =
+        account_facades::join_folder_user(&b.repositories, &b.store, folder.clone(), &user, "B")
+            .await?;
+    let status = account_facades::folder_sync_status(&b.repositories).await?;
+    assert!(
+        status.awaiting_approval,
+        "B waits for approval after joining"
+    );
+    assert_eq!(
+        status.confirmation_code.as_deref(),
+        Some(code_on_b.as_str())
+    );
+
+    a.sync().await?;
+    let pending = account_facades::pending_devices(&a.repositories).await?;
+    assert_eq!(pending.len(), 1);
+    assert_eq!(
+        pending[0].confirmation_code, code_on_b,
+        "both screens show the same code"
+    );
+    account_facades::approve_device(&a.repositories, &pending[0].device_id).await?;
+    assert!(
+        account_facades::pending_devices(&a.repositories)
+            .await?
+            .is_empty()
+    );
+    a.sync().await?;
+    b.sync().await?;
+    assert!(
+        !account_facades::folder_sync_status(&b.repositories)
+            .await?
+            .awaiting_approval,
+        "B's key is approved once A's profile arrives"
+    );
+    Ok((a, b, folder, user))
+}
+
+#[tokio::test]
+async fn two_devices_sync_a_project_both_ways_after_approval() -> TestResult {
+    let (a, b, _folder, user) = paired("both_ways").await?;
+
+    let project = a.project_owned_by(user).await?.expect("A's project");
+    assert_eq!(
+        b.project_name(&project.id).await?.as_deref(),
+        Some(project.name.as_str()),
+        "B receives A's project"
+    );
+    assert_eq!(
+        b.primary_user().await?,
+        user,
+        "B now works as the shared user"
+    );
+
+    a.rename(&project, "From A").await?;
+    a.sync().await?;
+    b.sync().await?;
+    assert_eq!(
+        b.project_name(&project.id).await?.as_deref(),
+        Some("From A")
+    );
+
+    let on_b = b
+        .repositories
+        .projects
+        .find_by_id(&project.id)
+        .await?
+        .expect("project on B");
+    b.rename(&on_b, "From B").await?;
+    let report = b.sync().await?;
+    assert!(report.sent_documents > 0);
+    let report = a.sync().await?;
+    assert_eq!(
+        a.project_name(&project.id).await?.as_deref(),
+        Some("From B")
+    );
+    assert_eq!(
+        report.quarantined_changes, 0,
+        "B's signed change is accepted"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_device_that_is_not_approved_has_its_changes_held_back() -> TestResult {
+    let (a_dir, b_dir, folder) = dirs("unapproved")?;
+    let a = device(&a_dir).await?;
+    let b = device(&b_dir).await?;
+    account_facades::set_up_signing(&a.repositories, &a.store).await?;
+    account_facades::set_sync_folder(&a.repositories, Some(folder.clone())).await?;
+    let user = a.primary_user().await?;
+    a.sync().await?;
+    account_facades::join_folder_user(&b.repositories, &b.store, folder.clone(), &user, "B")
+        .await?;
+    // A はまだ承認していない。B は A のプロジェクトを受け取れない（A の変更は受け取れる）
+    b.sync().await?;
+    let project = a.project_owned_by(user).await?.expect("A's project");
+    let on_b = b
+        .repositories
+        .projects
+        .find_by_id(&project.id)
+        .await?
+        .expect("B received A's project");
+    b.rename(&on_b, "Sneaky").await?;
+    b.sync().await?;
+
+    let report = a.sync().await?;
+    assert_ne!(
+        a.project_name(&project.id).await?.as_deref(),
+        Some("Sneaky")
+    );
+    assert!(
+        report.quarantined_changes > 0,
+        "the unapproved change is held back"
+    );
+    assert!(!account_facades::quarantined_changes(&a.repositories)?.is_empty());
+
+    // 承認すると、隔離していた変更を確かめ直して取り込む
+    let pending = account_facades::pending_devices(&a.repositories).await?;
+    account_facades::approve_device(&a.repositories, &pending[0].device_id).await?;
+    let report = a.sync().await?;
+    assert_eq!(
+        a.project_name(&project.id).await?.as_deref(),
+        Some("Sneaky")
+    );
+    assert_eq!(report.quarantined_changes, 0);
+    assert!(account_facades::quarantined_changes(&a.repositories)?.is_empty());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_lost_device_can_be_replaced_with_the_recovery_key_and_revoked() -> TestResult {
+    let (a_dir, b_dir, folder) = dirs("recovery")?;
+    let a = device(&a_dir).await?;
+    let setup = account_facades::set_up_signing(&a.repositories, &a.store).await?;
+    account_facades::set_sync_folder(&a.repositories, Some(folder.clone())).await?;
+    let user = a.primary_user().await?;
+    a.sync().await?;
+
+    // A を失くした: B は復旧鍵で自分を承認する
+    let b = device(&b_dir).await?;
+    account_facades::join_folder_user(&b.repositories, &b.store, folder.clone(), &user, "B")
+        .await?;
+    assert!(
+        account_facades::approve_with_recovery(&b.repositories, "AAAA-BBBB")
+            .await
+            .is_err()
+    );
+    account_facades::approve_with_recovery(&b.repositories, &setup.recovery_code).await?;
+    assert!(
+        !account_facades::folder_sync_status(&b.repositories)
+            .await?
+            .awaiting_approval
+    );
+
+    // B から A の鍵を失効させる
+    let keys = account_facades::device_keys(&b.repositories).await?;
+    let lost = keys
+        .iter()
+        .find(|key| key.role == "device" && !key.this_device)
+        .expect("A's key");
+    account_facades::revoke_device(&b.repositories, &lost.key_id).await?;
+    let keys = account_facades::device_keys(&b.repositories).await?;
+    assert!(
+        keys.iter()
+            .any(|key| key.key_id == lost.key_id && key.revoked)
+    );
+    let mine = keys.iter().find(|key| key.this_device).expect("B's key");
+    assert!(
+        account_facades::revoke_device(&b.repositories, &mine.key_id)
+            .await
+            .is_err()
+    );
+    Ok(())
+}

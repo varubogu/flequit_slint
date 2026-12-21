@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import UIKit
 import UniformTypeIdentifiers
 import UserNotifications
@@ -401,4 +402,76 @@ enum LifecycleForwarder {
             forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: nil
         ) { _ in flequit_ios_lifecycle_event(lifecycleLowMemory) }
     }
+}
+
+// MARK: - Keychain (signing keys and other secrets)
+//
+// Generic-password items under one service, readable only on this device
+// after its first unlock. Rust never writes secrets to a file.
+
+private let keychainService = "com.varubogu.flequit"
+private let keychainNotFound: Int32 = 2
+
+private func keychainQuery(_ name: String) -> [String: Any] {
+    [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: keychainService,
+        kSecAttrAccount as String: name,
+    ]
+}
+
+@_cdecl("flequit_ios_read_secret")
+public func flequitIosReadSecret(
+    _ name: UnsafePointer<CChar>?,
+    _ outBytes: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?,
+    _ outLength: UnsafeMutablePointer<Int>?
+) -> Int32 {
+    guard let text = string(from: name), let outBytes, let outLength else { return bridgeFailed }
+    var query = keychainQuery(text)
+    query[kSecReturnData as String] = true
+    query[kSecMatchLimit as String] = kSecMatchLimitOne
+    var item: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &item)
+    if status == errSecItemNotFound { return keychainNotFound }
+    guard status == errSecSuccess, let data = item as? Data else {
+        NSLog("flequit: keychain read failed: \(status)")
+        return bridgeFailed
+    }
+    // Rust copies out of this buffer and then calls `flequit_ios_free`.
+    let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: max(data.count, 1))
+    data.copyBytes(to: buffer, count: data.count)
+    outBytes.pointee = buffer
+    outLength.pointee = data.count
+    return bridgeOK
+}
+
+@_cdecl("flequit_ios_write_secret")
+public func flequitIosWriteSecret(
+    _ name: UnsafePointer<CChar>?,
+    _ bytes: UnsafePointer<UInt8>?,
+    _ length: Int
+) -> Int32 {
+    guard let text = string(from: name), let bytes else { return bridgeFailed }
+    let data = Data(bytes: bytes, count: length)
+    SecItemDelete(keychainQuery(text) as CFDictionary)
+    var item = keychainQuery(text)
+    item[kSecValueData as String] = data
+    item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+    let status = SecItemAdd(item as CFDictionary, nil)
+    guard status == errSecSuccess else {
+        NSLog("flequit: keychain write failed: \(status)")
+        return bridgeFailed
+    }
+    return bridgeOK
+}
+
+@_cdecl("flequit_ios_delete_secret")
+public func flequitIosDeleteSecret(_ name: UnsafePointer<CChar>?) -> Int32 {
+    guard let text = string(from: name) else { return bridgeFailed }
+    let status = SecItemDelete(keychainQuery(text) as CFDictionary)
+    guard status == errSecSuccess || status == errSecItemNotFound else {
+        NSLog("flequit: keychain delete failed: \(status)")
+        return bridgeFailed
+    }
+    return bridgeOK
 }

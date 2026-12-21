@@ -567,3 +567,42 @@ export struct AccountUserItem {
     // The default user: new projects and tasks are written as this one.
     primary: bool,
 }
+
+// A user found in a chosen sync folder, offered to join from this device.
+export struct FolderUserItem {
+    user-id: string,
+    display-name: string,
+    fingerprint: string,
+}
+
+// Another device asking to be approved for the default user.
+export struct PendingDeviceItem {
+    device-id: string,
+    device-name: string,
+    // Compared with the code on the asking device before approving.
+    code: string,
+}
+
+// One key in the default user's key list.
+export struct DeviceKeyItem {
+    key-id: string,
+    fingerprint: string,
+    // "device", "server" or "recovery".
+    role: string,
+    revoked: bool,
+    this-device: bool,
+}
+
+// A change held back because it could not be verified.
+export struct QuarantineItem {
+    document: string,
+    // "unsigned", "rejected" or "missing_dependency".
+    reason: string,
+}
+
+// A project and whether it syncs only on "Sync now".
+export struct SyncProjectItem {
+    project-id: string,
+    name: string,
+    manual: bool,
+}

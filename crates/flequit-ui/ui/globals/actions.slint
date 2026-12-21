@@ -165,6 +165,21 @@ export global Actions {
     callback set-up-signing();
     // The recovery key has been written down; forget it.
     callback dismiss-recovery-code();
+    // --- Sync folder ---
+    callback choose-sync-folder();
+    // Use the picked folder for this device's own default user.
+    callback use-folder-as-mine();
+    // Join the picked folder as one of the users already in it.
+    callback join-folder-user(string /* user_id */);
+    callback cancel-folder-choice();
+    callback clear-sync-folder();
+    callback sync-folder-now();
+    callback set-project-manual-sync(string /* project_id */, bool /* manual */);
+    callback approve-device(string /* device_id */);
+    callback reject-device(string /* device_id */);
+    callback approve-with-recovery(string /* recovery_code */);
+    callback revoke-device-key(string /* key_id */);
+    callback discard-quarantined();
     // Re-reads the Automerge sync queue into the data sync settings.
     callback refresh-sync-status();
     // Puts failed sync changes back in the queue, keeping the apply order intact.

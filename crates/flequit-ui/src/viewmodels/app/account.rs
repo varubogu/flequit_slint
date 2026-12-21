@@ -163,7 +163,7 @@ fn item(registered: &RegisteredUser, primary: bool) -> AccountUserItem {
 }
 
 /// The OS credential store, reached through `flequit-platform`. Secrets never go to a file.
-struct PlatformSecretStore(Arc<dyn Platform>);
+pub(super) struct PlatformSecretStore(pub(super) Arc<dyn Platform>);
 
 impl SecretStore for PlatformSecretStore {
     fn read_secret(&self, name: &str) -> Result<Option<Vec<u8>>, String> {
