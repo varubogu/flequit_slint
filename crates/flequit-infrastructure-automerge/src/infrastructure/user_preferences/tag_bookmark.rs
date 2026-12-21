@@ -11,8 +11,8 @@ use tokio::sync::Mutex;
 /// Automerge実装のタグブックマークリポジトリ
 ///
 /// ユーザー設定としてタグブックマークを管理します。
-/// DocumentType::Userを使用して、Userドキュメント内の
-/// `user_preferences/tag_bookmarks/{project_id}/{tag_id}`パスに保存します。
+/// ②ごとの個人設定の文書（`DocumentType::Preferences`、`preferences_{user_id}.automerge`）の
+/// `tag_bookmarks/{project_id}/{tag_id}` に保存します。
 #[derive(Debug, Clone)]
 pub struct TagBookmarkLocalAutomergeRepository {
     document_manager: Arc<Mutex<DocumentManager>>,
@@ -35,10 +35,8 @@ impl TagBookmarkLocalAutomergeRepository {
 
     /// Automergeドキュメント内のパスを生成
     /// パス: user_preferences/{user_id}/tag_bookmarks/{project_id}/{tag_id}
-    fn get_bookmark_path(user_id: &UserId, project_id: &ProjectId, tag_id: &TagId) -> Vec<String> {
+    fn get_bookmark_path(project_id: &ProjectId, tag_id: &TagId) -> Vec<String> {
         vec![
-            "user_preferences".to_string(),
-            user_id.to_string(),
             "tag_bookmarks".to_string(),
             project_id.to_string(),
             tag_id.to_string(),
@@ -46,33 +44,27 @@ impl TagBookmarkLocalAutomergeRepository {
     }
 
     /// プロジェクト内の全ブックマークのパスを取得
-    fn get_project_bookmarks_path(user_id: &UserId, project_id: &ProjectId) -> Vec<String> {
-        vec![
-            "user_preferences".to_string(),
-            user_id.to_string(),
-            "tag_bookmarks".to_string(),
-            project_id.to_string(),
-        ]
+    fn get_project_bookmarks_path(project_id: &ProjectId) -> Vec<String> {
+        vec!["tag_bookmarks".to_string(), project_id.to_string()]
     }
 
     /// ユーザーの全ブックマークのパスを取得
-    fn get_user_bookmarks_path(user_id: &UserId) -> Vec<String> {
-        vec![
-            "user_preferences".to_string(),
-            user_id.to_string(),
-            "tag_bookmarks".to_string(),
-        ]
+    fn get_user_bookmarks_path() -> Vec<String> {
+        vec!["tag_bookmarks".to_string()]
     }
 
     /// ブックマークを作成
     pub async fn create(&self, bookmark: &TagBookmark) -> Result<(), RepositoryError> {
-        let path =
-            Self::get_bookmark_path(&bookmark.user_id, &bookmark.project_id, &bookmark.tag_id);
+        let path = Self::get_bookmark_path(&bookmark.project_id, &bookmark.tag_id);
         let path_refs: Vec<&str> = path.iter().map(|s| s.as_str()).collect();
 
         let mut manager = self.document_manager.lock().await;
         manager
-            .save_data_at_nested_path(&DocumentType::User, &path_refs, bookmark)
+            .save_data_at_nested_path(
+                &DocumentType::Preferences(bookmark.user_id),
+                &path_refs,
+                bookmark,
+            )
             .await
             .map_err(|e| RepositoryError::AutomergeError(e.to_string()))
     }
@@ -84,12 +76,15 @@ impl TagBookmarkLocalAutomergeRepository {
         project_id: &ProjectId,
         tag_id: &TagId,
     ) -> Result<Option<TagBookmark>, RepositoryError> {
-        let path = Self::get_bookmark_path(user_id, project_id, tag_id);
+        let path = Self::get_bookmark_path(project_id, tag_id);
         let path_refs: Vec<&str> = path.iter().map(|s| s.as_str()).collect();
 
         let mut manager = self.document_manager.lock().await;
         manager
-            .load_data_at_nested_path::<TagBookmark>(&DocumentType::User, &path_refs)
+            .load_data_at_nested_path::<TagBookmark>(
+                &DocumentType::Preferences(*user_id),
+                &path_refs,
+            )
             .await
             .map_err(|e| RepositoryError::AutomergeError(e.to_string()))
     }
@@ -100,14 +95,14 @@ impl TagBookmarkLocalAutomergeRepository {
         user_id: &UserId,
         project_id: &ProjectId,
     ) -> Result<Vec<TagBookmark>, RepositoryError> {
-        let path = Self::get_project_bookmarks_path(user_id, project_id);
+        let path = Self::get_project_bookmarks_path(project_id);
         let path_refs: Vec<&str> = path.iter().map(|s| s.as_str()).collect();
 
         let mut manager = self.document_manager.lock().await;
 
         // プロジェクトのブックマークMapを取得（以前の削除が残した null は読み飛ばす）
         let bookmarks_map: Option<std::collections::HashMap<String, Option<TagBookmark>>> = manager
-            .load_data_at_nested_path(&DocumentType::User, &path_refs)
+            .load_data_at_nested_path(&DocumentType::Preferences(*user_id), &path_refs)
             .await
             .map_err(|e| RepositoryError::AutomergeError(e.to_string()))?;
 
@@ -126,7 +121,7 @@ impl TagBookmarkLocalAutomergeRepository {
         &self,
         user_id: &UserId,
     ) -> Result<Vec<TagBookmark>, RepositoryError> {
-        let path = Self::get_user_bookmarks_path(user_id);
+        let path = Self::get_user_bookmarks_path();
         let path_refs: Vec<&str> = path.iter().map(|s| s.as_str()).collect();
 
         let mut manager = self.document_manager.lock().await;
@@ -138,7 +133,7 @@ impl TagBookmarkLocalAutomergeRepository {
                 std::collections::HashMap<String, Option<TagBookmark>>,
             >,
         > = manager
-            .load_data_at_nested_path(&DocumentType::User, &path_refs)
+            .load_data_at_nested_path(&DocumentType::Preferences(*user_id), &path_refs)
             .await
             .map_err(|e| RepositoryError::AutomergeError(e.to_string()))?;
 
@@ -168,12 +163,12 @@ impl TagBookmarkLocalAutomergeRepository {
         project_id: &ProjectId,
         tag_id: &TagId,
     ) -> Result<(), RepositoryError> {
-        let path = Self::get_bookmark_path(user_id, project_id, tag_id);
+        let path = Self::get_bookmark_path(project_id, tag_id);
         let path_refs: Vec<&str> = path.iter().map(|s| s.as_str()).collect();
 
         let mut manager = self.document_manager.lock().await;
         manager
-            .delete_data_at_nested_path(&DocumentType::User, &path_refs)
+            .delete_data_at_nested_path(&DocumentType::Preferences(*user_id), &path_refs)
             .await
             .map_err(|e| RepositoryError::AutomergeError(e.to_string()))?;
         Ok(())

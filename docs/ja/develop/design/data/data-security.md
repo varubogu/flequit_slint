@@ -62,7 +62,8 @@ Flequit における包括的なデータセキュリティ設計。データ盗
 ├── logs/
 └── automerge/
     ├── account.automerge
-    ├── user.automerge
+    ├── profile_<user-id>.automerge     # ②のプロフィール（共有する）
+    ├── preferences_<user-id>.automerge # ②の個人設定（自分の端末どうしだけ）
     ├── project_<project-id1>.automerge
     └── project_<project-id2>.automerge
 ```
