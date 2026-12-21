@@ -34,6 +34,13 @@ dirs = "7"
 # Error handling
 thiserror = "2"
 
+# Change signatures (docs/ja/develop/design/data/change-signatures.md)
+ed25519-dalek = "3"
+getrandom = "0.3"
+sha2 = "0.10"
+base64 = "0.22"
+hex = "0.4"
+
 # Partial update support
 partially = { version = "0.2.1", features = ["derive"] }
 
