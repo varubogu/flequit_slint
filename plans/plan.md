@@ -476,7 +476,13 @@
       書いていた）。②のプロフィールの書き換えを、この端末に登録した②に限る（`user_facades::update_user`）
 - [x] 署名の記録の形を決める（`docs/ja/develop/design/data/change-signatures.md`。文書ごと・鍵ごとの追記だけのファイルに、
       反映 1 回分の変更のハッシュを連番と直前の記録のハッシュで鎖にして署名する）
-- [ ] 鍵（端末鍵・復旧鍵）、鍵の一覧、署名と検証。他の人との共有より前
+- [x] 署名の中核（`flequit-infrastructure-automerge/src/signatures/`）: Ed25519 の鍵と鍵 ID、記録と鍵の一覧の項目の
+      形式（署名するバイト列・JSON）、記録のファイルの読み書きと鎖の確認、鍵の一覧の評価（承認の連鎖・失効の cutoff）、
+      記録からの名乗りの検証
+- [ ] 秘密鍵の保存: `flequit-platform` に資格情報ストア（`Capability::CredentialStore`）。②を登録するときに端末鍵を作り、
+      ②を作るときに復旧鍵を作って 1 度だけ表示する
+- [ ] 書き込み: 同期キューのワーカーが Automerge へ反映した後、自分が作った変更のハッシュを記録に追記する
+- [ ] 取り込み: 他の端末の変更をマージする前に検証し、作成者・役割・依存関係を確かめ、満たさない変更を隔離する（#48 と一緒に）
 - [x] 役割の名前を設計書に揃える（`MemberRole`: owner / editor / viewer / commenter。以前の admin・member は editor として読む）
 - [x] `user.automerge` を②ごとの `profile_{user_id}.automerge`（共有するプロフィール。鍵の一覧の置き場）と
       `preferences_{user_id}.automerge`（その②の端末どうしだけで同期する個人設定）に分ける。起動時に移し替え、
