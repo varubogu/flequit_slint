@@ -5,6 +5,7 @@
 use partially::Partial;
 use serde::{Deserialize, Serialize};
 
+use super::calendar_feed::CalendarFeed;
 use super::custom_due_filter::CustomDueFilter;
 use super::datetime_format::DateTimeFormat;
 use super::due_date_buttons::DueDateButtons;
@@ -111,6 +112,9 @@ pub struct Settings {
     /// 他の人と共有しているプロジェクトの共有フォルダ（プロジェクト ID → フォルダ）。端末ごと
     #[serde(default, alias = "shared_project_folders")]
     pub shared_project_folders: std::collections::BTreeMap<String, String>,
+    /// 外部カレンダー用の `.ics` の書き出し。端末ごと
+    #[serde(default, alias = "calendar_feeds")]
+    pub calendar_feeds: Vec<CalendarFeed>,
 }
 
 // `partially` forwards serde attributes to Option-wrapped fields. A missing
@@ -177,6 +181,7 @@ impl Default for Settings {
             recent_task_destinations: vec![],
             manual_sync_projects: vec![],
             shared_project_folders: Default::default(),
+            calendar_feeds: vec![],
         }
     }
 }

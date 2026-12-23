@@ -1,0 +1,115 @@
+import { LineEdit } from "std-widgets.slint";
+import { Theme } from "../../globals/theme.slint";
+import { Layout } from "../../globals/layout.slint";
+import { Actions } from "../../globals/actions.slint";
+import { AppState } from "../../globals/app-state.slint";
+import { SettingsState } from "../../globals/settings.slint";
+import { CalendarFeedItem, CalendarFeedProblem } from "../../globals/types.slint";
+import { DialogButton } from "../../components/dialog-button.slint";
+import { FieldLabel } from "settings-controls.slint";
+
+component Note inherits Text {
+    color: Theme.text-muted;
+    font-size: Theme.font-size-sm;
+    wrap: word-wrap;
+}
+
+component FeedRow inherits Rectangle {
+    in property <CalendarFeedItem> feed;
+    in property <bool> can-use-search;
+
+    border-radius: Theme.radius-md;
+    background: Theme.surface;
+
+    VerticalLayout {
+        padding: Theme.space-md;
+        spacing: Theme.space-sm;
+        Text {
+            text: root.feed.name;
+            color: Theme.text;
+            font-size: Theme.font-size-base;
+            font-weight: 600;
+            overflow: elide;
+        }
+        Note {
+            text: root.feed.query == ""
+                ? @tr("Settings" => "All tasks")
+                : @tr("Settings" => "Search: {0}", root.feed.query);
+        }
+        Note { text: root.feed.file; }
+        Note {
+            color: root.feed.problem == CalendarFeedProblem.condition || root.feed.problem == CalendarFeedProblem.write
+                ? Theme.danger : Theme.text-muted;
+            text: root.feed.problem == CalendarFeedProblem.condition
+                ? @tr("Settings" => "Not updated: the search names something that no longer exists. Use another search for this calendar.")
+                : root.feed.problem == CalendarFeedProblem.write
+                ? @tr("Settings" => "Not updated: the file could not be written. Check that the folder still exists.")
+                : root.feed.problem == CalendarFeedProblem.waiting
+                ? @tr("Settings" => "Waiting to be written")
+                : @tr("Settings" => "Up to date · events: {0}", root.feed.event-count);
+        }
+        // Under each other: the names make them too wide for a narrow window.
+        HorizontalLayout {
+            alignment: start;
+            DialogButton {
+                label: @tr("Settings" => "Use the current search for {0}", root.feed.name);
+                enabled: root.can-use-search;
+                clicked => { Actions.use-search-for-calendar-feed(root.feed.id); }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            DialogButton {
+                label: @tr("Settings" => "Stop exporting {0}", root.feed.name);
+                destructive: true;
+                clicked => { Actions.remove-calendar-feed(root.feed.id); }
+            }
+        }
+    }
+}
+
+// Settings > Data sync: searches kept as `.ics` files for other calendar apps.
+export component CalendarFeedSection inherits VerticalLayout {
+    // A condition that names nothing would be left out and export too much.
+    private property <bool> search-usable: AppState.search-unresolved == "" && !AppState.search-syntax-issue;
+    spacing: Theme.space-sm;
+
+    FieldLabel { text: @tr("Settings" => "Calendar export"); }
+    Note {
+        text: @tr("Settings" => "Writes the tasks a search finds to a calendar file (.ics) and keeps it up to date while Flequit is running. Subscribe to the file from Outlook, Thunderbird or Apple Calendar, or share it through your cloud storage.");
+    }
+    Note {
+        text: @tr("Settings" => "Anyone who can read the file sees the titles and dates of these tasks. Notes are not included.");
+    }
+
+    for feed in SettingsState.calendar-feeds: FeedRow {
+        feed: feed;
+        can-use-search: root.search-usable;
+    }
+
+    Note {
+        color: root.search-usable ? Theme.text-muted : Theme.danger;
+        text: !root.search-usable
+            ? @tr("Settings" => "The current search has a condition that cannot be read. Fix it in the search box first.")
+            : AppState.search-query == ""
+            ? @tr("Settings" => "The search box is empty, so a new calendar gets all tasks. To choose tasks, search for them first.")
+            : @tr("Settings" => "A new calendar gets the tasks of the current search: {0}", AppState.search-query);
+    }
+    name := LineEdit {
+        height: Layout.touch-target;
+        placeholder-text: @tr("Settings" => "Calendar name");
+        accessible-label: @tr("Settings" => "Calendar name");
+    }
+    HorizontalLayout {
+        alignment: start;
+        DialogButton {
+            label: @tr("Settings" => "Choose a folder and export");
+            primary: true;
+            enabled: root.search-usable && name.text != "";
+            clicked => {
+                Actions.add-calendar-feed(name.text);
+                name.text = "";
+            }
+        }
+    }
+}

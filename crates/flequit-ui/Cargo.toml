@@ -31,6 +31,7 @@ slint-build.workspace = true
 
 [dev-dependencies]
 pretty_assertions.workspace = true
+tempfile.workspace = true
 tokio = { workspace = true, features = ["rt", "macros"] }
 # Drives the UI without a display so click handling can be tested in CI.
 i-slint-backend-testing = "1"

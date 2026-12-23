@@ -104,6 +104,9 @@
   - 同期フォルダ: フォルダの選択（他の端末の②があれば参加）、「今すぐ同期」と前回の結果、プロジェクトごとの「手動」、
     確かめられず保留した変更の件数と破棄。デスクトップで資格情報ストアがある端末だけ
     （[`folder-sync.md`](../../../data/folder-sync.md)）
+  - カレンダーへの書き出し: 今の検索に当たるタスクを、選んだフォルダの `.ics` に書き出し続ける。一覧には名前・検索・
+    ファイル・予定の件数か更新できない理由を出し、検索の差し替えと書き出しの終了ができる。
+    任意のパスに書ける端末だけ（[`calendar-export.md`](../../../data/calendar-export.md)）
 
 以下のアカウント固有項目はクラウドアカウント対応時に有効化する。
 ローカルアカウントでは表示情報のみとし、編集 UI は出さない。
@@ -140,6 +143,8 @@
 - アカウント設定: 登録した②の一覧と表示名の変更（ViewModel は `crates/flequit-ui/src/viewmodels/app/account.rs`）
 - データ同期: 同期キューの件数、反映を諦めた変更の一覧と再投入
   （ViewModel は `crates/flequit-ui/src/viewmodels/app/sync_diagnostics.rs`）
+- カレンダーへの書き出し: 追加・検索の差し替え・終了
+  （ViewModel は `crates/flequit-ui/src/viewmodels/app/calendar_feed.rs`）
 - プラットフォーム項目: `Capabilities` が対応を示す項目のみ表示
 - レスポンシブ: `Expanded` / `Medium` は全項目をスクロール表示し、`Compact` はカテゴリ一覧と詳細の二階層遷移
 

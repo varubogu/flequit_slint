@@ -16,16 +16,16 @@ use flequit_ui::bindings::BoardColumn;
 use flequit_ui::bindings::DueUnit;
 use flequit_ui::bindings::{
     AccountUserItem, AccountUserKind, Actions, AddTargetItem, AddTargetProjectItem, AncestorItem,
-    AppState, AppWindow, BookmarkedTagItem, CalendarBlock, CalendarChip, Capabilities, ColorOption,
-    DeviceKeyItem, DueButtonSetting, DueFilterItem, EditorKind, FailedSyncChangeItem,
-    FilterHighlight, FilterKind, FolderUserItem, GanttRow, GanttRowKind, GanttSpan, HabitCell,
-    HabitMark, HabitRow, Layout, MemberItem, MemberRequestItem, PendingDeviceItem, ProjectItem,
-    QuarantineItem, QueryEdit, RecurrenceEnd, RecurrenceMonthlyMode, RecurrencePresetSetting,
-    RecurrenceState, RecurrenceUnit, RecurrenceWeekOfMonth, ReminderItem, ReminderPresetSetting,
-    ReminderUnit, ScheduleDay, ScheduleEdge, ScheduleScale, SearchSuggestion, SearchSuggestionKind,
-    SettingsCategory, SettingsState, SharedProjectItem, SubTaskItem, SyncProjectItem, TagItem,
-    TagManagerStart, TaskItem, TaskListItem, TaskPriority, TaskSort, TaskStatus, TaskView, Theme,
-    ThemeMode,
+    AppState, AppWindow, BookmarkedTagItem, CalendarBlock, CalendarChip, CalendarFeedItem,
+    CalendarFeedProblem, Capabilities, ColorOption, DeviceKeyItem, DueButtonSetting, DueFilterItem,
+    EditorKind, FailedSyncChangeItem, FilterHighlight, FilterKind, FolderUserItem, GanttRow,
+    GanttRowKind, GanttSpan, HabitCell, HabitMark, HabitRow, Layout, MemberItem, MemberRequestItem,
+    PendingDeviceItem, ProjectItem, QuarantineItem, QueryEdit, RecurrenceEnd,
+    RecurrenceMonthlyMode, RecurrencePresetSetting, RecurrenceState, RecurrenceUnit,
+    RecurrenceWeekOfMonth, ReminderItem, ReminderPresetSetting, ReminderUnit, ScheduleDay,
+    ScheduleEdge, ScheduleScale, SearchSuggestion, SearchSuggestionKind, SettingsCategory,
+    SettingsState, SharedProjectItem, SubTaskItem, SyncProjectItem, TagItem, TagManagerStart,
+    TaskItem, TaskListItem, TaskPriority, TaskSort, TaskStatus, TaskView, Theme, ThemeMode,
 };
 use i_slint_backend_testing::ElementHandle;
 use slint::{Brush, Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -3517,6 +3517,59 @@ fn the_folder_sync_controls_reach_their_handlers() {
     assert!(!activate(&window, "Choose a sync folder"));
 }
 
+/// A calendar cannot be made from a search that cannot be read: the condition
+/// would be left out and tasks the user never chose exported.
+fn the_calendar_export_controls_reach_their_handlers() {
+    let window = window_with_content();
+    let calls = Rc::new(RefCell::new(Vec::<String>::new()));
+    {
+        let actions = window.global::<Actions>();
+        let seen = Rc::clone(&calls);
+        actions.on_add_calendar_feed(move |name| seen.borrow_mut().push(format!("add {name}")));
+        let seen = Rc::clone(&calls);
+        actions.on_use_search_for_calendar_feed(move |id| {
+            seen.borrow_mut().push(format!("search {id}"))
+        });
+        let seen = Rc::clone(&calls);
+        actions.on_remove_calendar_feed(move |id| seen.borrow_mut().push(format!("remove {id}")));
+    }
+    window
+        .global::<Capabilities>()
+        .set_arbitrary_file_path(true);
+    let settings = window.global::<SettingsState>();
+    settings.set_calendar_feeds(ModelRc::new(VecModel::from(vec![CalendarFeedItem {
+        id: "f1".into(),
+        name: "Work".into(),
+        query: "@Work".into(),
+        file: "/cloud/Work.ics".into(),
+        event_count: 3,
+        problem: CalendarFeedProblem::None,
+    }])));
+    settings.set_selected_category(SettingsCategory::DataSync);
+    settings.set_open(true);
+    settle();
+
+    scroll_settings_to(&window, "Stop exporting Work");
+    assert!(activate(&window, "Use the current search for Work"));
+    assert!(activate(&window, "Stop exporting Work"));
+
+    scroll_settings_to(&window, "Choose a folder and export");
+    activate(&window, "Choose a folder and export");
+    assert_eq!(calls.borrow().len(), 2, "a calendar needs a name");
+    set_value(&window, "Calendar name", "Home");
+    window
+        .global::<AppState>()
+        .set_search_unresolved("@Gone".into());
+    settle();
+    activate(&window, "Choose a folder and export");
+    assert_eq!(calls.borrow().len(), 2, "the search cannot be read");
+    window.global::<AppState>().set_search_unresolved("".into());
+    settle();
+    assert!(activate(&window, "Choose a folder and export"));
+
+    assert_eq!(*calls.borrow(), ["search f1", "remove f1", "add Home"]);
+}
+
 fn the_project_sharing_controls_reach_their_handlers() {
     let window = window_with_content();
     let calls = Rc::new(RefCell::new(Vec::<String>::new()));
@@ -4193,6 +4246,7 @@ fn the_shell_responds_to_user_actions() {
     the_signing_keys_reach_their_handlers();
     the_folder_sync_controls_reach_their_handlers();
     the_project_sharing_controls_reach_their_handlers();
+    the_calendar_export_controls_reach_their_handlers();
     the_data_sync_settings_reach_their_handlers();
     recurrence_presets_reach_their_handlers();
     the_font_picker_lists_what_the_platform_reported();
