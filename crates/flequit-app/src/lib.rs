@@ -318,6 +318,7 @@ fn to_user_settings(settings: &Settings) -> UserSettings {
         search_query: settings.search_query.clone(),
         recent_add_targets: settings.recent_task_destinations.clone(),
         manual_sync_projects: settings.manual_sync_projects.clone(),
+        shared_project_folders: settings.shared_project_folders.clone(),
         // Older files have no entry, and an unknown value is read as the list.
         task_view: match settings.task_view.as_str() {
             "grid" => TaskView::Grid,
@@ -391,6 +392,7 @@ fn apply_user_settings(stored: &mut Settings, settings: UserSettings) {
     stored.search_query = settings.search_query;
     stored.recent_task_destinations = settings.recent_add_targets;
     stored.manual_sync_projects = settings.manual_sync_projects;
+    stored.shared_project_folders = settings.shared_project_folders;
     stored.task_view = match settings.task_view {
         TaskView::List => "list",
         TaskView::Grid => "grid",

@@ -27,7 +27,13 @@ fn accepts(doc_type: &DocumentType, change: &IncomingChange) -> bool {
     }
     change.claims.iter().any(|claim| {
         writes_only_as(claim, &change.before, &change.after)
-            && may_write(doc_type, &change.before, &change.after, &claim.user)
+            && may_write(
+                doc_type,
+                &change.before,
+                &change.after,
+                &change.current,
+                &claim.user,
+            )
     })
 }
 
@@ -40,15 +46,30 @@ fn owns_document(doc_type: &DocumentType, state: &Json, user: &UserId) -> bool {
     }
 }
 
-/// `user` がこの変更をしてよいか（依存先の時点の役割で決める）
-fn may_write(doc_type: &DocumentType, before: &Json, after: &Json, user: &UserId) -> bool {
+/// `user` がこの変更をしてよいか。
+///
+/// 役割は依存先の時点か、取り込む前の手元の時点のどちらかで編集できればよい
+/// （承認の前や閲覧者のときの変更は、承認・役割の変更の後に確かめ直すと通る）。
+/// 所有者でないメンバーは、所有者・メンバー・プロジェクトの削除を変えられない
+fn may_write(
+    doc_type: &DocumentType,
+    before: &Json,
+    after: &Json,
+    current: &Json,
+    user: &UserId,
+) -> bool {
     match doc_type {
         DocumentType::Project(_) => match owner(before) {
             // 所有者がまだ決まっていない（プロジェクトを作っている途中の変更）: 決めるなら本人であること
             None => owner(after).is_none_or(|owner| owner == user.to_string()),
-            Some(owner) => {
-                owner == user.to_string()
-                    || member_role(before, user).is_some_and(MemberRole::can_edit_tasks)
+            Some(owner) if owner == user.to_string() => true,
+            Some(_) => {
+                let can_edit =
+                    |state: &Json| member_role(state, user).is_some_and(MemberRole::can_edit_tasks);
+                (can_edit(before) || can_edit(current))
+                    && ["owner_id", "members", "deleted"]
+                        .iter()
+                        .all(|key| before.get(key) == after.get(key))
             }
         },
         DocumentType::Profile(owner) | DocumentType::Preferences(owner) => owner == user,
@@ -143,6 +164,7 @@ mod tests {
             claims,
             adopted_by,
             adopted_states,
+            current: before.clone(),
             before,
             after,
         }
@@ -197,6 +219,42 @@ mod tests {
                 "role {role}"
             );
         }
+    }
+
+    #[test]
+    fn a_member_may_not_change_the_members_or_the_owner() {
+        let owner = UserId::new();
+        let member = UserId::new();
+        let rules = document_rules(&project());
+        let before = json!({"id": "p", "owner_id": owner.to_string(),
+                            "members": {member.to_string(): {"role": "editor", "deleted": false}}});
+        let mut promoted = before.clone();
+        promoted["members"][member.to_string()] =
+            json!({"role": "owner", "deleted": false, "updated_by": member.to_string()});
+        assert!(!rules(&change(
+            vec![claim(member)],
+            vec![],
+            before.clone(),
+            promoted
+        )));
+        let mut taken = before.clone();
+        taken["owner_id"] = json!(member.to_string());
+        assert!(!rules(&change(vec![claim(member)], vec![], before, taken)));
+    }
+
+    #[test]
+    fn a_change_from_before_the_approval_passes_once_approved() {
+        let owner = UserId::new();
+        let member = UserId::new();
+        let rules = document_rules(&project());
+        let before = json!({"id": "p", "owner_id": owner.to_string()});
+        let mut after = before.clone();
+        after["tasks"] = json!({"t": {"updated_by": member.to_string()}});
+        let mut pending = change(vec![claim(member)], vec![], before.clone(), after);
+        assert!(!rules(&pending), "not a member yet");
+        pending.current = json!({"id": "p", "owner_id": owner.to_string(),
+                                 "members": {member.to_string(): {"role": "editor", "deleted": false}}});
+        assert!(rules(&pending), "approved since");
     }
 
     #[test]

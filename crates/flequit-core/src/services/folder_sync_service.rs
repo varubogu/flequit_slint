@@ -163,6 +163,9 @@ where
         user_id: user.id,
         send_projects,
         skip_projects: skip,
+        receive_only: None,
+        member_profiles: Vec::new(),
+        include_preferences: true,
     };
     Ok(repositories.sync_folder(&request).await?)
 }
@@ -205,7 +208,7 @@ where
     }
     let device_id = DeviceId::new();
     if !repositories
-        .adopt_folder_profile(&folder, &device_id, user_id)
+        .adopt_folder_profile(&folder, &device_id, user_id, None)
         .await?
     {
         return Err(ServiceError::NotFound(
@@ -371,4 +374,51 @@ where
         .collect();
     projects.sort_by(|a, b| a.1.cmp(&b.1));
     Ok(projects)
+}
+
+/// 書き出した後に手元で変わったプロジェクト（同期フォルダと共有フォルダ）
+pub async fn unsent_projects<R>(
+    repositories: &R,
+    shared: &[crate::services::project_sharing_service::SharedFolder],
+) -> Result<HashSet<ProjectId>, ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    let (registration, user) = primary_registration(repositories).await?;
+    let mut unsent = HashSet::new();
+    if let Some(folder) = sync_folder_of(&registration) {
+        let owned: Vec<ProjectId> = repositories
+            .projects()
+            .find_all()
+            .await?
+            .into_iter()
+            .filter(|project| project.owner_id == Some(user.id))
+            .map(|project| project.id)
+            .collect();
+        unsent.extend(
+            repositories
+                .unsent_projects(&folder, &registration.device_id, &owned)
+                .await?,
+        );
+    }
+    for shared in shared {
+        if repositories
+            .projects()
+            .find_by_id(&shared.project_id)
+            .await?
+            .is_none()
+        {
+            continue;
+        }
+        unsent.extend(
+            repositories
+                .unsent_projects(
+                    &shared.folder,
+                    &registration.device_id,
+                    &[shared.project_id],
+                )
+                .await?,
+        );
+    }
+    Ok(unsent)
 }

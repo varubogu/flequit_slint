@@ -1,0 +1,256 @@
+import { ComboBox, LineEdit } from "std-widgets.slint";
+import { Theme } from "../../globals/theme.slint";
+import { Layout } from "../../globals/layout.slint";
+import { Actions } from "../../globals/actions.slint";
+import { SettingsState } from "../../globals/settings.slint";
+import { Capabilities } from "../../globals/capabilities.slint";
+import { MemberItem, MemberRequestItem, SharedProjectItem } from "../../globals/types.slint";
+import { DialogButton } from "../../components/dialog-button.slint";
+import { FieldLabel } from "settings-controls.slint";
+
+component Note inherits Text {
+    color: Theme.text-muted;
+    font-size: Theme.font-size-sm;
+    wrap: word-wrap;
+}
+
+// The roles an owner can give, in the order of `RolePicker`'s model.
+global Roles {
+    public pure function key(index: int) -> string {
+        index == 1 ? "viewer" : index == 2 ? "commenter" : "editor"
+    }
+    public pure function index(key: string) -> int {
+        key == "viewer" ? 1 : key == "commenter" ? 2 : 0
+    }
+    public pure function label(key: string) -> string {
+        key == "owner" ? @tr("Settings" => "Owner")
+            : key == "viewer" ? @tr("Settings" => "Viewer")
+            : key == "commenter" ? @tr("Settings" => "Commenter")
+            : @tr("Settings" => "Editor")
+    }
+}
+
+component RolePicker inherits ComboBox {
+    model: [@tr("Settings" => "Editor"), @tr("Settings" => "Viewer"), @tr("Settings" => "Commenter")];
+    width: 140px;
+    height: Layout.touch-target;
+}
+
+component RequestRow inherits HorizontalLayout {
+    in property <string> project-id;
+    in property <MemberRequestItem> request;
+    spacing: Theme.space-sm;
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        Text {
+            text: root.request.display-name;
+            color: Theme.text;
+            font-size: Theme.font-size-base;
+            overflow: elide;
+        }
+        Note { text: @tr("Settings" => "Fingerprint: {0}", root.request.fingerprint); }
+    }
+    role := RolePicker {
+        accessible-label: @tr("Settings" => "Role for {0}", root.request.display-name);
+    }
+    DialogButton {
+        label: @tr("Settings" => "Approve {0}", root.request.display-name);
+        primary: true;
+        clicked => { Actions.approve-member(root.project-id, root.request.user-id, Roles.key(role.current-index)); }
+    }
+    DialogButton {
+        label: @tr("Settings" => "Reject {0}", root.request.display-name);
+        clicked => { Actions.reject-member(root.project-id, root.request.user-id); }
+    }
+}
+
+component MemberRow inherits HorizontalLayout {
+    in property <string> project-id;
+    in property <MemberItem> member;
+    in property <bool> editable;
+    spacing: Theme.space-sm;
+
+    Text {
+        horizontal-stretch: 1;
+        text: root.member.is-me
+            ? @tr("Settings" => "{0} (you)", root.member.display-name)
+            : root.member.display-name;
+        color: Theme.text;
+        font-size: Theme.font-size-base;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    if !root.editable || root.member.role == "owner": Text {
+        text: Roles.label(root.member.role);
+        color: Theme.text-muted;
+        font-size: Theme.font-size-sm;
+        vertical-alignment: center;
+    }
+    if root.editable && root.member.role != "owner": RolePicker {
+        current-index: Roles.index(root.member.role);
+        accessible-label: @tr("Settings" => "Role for {0}", root.member.display-name);
+        selected => {
+            Actions.set-member-role(root.project-id, root.member.user-id, Roles.key(self.current-index));
+        }
+    }
+    if root.editable && root.member.role != "owner": DialogButton {
+        label: @tr("Settings" => "Remove {0}", root.member.display-name);
+        destructive: true;
+        clicked => { Actions.remove-member(root.project-id, root.member.user-id); }
+    }
+}
+
+component SharedProjectCard inherits Rectangle {
+    in property <SharedProjectItem> project;
+    border-radius: Theme.radius-md;
+    background: Theme.surface;
+    height: content.preferred-height;
+
+    content := VerticalLayout {
+        padding: Theme.space-md;
+        spacing: Theme.space-sm;
+
+        Text {
+            text: root.project.received ? root.project.name : @tr("Settings" => "Waiting for the project to arrive");
+            color: Theme.text;
+            font-size: Theme.font-size-lg;
+            font-weight: 600;
+            overflow: elide;
+        }
+        Note { text: root.project.folder; }
+
+        if root.project.is-owner && root.project.invite-code != "": VerticalLayout {
+            spacing: Theme.space-xs;
+            FieldLabel { text: @tr("Settings" => "Invite code"); }
+            Note {
+                text: @tr("Settings" => "Share the folder with the people you invite in your cloud storage, and send them this code.");
+            }
+            LineEdit {
+                height: Layout.touch-target;
+                text: root.project.invite-code;
+                read-only: true;
+                accessible-label: @tr("Settings" => "Invite code for {0}", root.project.name);
+            }
+        }
+
+        if root.project.requests.length > 0: VerticalLayout {
+            spacing: Theme.space-xs;
+            FieldLabel { text: @tr("Settings" => "Asking to join"); }
+            Note {
+                text: @tr("Settings" => "Approve only if the fingerprint matches the one on their screen.");
+            }
+            for request in root.project.requests: RequestRow {
+                project-id: root.project.project-id;
+                request: request;
+            }
+        }
+
+        if root.project.members.length > 0: VerticalLayout {
+            spacing: Theme.space-xs;
+            FieldLabel { text: @tr("Settings" => "Members"); }
+            for member in root.project.members: MemberRow {
+                project-id: root.project.project-id;
+                member: member;
+                editable: root.project.is-owner;
+            }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+            DialogButton {
+                label: @tr("Settings" => "Stop syncing {0} on this device", root.project.name);
+                clicked => { Actions.stop-sharing(root.project.project-id); }
+            }
+        }
+    }
+}
+
+// Settings > Data sync: projects shared with other people, each through its
+// own shared folder, invites and members.
+export component ProjectSharingSection inherits VerticalLayout {
+    spacing: Theme.space-sm;
+
+    FieldLabel { text: @tr("Settings" => "Sharing with other people"); }
+    Note {
+        text: @tr("Settings" => "Each shared project uses its own folder, separate from your sync folder. The people you invite need the folder and an invite code.");
+    }
+
+    if !Capabilities.arbitrary-file-path || !Capabilities.credential-store: Note {
+        text: @tr("Settings" => "Sync folders are not available on this device yet.");
+    }
+
+    if Capabilities.arbitrary-file-path && Capabilities.credential-store: VerticalLayout {
+        spacing: Theme.space-sm;
+
+        for project in SettingsState.shared-projects: SharedProjectCard { project: project; }
+
+        if SettingsState.shareable-projects.length > 0: VerticalLayout {
+            spacing: Theme.space-xs;
+            FieldLabel { text: @tr("Settings" => "Share a project"); }
+            for project in SettingsState.shareable-projects: HorizontalLayout {
+                spacing: Theme.space-sm;
+                Text {
+                    horizontal-stretch: 1;
+                    text: project.name;
+                    color: Theme.text;
+                    font-size: Theme.font-size-base;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                DialogButton {
+                    label: @tr("Settings" => "Share {0}", project.name);
+                    enabled: !SettingsState.sharing-busy;
+                    clicked => { Actions.share-project(project.project-id); }
+                }
+            }
+        }
+
+        FieldLabel { text: @tr("Settings" => "Join a shared project"); }
+        HorizontalLayout {
+            spacing: Theme.space-sm;
+            code := LineEdit {
+                horizontal-stretch: 1;
+                height: Layout.touch-target;
+                placeholder-text: @tr("Settings" => "Invite code");
+                accessible-label: @tr("Settings" => "Invite code to join a project");
+            }
+            DialogButton {
+                label: @tr("Settings" => "Choose the shared folder and join");
+                primary: true;
+                enabled: code.text != "" && !SettingsState.sharing-busy;
+                clicked => {
+                    Actions.join-shared-project(code.text);
+                    code.text = "";
+                }
+            }
+        }
+
+        if SettingsState.join-fingerprint != "": Rectangle {
+            border-radius: Theme.radius-md;
+            background: Theme.surface;
+            height: joined.preferred-height;
+
+            joined := VerticalLayout {
+                padding: Theme.space-md;
+                spacing: Theme.space-sm;
+                Note {
+                    text: @tr("Settings" => "Asked to join. Tell the owner this fingerprint so they can check it before approving.");
+                }
+                Text {
+                    text: SettingsState.join-fingerprint;
+                    color: Theme.text;
+                    font-size: Theme.font-size-lg;
+                    accessible-label: @tr("Settings" => "Your fingerprint {0}", SettingsState.join-fingerprint);
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    DialogButton {
+                        label: @tr("Settings" => "Done");
+                        clicked => { Actions.dismiss-join-fingerprint(); }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -317,6 +317,21 @@ impl AutomergeSyncQueueLocalSqliteRepository {
             .map_err(db_error)
     }
 
+    /// `document_key` の文書へまだ反映していない行の数
+    pub async fn count_pending_for_document(
+        &self,
+        document_key: &str,
+    ) -> Result<u64, RepositoryError> {
+        let db_manager = self.db_manager.read().await;
+        let db = db_manager.get_connection().await?;
+        SyncQueueEntity::find()
+            .filter(Column::Status.eq(SyncQueueStatus::Pending.as_str()))
+            .filter(Column::DocumentKey.eq(document_key))
+            .count(db)
+            .await
+            .map_err(db_error)
+    }
+
     /// `document_key` の文書へまだ反映していない行の数（`txn` の中で数える）
     ///
     /// 同期フォルダから取り込んだ内容で SQLite を作り直す直前に、その文書への新しい書き込みが

@@ -112,9 +112,19 @@ export component ProjectRow inherits Rectangle {
                 activated(edit) => { root.filter(edit); }
             }
 
+            unsent-dot := Rectangle {
+                visible: root.project.unsent;
+                width: root.project.unsent ? 6px : 0px;
+                height: self.width;
+                x: parent.width - self.width - Theme.space-xs;
+                y: (parent.height - self.height) / 2;
+                border-radius: self.width / 2;
+                background: Theme.accent;
+            }
+
             Text {
                 x: Theme.space-xs;
-                width: parent.width - self.x;
+                width: parent.width - self.x - (root.project.unsent ? 6px + Theme.space-sm : 0px);
                 text: root.project.name;
                 color: Theme.text;
                 font-size: Theme.font-size-base;
@@ -125,7 +135,9 @@ export component ProjectRow inherits Rectangle {
             }
 
             accessible-role: button;
-            accessible-label: root.project.name;
+            accessible-label: root.project.unsent
+                ? @tr("Sidebar" => "{0} (not yet synced)", root.project.name)
+                : root.project.name;
             accessible-action-default => { root.filter(QueryEdit.click); }
         }
 

@@ -3,8 +3,11 @@
 //! verified.
 //!
 //! Folder sync runs on start, every 30 seconds while a folder is set, and on
-//! "Sync now". Projects set to manual sync only on "Sync now". A sync that
-//! merged changes reloads the task list and the account.
+//! "Sync now". Every 3 seconds the projects with changes not yet written to a
+//! folder are marked in the sidebar, and an immediate project among them is
+//! sent right away. Projects set to manual sync only on "Sync now". A sync
+//! that merged changes reloads the task list and the account. Shared folders
+//! (projects shared with other people) sync along with the sync folder.
 //!
 //! Design: `docs/ja/develop/design/data/folder-sync.md`
 
@@ -13,8 +16,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+mod sharing;
+
 use flequit_core::InfrastructureRepositoriesTrait;
-use flequit_core::facades::account_facades;
+use flequit_core::facades::{account_facades, project_sharing_facades};
 use flequit_model::types::id_types::{DeviceId, ProjectId, UserId};
 use flequit_platform::{Capability, Platform};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel, Weak};
@@ -32,6 +37,8 @@ use crate::viewmodels::settings::SearchMemory;
 
 /// How often the sync folder is checked while one is set.
 const SYNC_INTERVAL: Duration = Duration::from_secs(30);
+/// How often unsent changes are looked for (and immediate ones sent).
+const UNSENT_INTERVAL: Duration = Duration::from_secs(3);
 
 /// Everything the handlers need, cloned into each of them.
 struct Context<R> {
@@ -351,18 +358,69 @@ pub(super) fn bind<R>(
         });
     }
 
+    sharing::bind(&context, &actions);
+
     if available(context.platform.as_ref()) {
         let context = context.clone();
         context.runtime.clone().spawn(async move {
+            let mut waited = SYNC_INTERVAL;
             loop {
-                sync(context.clone(), false).await;
-                tokio::time::sleep(SYNC_INTERVAL).await;
+                if waited >= SYNC_INTERVAL {
+                    sync(context.clone(), false).await;
+                    waited = Duration::ZERO;
+                } else {
+                    let unsent = update_unsent(&context).await;
+                    let manual = manual_projects(&context);
+                    if unsent.iter().any(|id| !manual.contains(id)) {
+                        sync(context.clone(), false).await;
+                    }
+                }
+                tokio::time::sleep(UNSENT_INTERVAL).await;
+                waited += UNSENT_INTERVAL;
                 if context.weak.upgrade_in_event_loop(|_| {}).is_err() {
                     break;
                 }
             }
         });
     }
+}
+
+fn manual_projects<R>(context: &Context<R>) -> HashSet<ProjectId> {
+    context
+        .memory
+        .manual_sync_projects()
+        .iter()
+        .filter_map(|id| ProjectId::try_from_str(id).ok())
+        .collect()
+}
+
+/// Looks for projects with changes not yet written to a folder and marks them
+/// in the sidebar. Returns them.
+async fn update_unsent<R>(context: &Context<R>) -> HashSet<ProjectId>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
+{
+    let shared = sharing::shared_folders(context);
+    let unsent = project_sharing_facades::unsent_projects(context.repositories.as_ref(), &shared)
+        .await
+        .unwrap_or_default();
+    let ids: HashSet<String> = unsent.iter().map(ToString::to_string).collect();
+    let changed = {
+        let mut state = context.state.lock().expect("shared state poisoned");
+        let changed = state.unsent_projects != ids;
+        state.unsent_projects = ids;
+        changed
+    };
+    if changed {
+        let state = Arc::clone(&context.state);
+        let posted = context
+            .weak
+            .upgrade_in_event_loop(move |window| super::refresh_projects(&window, &state));
+        if let Err(error) = posted {
+            tracing::error!(%error, "could not mark unsent projects");
+        }
+    }
+    unsent
 }
 
 async fn registered_users<R>(repositories: &R) -> HashSet<UserId>
@@ -413,6 +471,8 @@ where
 {
     let _running = context.running.lock().await;
     let repositories = context.repositories.as_ref();
+    let manual = manual_projects(&context);
+    let mut reload = false;
     let folder_set = matches!(
         account_facades::folder_sync_status(repositories).await,
         Ok(ref status) if status.folder.is_some()
@@ -421,12 +481,6 @@ where
         post(&context.weak, |settings| {
             settings.set_sync_folder_busy(true)
         });
-        let manual: HashSet<ProjectId> = context
-            .memory
-            .manual_sync_projects()
-            .iter()
-            .filter_map(|id| ProjectId::try_from_str(id).ok())
-            .collect();
         let report = account_facades::sync_folder_now(repositories, &manual, manual_run).await;
         let counts = report.as_ref().ok().map(|report| {
             (
@@ -448,16 +502,7 @@ where
             }
         });
         if let Ok(report) = report {
-            if !report.rebuilt_projects.is_empty() || report.user_rebuilt {
-                reload_projects(
-                    &context.weak,
-                    &context.state,
-                    &context.repositories,
-                    context.timezone,
-                )
-                .await;
-                account::load(&context.weak, &context.state, repositories).await;
-            }
+            reload = !report.rebuilt_projects.is_empty() || report.user_rebuilt;
             // A just-approved device starts signing once its key is accepted.
             account::activate_signing(&context.weak, repositories, &context.platform).await;
         } else if let Err(error) = report
@@ -466,6 +511,18 @@ where
             fail(&context, error, "folder sync failed");
         }
     }
+    let (shared_rebuilt, _, _) = sharing::sync_shared_folders(&context, &manual, manual_run).await;
+    if reload || shared_rebuilt {
+        reload_projects(
+            &context.weak,
+            &context.state,
+            &context.repositories,
+            context.timezone,
+        )
+        .await;
+        account::load(&context.weak, &context.state, repositories).await;
+    }
+    update_unsent(&context).await;
     refresh(&context).await;
 }
 
@@ -533,4 +590,5 @@ where
         settings.set_quarantined_changes(ModelRc::new(VecModel::from(quarantined)));
         settings.set_sync_projects(ModelRc::new(VecModel::from(projects)));
     });
+    sharing::refresh(context).await;
 }

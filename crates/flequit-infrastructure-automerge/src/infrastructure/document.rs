@@ -100,6 +100,25 @@ impl Document {
         })
     }
 
+    /// ドキュメント直下の複数の値を、1 つの変更（トランザクション）で書く。変わった値だけが書かれる
+    ///
+    /// 1 つの記録の値と `updated_by` を別々の変更にすると、署名の検証（変更ごとに作成者を確かめる）で
+    /// 値だけを変えた変更が前の作成者を名乗っているように見えるため、まとめて書く
+    pub async fn save_root_fields(
+        &self,
+        fields: &[(&str, serde_json::Value)],
+    ) -> Result<(), AutomergeError> {
+        self.handle.with_doc_mut(|doc| {
+            let mut tx = doc.transaction();
+            for (key, value) in fields {
+                reconcile_prop(&mut tx, &automerge::ROOT, key, value)
+                    .map_err(|e| AutomergeError::AutomergeError(e.to_string()))?;
+            }
+            tx.commit();
+            Ok(())
+        })
+    }
+
     /// 指定されたパスの値を消す。消す値があったかどうかを返す
     ///
     /// 途中のパスが無い場合は何もしない。

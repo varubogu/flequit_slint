@@ -112,6 +112,23 @@ impl SearchMemory {
         self.updater.current().manual_sync_projects
     }
 
+    /// Shared folders of projects shared with other people, by project id.
+    pub fn shared_project_folders(&self) -> std::collections::BTreeMap<String, String> {
+        self.updater.current().shared_project_folders
+    }
+
+    /// Remembers (`Some`) or forgets (`None`) the shared folder of `project_id`.
+    pub fn set_shared_project_folder(&self, project_id: String, folder: Option<String>) {
+        self.updater.update_silently(move |settings| match folder {
+            Some(folder) => {
+                settings.shared_project_folders.insert(project_id, folder);
+            }
+            None => {
+                settings.shared_project_folders.remove(&project_id);
+            }
+        });
+    }
+
     /// Sets whether `project_id` syncs only on "Sync now".
     pub fn set_manual_sync(&self, project_id: String, manual: bool) {
         self.updater.update_silently(move |settings| {

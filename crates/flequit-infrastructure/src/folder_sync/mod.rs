@@ -30,7 +30,7 @@ use tokio::sync::Mutex;
 
 pub use quarantine::QuarantineEntry;
 pub use rebuild::Rebuild;
-pub use requests::DeviceRequest;
+pub use requests::{DeviceRequest, MemberRequestFile};
 
 pub(crate) use quarantine::Quarantine;
 pub(crate) use rebuild::Rebuilder;
@@ -101,7 +101,7 @@ pub(crate) async fn export_document(
     doc_type: &DocumentType,
     device_dir: &Path,
 ) -> Result<bool, RepositoryError> {
-    let (bytes, base) = {
+    let (bytes, heads, base) = {
         let mut manager = documents.lock().await;
         let document = manager.get_or_create(doc_type).await?;
         if document.heads().is_empty() {
@@ -110,10 +110,20 @@ pub(crate) async fn export_document(
         if let Some(signing) = signing {
             signing.ensure_adopted(&document);
         }
-        (document.save_bytes(), manager.base_path().to_path_buf())
+        (
+            document.save_bytes(),
+            document.heads(),
+            manager.base_path().to_path_buf(),
+        )
     };
     let filename = doc_type.filename();
     write_atomic(&device_dir.join(&filename), &bytes)?;
+    // 書き出した時点の先頭。手元の先頭と比べて「未送信」を決める
+    let heads_text: String = heads
+        .iter()
+        .map(|hash| format!("{}\n", hex::encode(hash)))
+        .collect();
+    write_atomic(&heads_file(device_dir, doc_type), heads_text.as_bytes())?;
     let local_signatures = signatures_dir(&base, &filename);
     let remote_signatures = signatures_dir(device_dir, &filename);
     for log in SignatureLog::list(&local_signatures)
@@ -124,6 +134,22 @@ pub(crate) async fn export_document(
         write_atomic(&remote_signatures.join(name), &text)?;
     }
     Ok(true)
+}
+
+/// 書き出した時点の先頭を書くファイル
+pub(crate) fn heads_file(device_dir: &Path, doc_type: &DocumentType) -> PathBuf {
+    let filename = doc_type.filename();
+    let stem = filename.strip_suffix(".automerge").unwrap_or(&filename);
+    device_dir.join(format!("{stem}.heads"))
+}
+
+/// 書き出した時点の先頭（まだ書き出していなければ `None`）
+pub(crate) fn exported_heads(device_dir: &Path, doc_type: &DocumentType) -> Option<Vec<[u8; 32]>> {
+    let text = fs::read_to_string(heads_file(device_dir, doc_type)).ok()?;
+    text.lines()
+        .filter(|line| !line.is_empty())
+        .map(|line| hex::decode(line).ok()?.try_into().ok())
+        .collect()
 }
 
 /// 鍵の一覧の項目（JSON）を、起点 `root` から評価する。読めない項目は飛ばす

@@ -2701,3 +2701,144 @@ msgstr "新しい端末と同じコードのときだけ承認してください
 msgctxt "Settings"
 msgid "Keys"
 msgstr "鍵"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Owner"
+msgstr "所有者"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Viewer"
+msgstr "閲覧者"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Commenter"
+msgstr "コメンター"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Editor"
+msgstr "編集者"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Role for {0}"
+msgstr "{0} の役割"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "{0} (you)"
+msgstr "{0}（自分）"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Remove {0}"
+msgstr "{0} をメンバーから外す"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Waiting for the project to arrive"
+msgstr "プロジェクトの到着を待っています"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Invite code"
+msgstr "招待コード"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid ""
+"Share the folder with the people you invite in your cloud storage, and send "
+"them this code."
+msgstr "招待する人とクラウドストレージでこのフォルダを共有し、このコードを送ってください。"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Invite code for {0}"
+msgstr "{0} の招待コード"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Asking to join"
+msgstr "参加の依頼"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Approve only if the fingerprint matches the one on their screen."
+msgstr "相手の画面の指紋と一致するときだけ承認してください。"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Members"
+msgstr "メンバー"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Stop syncing {0} on this device"
+msgstr "この端末で {0} の同期をやめる"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Sharing with other people"
+msgstr "他の人との共有"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid ""
+"Each shared project uses its own folder, separate from your sync folder. The "
+"people you invite need the folder and an invite code."
+msgstr "共有するプロジェクトごとに、同期フォルダとは別のフォルダを使います。招待する人には、そのフォルダと招待コードが必要です。"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Share a project"
+msgstr "プロジェクトを共有する"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Share {0}"
+msgstr "{0} を共有する"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Join a shared project"
+msgstr "共有されたプロジェクトに参加する"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Invite code to join a project"
+msgstr "プロジェクトに参加するための招待コード"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Choose the shared folder and join"
+msgstr "共有フォルダを選んで参加"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid ""
+"Asked to join. Tell the owner this fingerprint so they can check it before "
+"approving."
+msgstr "参加を依頼しました。所有者が承認の前に確かめられるよう、この指紋を伝えてください。"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Your fingerprint {0}"
+msgstr "あなたの指紋 {0}"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Done"
+msgstr "完了"
+
+#: crates/flequit-ui/ui/views/sidebar/project-row.slint
+msgctxt "Sidebar"
+msgid "{0} (not yet synced)"
+msgstr "{0}（未送信）"

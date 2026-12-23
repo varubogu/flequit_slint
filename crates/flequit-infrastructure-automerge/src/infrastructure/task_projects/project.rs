@@ -989,32 +989,26 @@ async fn load_project(document: &Document) -> Result<Option<Project>, Repository
     }))
 }
 
-/// ドキュメント直下にプロジェクト基本情報を書く。変わった値だけが書かれる
+/// ドキュメント直下にプロジェクト基本情報を 1 つの変更で書く。変わった値だけが書かれる
 async fn save_project(document: &Document, project: &Project) -> Result<(), RepositoryError> {
-    document.save_data("id", &project.id.to_string()).await?;
-    document.save_data("name", &project.name).await?;
-    document
-        .save_data("description", &project.description)
-        .await?;
-    document.save_data("color", &project.color).await?;
-    document
-        .save_data("order_index", &project.order_index)
-        .await?;
-    document
-        .save_data("is_archived", &project.is_archived)
-        .await?;
-    document.save_data("status", &project.status).await?;
-    document.save_data("owner_id", &project.owner_id).await?;
-    document
-        .save_data("created_at", &project.created_at)
-        .await?;
-    document
-        .save_data("updated_at", &project.updated_at)
-        .await?;
-    document
-        .save_data("updated_by", &project.updated_by)
-        .await?;
-    document.save_data("deleted", &project.deleted).await?;
+    fn json<T: serde::Serialize>(value: &T) -> Result<serde_json::Value, RepositoryError> {
+        serde_json::to_value(value).map_err(|e| RepositoryError::SerializationError(e.to_string()))
+    }
+    let fields = [
+        ("id", json(&project.id.to_string())?),
+        ("name", json(&project.name)?),
+        ("description", json(&project.description)?),
+        ("color", json(&project.color)?),
+        ("order_index", json(&project.order_index)?),
+        ("is_archived", json(&project.is_archived)?),
+        ("status", json(&project.status)?),
+        ("owner_id", json(&project.owner_id)?),
+        ("created_at", json(&project.created_at)?),
+        ("updated_at", json(&project.updated_at)?),
+        ("updated_by", json(&project.updated_by)?),
+        ("deleted", json(&project.deleted)?),
+    ];
+    document.save_root_fields(&fields).await?;
     Ok(())
 }
 

@@ -180,6 +180,19 @@ export global Actions {
     callback approve-with-recovery(string /* recovery_code */);
     callback revoke-device-key(string /* key_id */);
     callback discard-quarantined();
+    // --- Project sharing ---
+    // Picks a shared folder for an own project and shows its invite code.
+    callback share-project(string /* project_id */);
+    // Picks the shared folder handed over with an invite code and joins.
+    callback join-shared-project(string /* invite_code */);
+    callback dismiss-join-fingerprint();
+    // Forgets the shared folder of a project on this device.
+    callback stop-sharing(string /* project_id */);
+    // `role` is "editor", "viewer" or "commenter".
+    callback approve-member(string /* project_id */, string /* user_id */, string /* role */);
+    callback reject-member(string /* project_id */, string /* user_id */);
+    callback set-member-role(string /* project_id */, string /* user_id */, string /* role */);
+    callback remove-member(string /* project_id */, string /* user_id */);
     // Re-reads the Automerge sync queue into the data sync settings.
     callback refresh-sync-status();
     // Puts failed sync changes back in the queue, keeping the apply order intact.
