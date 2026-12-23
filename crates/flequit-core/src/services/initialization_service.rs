@@ -126,10 +126,16 @@ fn build_unique_provider_id(accounts: &[Account], base: &str) -> String {
     }
 }
 
+/// 初期データの確認と作成を直列にする。起動時は木と①の読み込みが並行して走り、
+/// どちらも「無ければ作る」ため、直列にしないと②とプロジェクトが重複する
+static ENSURING_MINIMUM_DATA: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 async fn ensure_minimum_data<R>(repositories: &R) -> Result<(), ServiceError>
 where
     R: InfrastructureRepositoriesTrait + Send + Sync,
 {
+    let _ensuring = ENSURING_MINIMUM_DATA.lock().await;
+
     let mut users = repositories.users().find_all().await?;
     let mut accounts = repositories.accounts().find_all().await?;
     let mut projects = repositories.projects().find_all().await?;

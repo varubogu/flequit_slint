@@ -8,6 +8,7 @@
 use std::error::Error;
 
 use chrono::Utc;
+use flequit_core::InfrastructureRepositoriesTrait;
 use flequit_core::facades::{account_facades, initialization_facades, user_facades};
 use flequit_infrastructure::{InfrastructureRepositories, UnifiedConfig};
 use flequit_model::models::accounts::account::Account;
@@ -15,6 +16,7 @@ use flequit_model::models::accounts::account_user::AuthMethod;
 use flequit_model::models::users::user::User;
 use flequit_model::types::id_types::{AccountId, UserId};
 use flequit_repository::repositories::base_repository_trait::Repository;
+use flequit_repository::repositories::project_repository_trait::ProjectRepository;
 use flequit_testing::TestPathGenerator;
 use flequit_types::errors::service_error::ServiceError;
 
@@ -186,5 +188,29 @@ async fn only_a_registered_user_profile_can_be_updated() -> TestResult {
         user_facades::update_user(&repositories, &other).await,
         Err(ServiceError::Forbidden(_))
     ));
+    Ok(())
+}
+
+/// 起動時は木の読み込みと①の読み込みが並行して走る。どちらも初期データが無ければ作るため、
+/// 直列にしないと「My Tasks」と②が 2 つできていた
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn loading_at_the_same_time_creates_the_first_data_once() -> TestResult {
+    let repositories = &open(&test_dir("concurrent_first_start")?).await?;
+
+    let (trees, account, all) = tokio::join!(
+        initialization_facades::load_all_project_trees(repositories),
+        initialization_facades::load_current_account(repositories),
+        initialization_facades::load_all_account(repositories),
+    );
+    trees?;
+    account?;
+    all?;
+
+    assert_eq!(repositories.users().find_all().await?.len(), 1);
+    assert_eq!(repositories.accounts().find_all().await?.len(), 1);
+    let projects = repositories.projects().find_all().await?;
+    assert_eq!(projects.len(), 1);
+    let lists = repositories.task_lists().find_all(&projects[0].id).await?;
+    assert_eq!(lists.len(), 1);
     Ok(())
 }
