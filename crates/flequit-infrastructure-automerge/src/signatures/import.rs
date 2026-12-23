@@ -17,7 +17,7 @@ use super::log::{SignatureLog, signatures_dir};
 use super::record::ChangeHash;
 use super::verify::{ChangeClaim, authenticate};
 use crate::infrastructure::document::Document;
-use crate::infrastructure::json::read::read_map;
+use crate::infrastructure::json::read::{read_map, read_map_at};
 
 /// 届いた変更 1 つと、それについて署名から言えること
 #[derive(Clone, Debug)]
@@ -33,6 +33,8 @@ pub struct IncomingChange {
     pub before: Json,
     /// 依存先にこの変更を加えた時点の文書の中身
     pub after: Json,
+    /// 取り込む前の、手元の文書の中身（隔離した変更を、承認などの後に確かめ直すため）
+    pub current: Json,
 }
 
 /// 取り込まなかった変更
@@ -118,6 +120,7 @@ impl Document {
         let mut accepted: HashSet<ChangeHash> = HashSet::new();
         let mut to_apply = Vec::new();
         self.handle.with_doc(|local| {
+            let current = read_map(local, &automerge::ROOT);
             for change in incoming.get_changes(&[]) {
                 let hash = change.hash();
                 if local.get_change_by_hash(&hash).is_some() {
@@ -148,6 +151,7 @@ impl Document {
                         adopted_states,
                         before: state_at(&incoming, change.deps()),
                         after: state_at(&incoming, &[hash]),
+                        current: current.clone(),
                     };
                     (!accept(&view)).then_some(QuarantineReason::Rejected)
                 };
@@ -186,13 +190,7 @@ impl Document {
 
 /// `heads` の時点の文書の中身
 fn state_at(doc: &Automerge, heads: &[automerge::ChangeHash]) -> Json {
-    match doc.fork_at(heads) {
-        Ok(fork) => read_map(&fork, &automerge::ROOT),
-        Err(error) => {
-            tracing::warn!(%error, "could not read a document at the heads of a change");
-            Json::Null
-        }
-    }
+    read_map_at(doc, &automerge::ROOT, heads)
 }
 
 /// 届いた記録のファイルのうち、手元のファイルの続き（手元がその先頭部分）になっているものを写す。

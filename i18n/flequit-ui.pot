@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-12-21 15:18+0000\n"
+"POT-Creation-Date: 2026-12-23 01:33+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -972,6 +972,7 @@ msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/account-settings.slint
 #: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "Fingerprint: {0}"
 msgstr ""
@@ -1620,6 +1621,7 @@ msgid ""
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Sync folders are not available on this device yet."
 msgstr ""
@@ -1696,10 +1698,12 @@ msgid "Code: {0}"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Approve {0}"
 msgstr ""
 
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
 #: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Reject {0}"
@@ -1770,6 +1774,142 @@ msgstr ""
 #: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Keys"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Owner"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Viewer"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Commenter"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Editor"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Role for {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "{0} (you)"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Remove {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Waiting for the project to arrive"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Invite code"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid ""
+"Share the folder with the people you invite in your cloud storage, and send "
+"them this code."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Invite code for {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Asking to join"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Approve only if the fingerprint matches the one on their screen."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Members"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Stop syncing {0} on this device"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Sharing with other people"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid ""
+"Each shared project uses its own folder, separate from your sync folder. The "
+"people you invite need the folder and an invite code."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Share a project"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Share {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Join a shared project"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Invite code to join a project"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Choose the shared folder and join"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid ""
+"Asked to join. Tell the owner this fingerprint so they can check it before "
+"approving."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Your fingerprint {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Done"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/reminder-settings.slint
@@ -1999,6 +2139,11 @@ msgstr ""
 #: crates/flequit-ui/ui/views/sidebar/project-row.slint
 msgctxt "Sidebar"
 msgid "Expand {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/sidebar/project-row.slint
+msgctxt "Sidebar"
+msgid "{0} (not yet synced)"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/sidebar/project-row.slint

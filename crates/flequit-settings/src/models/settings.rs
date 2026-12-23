@@ -108,6 +108,9 @@ pub struct Settings {
     /// （`docs/ja/develop/design/data/folder-sync.md`）
     #[serde(default, alias = "manual_sync_projects")]
     pub manual_sync_projects: Vec<String>,
+    /// 他の人と共有しているプロジェクトの共有フォルダ（プロジェクト ID → フォルダ）。端末ごと
+    #[serde(default, alias = "shared_project_folders")]
+    pub shared_project_folders: std::collections::BTreeMap<String, String>,
 }
 
 // `partially` forwards serde attributes to Option-wrapped fields. A missing
@@ -173,6 +176,7 @@ impl Default for Settings {
             search_query: String::new(),
             recent_task_destinations: vec![],
             manual_sync_projects: vec![],
+            shared_project_folders: Default::default(),
         }
     }
 }

@@ -244,5 +244,8 @@ impl SettingsManager {
         if let Some(manual_sync_projects) = &partial.manual_sync_projects {
             target.manual_sync_projects = manual_sync_projects.clone();
         }
+        if let Some(shared_project_folders) = &partial.shared_project_folders {
+            target.shared_project_folders = shared_project_folders.clone();
+        }
     }
 }

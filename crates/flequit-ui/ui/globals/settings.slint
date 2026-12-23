@@ -1,5 +1,5 @@
 import { AccountUserItem, DeviceKeyItem, FolderUserItem, PendingDeviceItem, QuarantineItem,
-         SyncProjectItem, CustomDueFilterSetting, DateTimeFormatSetting, DueButtonSetting, FailedSyncChangeItem,
+         SharedProjectItem, SyncProjectItem, CustomDueFilterSetting, DateTimeFormatSetting, DueButtonSetting, FailedSyncChangeItem,
          RecurrencePresetSetting, ReminderPresetSetting, SettingsCategory } from "types.slint";
 import { ThemeMode } from "theme.slint";
 
@@ -97,6 +97,14 @@ export global SettingsState {
     in-out property <[DeviceKeyItem]> device-keys;
     in-out property <[QuarantineItem]> quarantined-changes;
     in-out property <[SyncProjectItem]> sync-projects;
+
+    // --- Project sharing (folder-sync.md, "プロジェクトの共有") ---
+    in-out property <[SharedProjectItem]> shared-projects;
+    // Own projects not shared yet.
+    in-out property <[SyncProjectItem]> shareable-projects;
+    // After joining with an invite code: this user's fingerprint, for the owner to compare.
+    in-out property <string> join-fingerprint;
+    in-out property <bool> sharing-busy: false;
 
     // --- Data sync (diagnostics, read from the Automerge sync queue) ---
     // False when this build keeps no queue (Automerge storage is off).

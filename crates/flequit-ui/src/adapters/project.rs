@@ -69,6 +69,7 @@ pub fn to_project_item(project: &ProjectTree, expanded: bool) -> ProjectItem {
         task_lists: ModelRc::new(VecModel::from(task_lists)),
         expanded,
         highlight: FilterHighlight::None,
+        unsent: false,
     }
 }
 

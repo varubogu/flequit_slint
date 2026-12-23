@@ -2,12 +2,21 @@
 //!
 //! 設計: `docs/ja/develop/design/data/folder-sync.md`
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
+
+use chrono::Utc;
+use flequit_infrastructure_automerge::infrastructure::task_projects::member::{
+    read_members, write_member,
+};
+use flequit_model::models::task_projects::member::Member;
+use flequit_model::types::id_types::{MemberId, ProjectId};
+use flequit_model::types::project_types::MemberRole;
 
 use async_trait::async_trait;
 use flequit_core::ports::folder_sync::{
-    FolderSyncPort, FolderSyncReport, FolderSyncRequest, FolderUser, PendingDevice, QuarantinedItem,
+    FolderSyncPort, FolderSyncReport, FolderSyncRequest, FolderUser, MemberRequest, PendingDevice,
+    ProjectMember, QuarantinedItem,
 };
 use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
 use flequit_infrastructure_automerge::signatures::{KeyId, KeyList, PublicKey, confirmation_code};
@@ -16,9 +25,11 @@ use flequit_repository::repositories::base_repository_trait::Repository;
 use flequit_types::errors::repository_error::RepositoryError;
 
 use super::InfrastructureRepositories;
+use crate::automerge_sync::change::project_document_key;
 use crate::folder_sync::{
-    DeviceRequest, Quarantine, Rebuild, Rebuilder, SyncFolder, evaluate_key_list, export_document,
-    import_document, peer_projects, users_in_folder, users_in_profile,
+    DeviceRequest, MemberRequestFile, Quarantine, Rebuild, Rebuilder, SyncFolder,
+    evaluate_key_list, export_document, exported_heads, import_document, peer_projects,
+    users_in_folder, users_in_profile,
 };
 
 fn not_configured() -> RepositoryError {
@@ -102,7 +113,9 @@ impl FolderSyncPort for InfrastructureRepositories {
             .map(|id| DocumentType::Project(*id))
             .collect();
         send.push(DocumentType::Profile(request.user_id));
-        send.push(DocumentType::Preferences(request.user_id));
+        if request.include_preferences {
+            send.push(DocumentType::Preferences(request.user_id));
+        }
         for doc_type in &send {
             if export_document(&documents, self.signing_state(), doc_type, &device_dir).await? {
                 report.sent_documents += 1;
@@ -126,10 +139,35 @@ impl FolderSyncPort for InfrastructureRepositories {
             report.user_rebuilt = true;
         }
 
+        // メンバーのプロフィール（鍵の一覧）。起点は承認・参加のときに手元へ入れたもの
+        for member in &request.member_profiles {
+            if *member == request.user_id {
+                continue;
+            }
+            let (lists, roots) = self.key_lists().await?;
+            if !roots.contains_key(member) {
+                continue;
+            }
+            let doc_type = DocumentType::Profile(*member);
+            let (applied, quarantined) =
+                import_document(&documents, &doc_type, &peers, &lists, &roots).await?;
+            report.applied_changes += applied;
+            report.quarantined_changes += quarantined;
+            if applied > 0 {
+                note(&mut report, rebuilder.profile(member).await?);
+            }
+        }
+
         let (lists, roots) = self.key_lists().await?;
         let mut projects: Vec<_> = peer_projects(&peers)?
             .into_iter()
             .filter(|id| !request.skip_projects.contains(id))
+            .filter(|id| {
+                request
+                    .receive_only
+                    .as_ref()
+                    .is_none_or(|only| only.contains(id))
+            })
             .collect();
         projects.sort();
         for project_id in projects {
@@ -143,13 +181,15 @@ impl FolderSyncPort for InfrastructureRepositories {
             }
         }
 
-        let preferences = DocumentType::Preferences(request.user_id);
-        let (applied, quarantined) =
-            import_document(&documents, &preferences, &peers, &lists, &roots).await?;
-        report.applied_changes += applied;
-        report.quarantined_changes += quarantined;
-        if applied > 0 && note(&mut report, rebuilder.preferences(&request.user_id).await?) {
-            report.user_rebuilt = true;
+        if request.include_preferences {
+            let preferences = DocumentType::Preferences(request.user_id);
+            let (applied, quarantined) =
+                import_document(&documents, &preferences, &peers, &lists, &roots).await?;
+            report.applied_changes += applied;
+            report.quarantined_changes += quarantined;
+            if applied > 0 && note(&mut report, rebuilder.preferences(&request.user_id).await?) {
+                report.user_rebuilt = true;
+            }
         }
         Ok(report)
     }
@@ -177,6 +217,7 @@ impl FolderSyncPort for InfrastructureRepositories {
         folder: &Path,
         me: &DeviceId,
         user_id: &UserId,
+        expected_root: Option<&str>,
     ) -> Result<bool, RepositoryError> {
         let documents = self
             .unified_manager
@@ -196,6 +237,10 @@ impl FolderSyncPort for InfrastructureRepositories {
         }) else {
             return Ok(false);
         };
+        if expected_root.is_some_and(|expected| expected != root) {
+            // フォルダの起点が、招待や依頼で知らされた起点と違う（なりすまし）
+            return Ok(false);
+        }
         let roots = HashMap::from([(*user_id, root)]);
         let profile = DocumentType::Profile(*user_id);
         import_document(&documents, &profile, &peers, &[], &roots).await?;
@@ -263,6 +308,170 @@ impl FolderSyncPort for InfrastructureRepositories {
         SyncFolder::new(folder).remove_request(device_id)
     }
 
+    fn write_member_request(
+        &self,
+        folder: &Path,
+        request: &MemberRequest,
+    ) -> Result<(), RepositoryError> {
+        SyncFolder::new(folder).write_member_request(&MemberRequestFile {
+            v: 1,
+            project_id: request.project_id,
+            user_id: request.user_id,
+            display_name: request.display_name.clone(),
+            root: request.root.clone(),
+        })
+    }
+
+    fn member_requests(
+        &self,
+        folder: &Path,
+        project_id: &ProjectId,
+    ) -> Result<Vec<MemberRequest>, RepositoryError> {
+        Ok(SyncFolder::new(folder)
+            .member_requests()?
+            .into_iter()
+            .filter(|request| request.project_id == *project_id)
+            .map(|request| MemberRequest {
+                project_id: request.project_id,
+                user_id: request.user_id,
+                display_name: request.display_name,
+                root: request.root,
+            })
+            .collect())
+    }
+
+    fn remove_member_request(
+        &self,
+        folder: &Path,
+        user_id: &UserId,
+    ) -> Result<(), RepositoryError> {
+        SyncFolder::new(folder).remove_member_request(user_id)
+    }
+
+    async fn project_members(
+        &self,
+        project_id: &ProjectId,
+    ) -> Result<Vec<ProjectMember>, RepositoryError> {
+        let documents = self
+            .unified_manager
+            .document_manager()
+            .ok_or_else(not_configured)?;
+        let document = documents
+            .lock()
+            .await
+            .get_or_create(&DocumentType::Project(*project_id))
+            .await?;
+        Ok(read_members(&document)
+            .await?
+            .into_iter()
+            .map(|member| ProjectMember {
+                user_id: member.user_id,
+                role: member.role,
+                deleted: member.deleted,
+            })
+            .collect())
+    }
+
+    async fn set_project_member(
+        &self,
+        project_id: &ProjectId,
+        user_id: &UserId,
+        role: Option<MemberRole>,
+        author: &UserId,
+    ) -> Result<(), RepositoryError> {
+        let documents = self
+            .unified_manager
+            .document_manager()
+            .ok_or_else(not_configured)?;
+        let processor = self
+            .unified_manager
+            .automerge_sync()
+            .ok_or_else(not_configured)?;
+        // 手元の書き込みを先に反映し、この変更だけに署名する
+        processor
+            .flush_document(&project_document_key(project_id))
+            .await?;
+        let document = documents
+            .lock()
+            .await
+            .get_or_create(&DocumentType::Project(*project_id))
+            .await?;
+        let existing = read_members(&document)
+            .await?
+            .into_iter()
+            .find(|member| member.user_id == *user_id);
+        let now = Utc::now();
+        let member = match (existing, role) {
+            (Some(mut member), Some(role)) => {
+                member.role = role;
+                member.deleted = false;
+                member.updated_at = now;
+                member.updated_by = *author;
+                member
+            }
+            (Some(mut member), None) => {
+                member.deleted = true;
+                member.updated_at = now;
+                member.updated_by = *author;
+                member
+            }
+            (None, Some(role)) => Member {
+                id: MemberId::new(),
+                user_id: *user_id,
+                role,
+                joined_at: now,
+                updated_at: now,
+                deleted: false,
+                updated_by: *author,
+            },
+            (None, None) => return Ok(()),
+        };
+        let signing = self.signing_state();
+        let before = signing.and_then(|signing| signing.before_apply(&document));
+        write_member(&document, &member).await?;
+        if let Some(signing) = signing {
+            signing.after_apply(&document, before);
+        }
+        Ok(())
+    }
+
+    async fn unsent_projects(
+        &self,
+        folder: &Path,
+        device_id: &DeviceId,
+        projects: &[ProjectId],
+    ) -> Result<HashSet<ProjectId>, RepositoryError> {
+        let documents = self
+            .unified_manager
+            .document_manager()
+            .ok_or_else(not_configured)?;
+        let processor = self
+            .unified_manager
+            .automerge_sync()
+            .ok_or_else(not_configured)?;
+        let device_dir = SyncFolder::new(folder).device_dir(device_id);
+        let mut unsent = HashSet::new();
+        for project_id in projects {
+            let doc_type = DocumentType::Project(*project_id);
+            let pending = processor
+                .queue()
+                .repository()
+                .count_pending_for_document(&project_document_key(project_id))
+                .await?;
+            let mut local = {
+                let mut manager = documents.lock().await;
+                manager.get_or_create(&doc_type).await?.heads()
+            };
+            let mut exported = exported_heads(&device_dir, &doc_type).unwrap_or_default();
+            local.sort();
+            exported.sort();
+            if pending > 0 || local != exported {
+                unsent.insert(*project_id);
+            }
+        }
+        Ok(unsent)
+    }
+
     fn quarantined(&self) -> Result<Vec<QuarantinedItem>, RepositoryError> {
         let Some(dir) = self.unified_manager.automerge_dir() else {
             return Ok(Vec::new());
@@ -309,8 +518,59 @@ impl FolderSyncPort for super::mock::MockInfrastructureRepositories {
         _folder: &Path,
         _me: &DeviceId,
         _user_id: &UserId,
+        _expected_root: Option<&str>,
     ) -> Result<bool, RepositoryError> {
         Ok(false)
+    }
+
+    fn write_member_request(
+        &self,
+        _folder: &Path,
+        _request: &MemberRequest,
+    ) -> Result<(), RepositoryError> {
+        Err(not_configured())
+    }
+
+    fn member_requests(
+        &self,
+        _folder: &Path,
+        _project_id: &ProjectId,
+    ) -> Result<Vec<MemberRequest>, RepositoryError> {
+        Ok(Vec::new())
+    }
+
+    fn remove_member_request(
+        &self,
+        _folder: &Path,
+        _user_id: &UserId,
+    ) -> Result<(), RepositoryError> {
+        Ok(())
+    }
+
+    async fn project_members(
+        &self,
+        _project_id: &ProjectId,
+    ) -> Result<Vec<ProjectMember>, RepositoryError> {
+        Ok(Vec::new())
+    }
+
+    async fn set_project_member(
+        &self,
+        _project_id: &ProjectId,
+        _user_id: &UserId,
+        _role: Option<MemberRole>,
+        _author: &UserId,
+    ) -> Result<(), RepositoryError> {
+        Err(not_configured())
+    }
+
+    async fn unsent_projects(
+        &self,
+        _folder: &Path,
+        _device_id: &DeviceId,
+        _projects: &[ProjectId],
+    ) -> Result<HashSet<ProjectId>, RepositoryError> {
+        Ok(HashSet::new())
     }
 
     fn write_device_request(

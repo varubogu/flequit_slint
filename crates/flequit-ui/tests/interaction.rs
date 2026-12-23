@@ -19,12 +19,13 @@ use flequit_ui::bindings::{
     AppState, AppWindow, BookmarkedTagItem, CalendarBlock, CalendarChip, Capabilities, ColorOption,
     DeviceKeyItem, DueButtonSetting, DueFilterItem, EditorKind, FailedSyncChangeItem,
     FilterHighlight, FilterKind, FolderUserItem, GanttRow, GanttRowKind, GanttSpan, HabitCell,
-    HabitMark, HabitRow, Layout, PendingDeviceItem, ProjectItem, QuarantineItem, QueryEdit,
-    RecurrenceEnd, RecurrenceMonthlyMode, RecurrencePresetSetting, RecurrenceState, RecurrenceUnit,
-    RecurrenceWeekOfMonth, ReminderItem, ReminderPresetSetting, ReminderUnit, ScheduleDay,
-    ScheduleEdge, ScheduleScale, SearchSuggestion, SearchSuggestionKind, SettingsCategory,
-    SettingsState, SubTaskItem, SyncProjectItem, TagItem, TagManagerStart, TaskItem, TaskListItem,
-    TaskPriority, TaskSort, TaskStatus, TaskView, Theme, ThemeMode,
+    HabitMark, HabitRow, Layout, MemberItem, MemberRequestItem, PendingDeviceItem, ProjectItem,
+    QuarantineItem, QueryEdit, RecurrenceEnd, RecurrenceMonthlyMode, RecurrencePresetSetting,
+    RecurrenceState, RecurrenceUnit, RecurrenceWeekOfMonth, ReminderItem, ReminderPresetSetting,
+    ReminderUnit, ScheduleDay, ScheduleEdge, ScheduleScale, SearchSuggestion, SearchSuggestionKind,
+    SettingsCategory, SettingsState, SharedProjectItem, SubTaskItem, SyncProjectItem, TagItem,
+    TagManagerStart, TaskItem, TaskListItem, TaskPriority, TaskSort, TaskStatus, TaskView, Theme,
+    ThemeMode,
 };
 use i_slint_backend_testing::ElementHandle;
 use slint::{Brush, Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -58,6 +59,7 @@ fn project_item(expanded: bool) -> ProjectItem {
         expanded,
         task_lists: ModelRc::new(VecModel::from(vec![task_list_item("l1", "Inbox")])),
         highlight: FilterHighlight::None,
+        unsent: false,
     }
 }
 
@@ -3515,6 +3517,103 @@ fn the_folder_sync_controls_reach_their_handlers() {
     assert!(!activate(&window, "Choose a sync folder"));
 }
 
+fn the_project_sharing_controls_reach_their_handlers() {
+    let window = window_with_content();
+    let calls = Rc::new(RefCell::new(Vec::<String>::new()));
+    {
+        let actions = window.global::<Actions>();
+        let seen = Rc::clone(&calls);
+        actions.on_share_project(move |id| seen.borrow_mut().push(format!("share {id}")));
+        let seen = Rc::clone(&calls);
+        actions.on_join_shared_project(move |code| seen.borrow_mut().push(format!("join {code}")));
+        let seen = Rc::clone(&calls);
+        actions.on_approve_member(move |project, user, role| {
+            seen.borrow_mut()
+                .push(format!("approve {project} {user} {role}"))
+        });
+        let seen = Rc::clone(&calls);
+        actions.on_reject_member(move |project, user| {
+            seen.borrow_mut().push(format!("reject {project} {user}"))
+        });
+        let seen = Rc::clone(&calls);
+        actions.on_remove_member(move |project, user| {
+            seen.borrow_mut().push(format!("remove {project} {user}"))
+        });
+        let seen = Rc::clone(&calls);
+        actions.on_stop_sharing(move |id| seen.borrow_mut().push(format!("stop {id}")));
+    }
+    let capabilities = window.global::<Capabilities>();
+    capabilities.set_arbitrary_file_path(true);
+    capabilities.set_credential_store(true);
+    let settings = window.global::<SettingsState>();
+    settings.set_shareable_projects(ModelRc::new(VecModel::from(vec![SyncProjectItem {
+        project_id: "p2".into(),
+        name: "Home".into(),
+        manual: false,
+    }])));
+    settings.set_shared_projects(ModelRc::new(VecModel::from(vec![SharedProjectItem {
+        project_id: "p1".into(),
+        name: "Work".into(),
+        folder: "/cloud/Work".into(),
+        is_owner: true,
+        invite_code: "FLQ1-ABC".into(),
+        received: true,
+        members: ModelRc::new(VecModel::from(vec![
+            MemberItem {
+                user_id: "me".into(),
+                display_name: "Me".into(),
+                role: "owner".into(),
+                is_me: true,
+            },
+            MemberItem {
+                user_id: "u2".into(),
+                display_name: "Bob".into(),
+                role: "viewer".into(),
+                is_me: false,
+            },
+        ])),
+        requests: ModelRc::new(VecModel::from(vec![MemberRequestItem {
+            user_id: "u3".into(),
+            display_name: "Carol".into(),
+            fingerprint: "abcd 1234".into(),
+        }])),
+    }])));
+    settings.set_selected_category(SettingsCategory::DataSync);
+    settings.set_open(true);
+    settle();
+
+    scroll_settings_to(&window, "Approve Carol");
+    assert!(activate(&window, "Approve Carol"));
+    assert!(activate(&window, "Reject Carol"));
+    scroll_settings_to(&window, "Remove Bob");
+    assert!(activate(&window, "Remove Bob"));
+    assert!(
+        !activate(&window, "Remove Me"),
+        "the owner cannot be removed"
+    );
+    scroll_settings_to(&window, "Stop syncing Work on this device");
+    assert!(activate(&window, "Stop syncing Work on this device"));
+    scroll_settings_to(&window, "Share Home");
+    assert!(activate(&window, "Share Home"));
+
+    scroll_settings_to(&window, "Invite code to join a project");
+    set_value(&window, "Invite code to join a project", "FLQ1-XYZ");
+    scroll_settings_to(&window, "Choose the shared folder and join");
+    assert!(activate(&window, "Choose the shared folder and join"));
+
+    assert_eq!(
+        calls.borrow().as_slice(),
+        [
+            "approve p1 u3 editor",
+            "reject p1 u3",
+            "remove p1 u2",
+            "stop p1",
+            "share p2",
+            "join FLQ1-XYZ",
+        ]
+    );
+}
+
 fn the_data_sync_settings_reach_their_handlers() {
     let window = window_with_content();
     let refreshed = Rc::new(RefCell::new(0));
@@ -4035,6 +4134,7 @@ fn the_shell_responds_to_user_actions() {
     the_account_settings_reach_their_handler();
     the_signing_keys_reach_their_handlers();
     the_folder_sync_controls_reach_their_handlers();
+    the_project_sharing_controls_reach_their_handlers();
     the_data_sync_settings_reach_their_handlers();
     recurrence_presets_reach_their_handlers();
     the_font_picker_lists_what_the_platform_reported();

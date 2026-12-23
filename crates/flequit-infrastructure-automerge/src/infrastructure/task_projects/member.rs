@@ -170,3 +170,13 @@ impl ProjectRepository<Member, UserId> for MemberLocalAutomergeRepository {
         Ok(members.len() as u64)
     }
 }
+
+/// 共有の `DocumentManager` の文書へメンバーを書く（署名は呼び出し側が反映の前後で行う）
+pub async fn write_member(document: &Document, member: &Member) -> Result<(), RepositoryError> {
+    Ok(document.put_entry(&MEMBERS, member).await?)
+}
+
+/// 共有の `DocumentManager` の文書のメンバー
+pub async fn read_members(document: &Document) -> Result<Vec<Member>, RepositoryError> {
+    Ok(document.load_collection(&MEMBERS).await?)
+}

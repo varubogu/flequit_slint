@@ -446,6 +446,8 @@ export struct ProjectItem {
     task-lists: [TaskListItem],
     expanded: bool,
     highlight: FilterHighlight,
+    // Has changes not yet written to a sync or shared folder.
+    unsent: bool,
 }
 
 // Where the tag manager opens: on its tag list, or straight on one tag's
@@ -598,6 +600,35 @@ export struct QuarantineItem {
     document: string,
     // "unsigned", "rejected" or "missing_dependency".
     reason: string,
+}
+
+// A member of a shared project. `role` is "owner", "editor", "viewer" or "commenter".
+export struct MemberItem {
+    user-id: string,
+    display-name: string,
+    role: string,
+    is-me: bool,
+}
+
+// Someone asking to join a shared project; the owner compares the fingerprint.
+export struct MemberRequestItem {
+    user-id: string,
+    display-name: string,
+    fingerprint: string,
+}
+
+// A project shared with other people through its shared folder.
+export struct SharedProjectItem {
+    project-id: string,
+    name: string,
+    folder: string,
+    is-owner: bool,
+    // Shown to the owner to hand to the people invited.
+    invite-code: string,
+    // False until the project has arrived from the owner.
+    received: bool,
+    members: [MemberItem],
+    requests: [MemberRequestItem],
 }
 
 // A project and whether it syncs only on "Sync now".

@@ -150,6 +150,8 @@ struct SharedState {
     trees: Vec<ProjectTree>,
     /// Which projects are expanded in the sidebar.
     expanded_projects: HashSet<String>,
+    /// Projects with changes not yet written to a sync or shared folder.
+    unsent_projects: HashSet<String>,
     /// Which task rows are expanded.
     task_ui: TaskListUiViewModel,
     /// The search box: its text and what each confirmed `@` token points at.
@@ -3166,7 +3168,9 @@ fn refresh_projects(window: &AppWindow, state_arc: &Arc<Mutex<SharedState>>) {
         .filter(|tree| state.show_archived_projects || !tree.is_archived)
         .map(|tree| {
             let expanded = state.expanded_projects.contains(&tree.id.as_str());
-            to_project_item(tree, expanded)
+            let mut item = to_project_item(tree, expanded);
+            item.unsent = state.unsent_projects.contains(&tree.id.as_str());
+            item
         })
         .collect();
 

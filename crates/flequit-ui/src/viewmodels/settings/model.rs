@@ -295,6 +295,8 @@ pub struct UserSettings {
     pub recent_add_targets: Vec<String>,
     /// Projects whose sync-folder sync waits for "Sync now"; the rest sync immediately.
     pub manual_sync_projects: Vec<String>,
+    /// Shared folders of projects shared with other people, by project id.
+    pub shared_project_folders: std::collections::BTreeMap<String, String>,
     /// How the task list shows its tasks, restored at startup.
     pub task_view: TaskView,
 }
@@ -340,6 +342,7 @@ impl Default for UserSettings {
             search_query: String::new(),
             recent_add_targets: Vec::new(),
             manual_sync_projects: Vec::new(),
+            shared_project_folders: Default::default(),
             task_view: TaskView::List,
         }
     }
