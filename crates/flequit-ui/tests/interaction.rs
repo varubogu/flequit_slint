@@ -3541,6 +3541,15 @@ fn the_project_sharing_controls_reach_their_handlers() {
         });
         let seen = Rc::clone(&calls);
         actions.on_stop_sharing(move |id| seen.borrow_mut().push(format!("stop {id}")));
+        let seen = Rc::clone(&calls);
+        actions.on_transfer_ownership(move |project, user| {
+            seen.borrow_mut()
+                .push(format!("hand over {project} {user}"))
+        });
+        let seen = Rc::clone(&calls);
+        actions.on_leave_project(move |id| seen.borrow_mut().push(format!("leave {id}")));
+        let seen = Rc::clone(&calls);
+        actions.on_link_shared_folder(move |id| seen.borrow_mut().push(format!("link {id}")));
     }
     let capabilities = window.global::<Capabilities>();
     capabilities.set_arbitrary_file_path(true);
@@ -3551,7 +3560,12 @@ fn the_project_sharing_controls_reach_their_handlers() {
         name: "Home".into(),
         manual: false,
     }])));
-    settings.set_shared_projects(ModelRc::new(VecModel::from(vec![SharedProjectItem {
+    settings.set_unlinked_projects(ModelRc::new(VecModel::from(vec![SyncProjectItem {
+        project_id: "p3".into(),
+        name: "Club".into(),
+        manual: false,
+    }])));
+    let own = SharedProjectItem {
         project_id: "p1".into(),
         name: "Work".into(),
         folder: "/cloud/Work".into(),
@@ -3577,7 +3591,21 @@ fn the_project_sharing_controls_reach_their_handlers() {
             display_name: "Carol".into(),
             fingerprint: "abcd 1234".into(),
         }])),
-    }])));
+        has_left: false,
+    };
+    let joined = |id: &str, name: &str, has_left| SharedProjectItem {
+        project_id: id.into(),
+        name: name.into(),
+        folder: "/cloud/Joined".into(),
+        received: true,
+        has_left,
+        ..Default::default()
+    };
+    settings.set_shared_projects(ModelRc::new(VecModel::from(vec![
+        own,
+        joined("p4", "Band", false),
+        joined("p5", "Trip", true),
+    ])));
     settings.set_selected_category(SettingsCategory::DataSync);
     settings.set_open(true);
     settle();
@@ -3591,6 +3619,33 @@ fn the_project_sharing_controls_reach_their_handlers() {
         !activate(&window, "Remove Me"),
         "the owner cannot be removed"
     );
+    // Handing over and leaving ask once more before they act.
+    assert!(!activate(&window, "Hand over to Bob"));
+    assert!(activate(&window, "Make Bob the owner"));
+    settle();
+    scroll_settings_to(&window, "Hand over to Bob");
+    assert!(activate(&window, "Cancel"));
+    settle();
+    assert!(!activate(&window, "Hand over to Bob"));
+    scroll_settings_to(&window, "Make Bob the owner");
+    assert!(activate(&window, "Make Bob the owner"));
+    settle();
+    scroll_settings_to(&window, "Hand over to Bob");
+    assert!(activate(&window, "Hand over to Bob"));
+    settle();
+
+    assert!(!activate(&window, "Leave Work"), "the owner cannot leave");
+    scroll_settings_to(&window, "Leave Band");
+    assert!(activate(&window, "Leave Band"));
+    settle();
+    scroll_settings_to(&window, "Leave now");
+    assert!(activate(&window, "Leave now"));
+    settle();
+    scroll_settings_to(&window, "Stop syncing Trip on this device");
+    assert!(!activate(&window, "Leave Trip"), "already left");
+    scroll_settings_to(&window, "Choose the shared folder of Club");
+    assert!(activate(&window, "Choose the shared folder of Club"));
+
     scroll_settings_to(&window, "Stop syncing Work on this device");
     assert!(activate(&window, "Stop syncing Work on this device"));
     scroll_settings_to(&window, "Share Home");
@@ -3607,6 +3662,9 @@ fn the_project_sharing_controls_reach_their_handlers() {
             "approve p1 u3 editor",
             "reject p1 u3",
             "remove p1 u2",
+            "hand over p1 u2",
+            "leave p4",
+            "link p3",
             "stop p1",
             "share p2",
             "join FLQ1-XYZ",

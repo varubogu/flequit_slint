@@ -7,6 +7,7 @@ use std::path::PathBuf;
 
 use chrono::Utc;
 use flequit_model::models::accounts::account_user::{AccountUser, AuthMethod};
+use flequit_model::models::task_projects::project::Project;
 use flequit_model::models::users::user::User;
 use flequit_model::types::id_types::{DeviceId, ProjectId, UserId};
 use flequit_repository::repositories::base_repository_trait::Repository;
@@ -132,6 +133,45 @@ where
     Ok(status)
 }
 
+/// 自分の端末どうしの同期フォルダで送るプロジェクト: `me` が所有するものと、共有で参加したもの。
+/// 退出したプロジェクトも含む（退出したことを自分の他の端末へ伝えるため）
+async fn synced_projects<R>(repositories: &R, me: &UserId) -> Result<Vec<Project>, ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    let mut synced = Vec::new();
+    for project in repositories.projects().find_all().await? {
+        if project.owner_id == Some(*me)
+            || repositories
+                .project_members(&project.id)
+                .await?
+                .iter()
+                .any(|member| member.user_id == *me)
+        {
+            synced.push(project);
+        }
+    }
+    Ok(synced)
+}
+
+/// 鍵の一覧の起点を知っている、`me` 以外の②（招待・承認や、共有プロジェクトで知ったもの）
+pub(crate) async fn known_people<R>(
+    repositories: &R,
+    me: &UserId,
+) -> Result<Vec<UserId>, ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    Ok(repositories
+        .users()
+        .find_all()
+        .await?
+        .into_iter()
+        .filter(|user| user.id != *me && user.signing_root.is_some())
+        .map(|user| user.id)
+        .collect())
+}
+
 /// 同期フォルダと同期する
 ///
 /// `manual_projects` は「手動」にしたプロジェクト。`manual_run`（「今すぐ同期」）のときだけ送受信する。
@@ -149,14 +189,13 @@ where
     } else {
         manual_projects.clone()
     };
-    let send_projects: Vec<ProjectId> = repositories
-        .projects()
-        .find_all()
+    let send_projects: Vec<ProjectId> = synced_projects(repositories, &user.id)
         .await?
         .into_iter()
-        .filter(|project| project.owner_id == Some(user.id) && !skip.contains(&project.id))
         .map(|project| project.id)
+        .filter(|id| !skip.contains(id))
         .collect();
+    let member_profiles = known_people(repositories, &user.id).await?;
     let request = FolderSyncRequest {
         folder,
         device_id: registration.device_id,
@@ -164,7 +203,7 @@ where
         send_projects,
         skip_projects: skip,
         receive_only: None,
-        member_profiles: Vec::new(),
+        member_profiles,
         include_preferences: true,
     };
     Ok(repositories.sync_folder(&request).await?)
@@ -358,7 +397,22 @@ where
     Ok(repositories.discard_quarantined()?)
 }
 
-/// 同期フォルダで送るプロジェクト（既定の②が所有するもの）の ID と名前
+/// 同期フォルダで送るプロジェクト（既定の②が所有するものと、共有で参加したもの）の ID と名前
+pub async fn folder_projects<R>(repositories: &R) -> Result<Vec<(ProjectId, String)>, ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    let (_, user) = primary_registration(repositories).await?;
+    let mut projects: Vec<(ProjectId, String)> = synced_projects(repositories, &user.id)
+        .await?
+        .into_iter()
+        .map(|project| (project.id, project.name))
+        .collect();
+    projects.sort_by(|a, b| a.1.cmp(&b.1));
+    Ok(projects)
+}
+
+/// 既定の②が所有するプロジェクトの ID と名前
 pub async fn owned_projects<R>(repositories: &R) -> Result<Vec<(ProjectId, String)>, ServiceError>
 where
     R: InfrastructureRepositoriesTrait + Send + Sync,
@@ -387,17 +441,14 @@ where
     let (registration, user) = primary_registration(repositories).await?;
     let mut unsent = HashSet::new();
     if let Some(folder) = sync_folder_of(&registration) {
-        let owned: Vec<ProjectId> = repositories
-            .projects()
-            .find_all()
+        let synced: Vec<ProjectId> = synced_projects(repositories, &user.id)
             .await?
             .into_iter()
-            .filter(|project| project.owner_id == Some(user.id))
             .map(|project| project.id)
             .collect();
         unsent.extend(
             repositories
-                .unsent_projects(&folder, &registration.device_id, &owned)
+                .unsent_projects(&folder, &registration.device_id, &synced)
                 .await?,
         );
     }

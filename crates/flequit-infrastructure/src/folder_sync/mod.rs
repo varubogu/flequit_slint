@@ -81,6 +81,12 @@ impl SyncFolder {
     }
 }
 
+/// 端末のディレクトリの中の、他の人のプロフィールの写しの置き場。自分の他の端末が、共有プロジェクトの
+/// 変更を確かめるのに使う。参加の候補（[`users_in_folder`]）に混ざらないよう、自分のものとは分ける
+pub(crate) fn members_dir(device_dir: &Path) -> PathBuf {
+    device_dir.join("members")
+}
+
 /// 書きかけを読ませないよう、一時ファイルに書いてから名前を変える
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), RepositoryError> {
     if let Some(dir) = path.parent() {

@@ -12,7 +12,7 @@ use crate::ports::folder_sync::FolderSyncReport;
 use crate::services::{folder_sync_service, project_sharing_service};
 
 pub use crate::services::project_sharing_service::{
-    MemberRequestView, MemberView, SharedFolder, fingerprint,
+    MemberRequestView, MemberView, ProjectSummary, SharedFolder, fingerprint,
 };
 
 pub async fn share_project<R>(
@@ -112,10 +112,56 @@ where
     project_sharing_service::set_member_role(repositories, project_id, user_id, role).await
 }
 
+pub async fn leave_project<R>(repositories: &R, shared: &SharedFolder) -> Result<(), ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    project_sharing_service::leave_project(repositories, shared).await
+}
+
+pub async fn transfer_ownership<R>(
+    repositories: &R,
+    shared: &SharedFolder,
+    new_owner: &UserId,
+) -> Result<(), ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    project_sharing_service::transfer_ownership(repositories, shared, new_owner).await
+}
+
+pub async fn unlinked_projects<R>(
+    repositories: &R,
+    linked: &[SharedFolder],
+) -> Result<Vec<(ProjectId, String)>, ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    project_sharing_service::unlinked_projects(repositories, linked).await
+}
+
+pub async fn link_shared_folder<R>(
+    repositories: &R,
+    project_id: &ProjectId,
+    folder: &Path,
+) -> Result<(), ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    project_sharing_service::link_shared_folder(repositories, project_id, folder).await
+}
+
+pub async fn owned_projects<R>(repositories: &R) -> Result<Vec<(ProjectId, String)>, ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    folder_sync_service::owned_projects(repositories).await
+}
+
 pub async fn project_summary<R>(
     repositories: &R,
     project_id: &ProjectId,
-) -> Result<Option<(String, bool)>, ServiceError>
+) -> Result<Option<ProjectSummary>, ServiceError>
 where
     R: InfrastructureRepositoriesTrait + Send + Sync,
 {

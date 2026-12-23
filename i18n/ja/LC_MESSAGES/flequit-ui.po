@@ -2738,6 +2738,72 @@ msgstr "{0}（自分）"
 
 #: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
+msgid "Make {0} the owner"
+msgstr "{0} を所有者にする"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid ""
+"You are no longer a member. The project stays on this device, but your "
+"changes no longer reach the others."
+msgstr ""
+"メンバーではなくなりました。プロジェクトはこの端末に残りますが、変更は他の人"
+"に届きません。"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid ""
+"{0} will manage the members and can delete the project. You stay as an "
+"editor, and only {0} can give it back."
+msgstr ""
+"{0} がメンバーを管理し、プロジェクトを削除できるようになります。自分は編集者"
+"として残ります。元に戻せるのは {0} だけです。"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Hand over to {0}"
+msgstr "{0} に引き継ぐ"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid ""
+"The project stays on this device but no longer syncs. To come back, the "
+"owner has to approve you again."
+msgstr ""
+"プロジェクトはこの端末に残りますが、同期しなくなります。戻るには、所有者にも"
+"う一度承認してもらう必要があります。"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Leave now"
+msgstr "退出する"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Leave {0}"
+msgstr "{0} から退出"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Shared on your other devices"
+msgstr "他の端末で参加しているプロジェクト"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid ""
+"These projects sync through your other device. Choose the shared folder to "
+"sync them directly from this one."
+msgstr ""
+"これらのプロジェクトは、参加している端末を通して同期しています。共有フォルダ"
+"を選ぶと、この端末から直接同期します。"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Choose the shared folder of {0}"
+msgstr "{0} の共有フォルダを選ぶ"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
 msgid "Remove {0}"
 msgstr "{0} をメンバーから外す"
 

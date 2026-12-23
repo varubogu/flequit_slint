@@ -3,9 +3,13 @@
 //! 設計: `docs/ja/develop/design/data/folder-sync.md`
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use chrono::Utc;
+use flequit_infrastructure_automerge::infrastructure::document::Document;
+use flequit_infrastructure_automerge::infrastructure::signing_roots::{
+    SigningRoot, read_signing_roots, write_signing_roots,
+};
 use flequit_infrastructure_automerge::infrastructure::task_projects::member::{
     read_members, write_member,
 };
@@ -28,8 +32,8 @@ use super::InfrastructureRepositories;
 use crate::automerge_sync::change::project_document_key;
 use crate::folder_sync::{
     DeviceRequest, MemberRequestFile, Quarantine, Rebuild, Rebuilder, SyncFolder,
-    evaluate_key_list, export_document, exported_heads, import_document, peer_projects,
-    users_in_folder, users_in_profile,
+    evaluate_key_list, export_document, exported_heads, import_document, members_dir,
+    peer_projects, users_in_folder, users_in_profile,
 };
 
 fn not_configured() -> RepositoryError {
@@ -72,6 +76,135 @@ impl InfrastructureRepositories {
         }
         Ok((lists, roots))
     }
+
+    async fn document(&self, doc_type: &DocumentType) -> Result<Document, RepositoryError> {
+        let documents = self
+            .unified_manager
+            .document_manager()
+            .ok_or_else(not_configured)?;
+        Ok(documents.lock().await.get_or_create(doc_type).await?)
+    }
+
+    /// `users` のうち起点を知っているものを、文書の起点の一覧へ `author` として署名付きで書く。
+    /// 変わらなければ何も書かない
+    async fn publish_roots(
+        &self,
+        document: &Document,
+        users: impl IntoIterator<Item = UserId>,
+        roots: &HashMap<UserId, String>,
+        author: &UserId,
+    ) -> Result<(), RepositoryError> {
+        let written: HashMap<UserId, String> = read_signing_roots(document)
+            .await?
+            .into_iter()
+            .map(|entry| (entry.user_id, entry.root))
+            .collect();
+        let now = Utc::now();
+        let mut users: Vec<UserId> = users.into_iter().collect();
+        users.sort();
+        users.dedup();
+        let missing: Vec<SigningRoot> = users
+            .into_iter()
+            .filter_map(|user_id| {
+                let root = roots.get(&user_id)?;
+                (written.get(&user_id) != Some(root)).then(|| SigningRoot {
+                    user_id,
+                    root: root.clone(),
+                    updated_at: now,
+                    updated_by: *author,
+                })
+            })
+            .collect();
+        if missing.is_empty() {
+            return Ok(());
+        }
+        let signing = self.signing_state();
+        let before = signing.and_then(|signing| signing.before_apply(document));
+        write_signing_roots(document, &missing).await?;
+        if let Some(signing) = signing {
+            signing.after_apply(document, before);
+        }
+        Ok(())
+    }
+
+    /// `me` が所有者なら、共有しているプロジェクトにメンバーの起点を書く
+    async fn publish_member_roots(
+        &self,
+        document: &Document,
+        roots: &HashMap<UserId, String>,
+        me: &UserId,
+    ) -> Result<(), RepositoryError> {
+        if project_owner(document).await? != Some(*me) {
+            return Ok(());
+        }
+        let members = read_members(document).await?;
+        if members.is_empty() {
+            return Ok(());
+        }
+        // 外れたメンバーの以前の変更も確かめられるよう、削除済みのメンバーも含める
+        let users = members.iter().map(|member| member.user_id).chain([*me]);
+        self.publish_roots(document, users, roots, me).await
+    }
+
+    /// 起点を知らない②のプロフィールを、`folders` から `root` で確かめて取り込む
+    async fn import_profile(
+        &self,
+        folders: &[PathBuf],
+        user_id: &UserId,
+        root: &str,
+    ) -> Result<bool, RepositoryError> {
+        let documents = self
+            .unified_manager
+            .document_manager()
+            .ok_or_else(not_configured)?
+            .clone();
+        let profile = DocumentType::Profile(*user_id);
+        let filename = profile.filename();
+        if !folders
+            .iter()
+            .any(|folder| folder.join(&filename).is_file())
+        {
+            return Ok(false);
+        }
+        let roots = HashMap::from([(*user_id, root.to_string())]);
+        import_document(&documents, &profile, folders, &[], &roots).await?;
+        Ok(matches!(
+            self.rebuilder()?.profile(user_id).await?,
+            Rebuild::Done
+        ))
+    }
+
+    /// 確かめ終えた文書にある起点のうち、手元で知らない②のものを取り込む。取り込めた人数を返す。
+    /// すでに知っている②の起点は、違っていても置き換えない
+    async fn learn_roots(
+        &self,
+        document: &Document,
+        folders: &[PathBuf],
+        me: &UserId,
+    ) -> Result<usize, RepositoryError> {
+        let entries = read_signing_roots(document).await?;
+        if entries.is_empty() {
+            return Ok(0);
+        }
+        let (_, known) = self.key_lists().await?;
+        let mut learned = 0;
+        for entry in entries {
+            if entry.user_id != *me
+                && !known.contains_key(&entry.user_id)
+                && self
+                    .import_profile(folders, &entry.user_id, &entry.root)
+                    .await?
+            {
+                learned += 1;
+            }
+        }
+        Ok(learned)
+    }
+}
+
+async fn project_owner(document: &Document) -> Result<Option<UserId>, RepositoryError> {
+    let owner: Option<Option<UserId>> = document.load_data("owner_id").await?;
+    Ok(owner.flatten())
 }
 
 fn note(report: &mut FolderSyncReport, rebuild: Rebuild) -> bool {
@@ -107,6 +240,42 @@ impl FolderSyncPort for InfrastructureRepositories {
         let device_dir = folder.device_dir(&request.device_id);
         let mut report = FolderSyncReport::default();
 
+        // 渡す前に、相手や自分の他の端末が変更を確かめるのに要る起点を書く
+        let (_, roots) = self.key_lists().await?;
+        let mut people: HashSet<UserId> = HashSet::new();
+        for project_id in &request.send_projects {
+            let document = self.document(&DocumentType::Project(*project_id)).await?;
+            self.publish_member_roots(&document, &roots, &request.user_id)
+                .await?;
+            if let Some(signing) = self.signing_state() {
+                signing.ensure_adopted_by_owner(&document, &request.user_id);
+            }
+            if request.include_preferences {
+                people.extend(project_owner(&document).await?);
+                people.extend(read_members(&document).await?.iter().map(|m| m.user_id));
+                people.extend(
+                    read_signing_roots(&document)
+                        .await?
+                        .iter()
+                        .map(|r| r.user_id),
+                );
+            }
+        }
+        people.remove(&request.user_id);
+        people.retain(|user| roots.contains_key(user));
+        if !people.is_empty() {
+            let preferences = self
+                .document(&DocumentType::Preferences(request.user_id))
+                .await?;
+            self.publish_roots(
+                &preferences,
+                people.iter().copied(),
+                &roots,
+                &request.user_id,
+            )
+            .await?;
+        }
+
         let mut send: Vec<DocumentType> = request
             .send_projects
             .iter()
@@ -120,6 +289,12 @@ impl FolderSyncPort for InfrastructureRepositories {
             if export_document(&documents, self.signing_state(), doc_type, &device_dir).await? {
                 report.sent_documents += 1;
             }
+        }
+
+        for user in &people {
+            // 他の人のプロフィールの写し。引き受けは本人の文書だけに書くので、署名の状態は渡さない
+            let doc_type = DocumentType::Profile(*user);
+            export_document(&documents, None, &doc_type, &members_dir(&device_dir)).await?;
         }
 
         let peers = folder.peer_dirs(&request.device_id)?;
@@ -139,6 +314,25 @@ impl FolderSyncPort for InfrastructureRepositories {
             report.user_rebuilt = true;
         }
 
+        // 個人設定。自分の他の端末が知っている起点を、メンバーのプロフィールより先に受け取る
+        let preferences = DocumentType::Preferences(request.user_id);
+        let mut preferences_applied = 0;
+        let profile_folders: Vec<PathBuf> = peers
+            .iter()
+            .flat_map(|peer| [peer.clone(), members_dir(peer)])
+            .collect();
+        if request.include_preferences {
+            let (lists, roots) = self.key_lists().await?;
+            let (applied, quarantined) =
+                import_document(&documents, &preferences, &peers, &lists, &roots).await?;
+            preferences_applied = applied;
+            report.applied_changes += applied;
+            report.quarantined_changes += quarantined;
+            let document = self.document(&preferences).await?;
+            self.learn_roots(&document, &profile_folders, &request.user_id)
+                .await?;
+        }
+
         // メンバーのプロフィール（鍵の一覧）。起点は承認・参加のときに手元へ入れたもの
         for member in &request.member_profiles {
             if *member == request.user_id {
@@ -150,7 +344,7 @@ impl FolderSyncPort for InfrastructureRepositories {
             }
             let doc_type = DocumentType::Profile(*member);
             let (applied, quarantined) =
-                import_document(&documents, &doc_type, &peers, &lists, &roots).await?;
+                import_document(&documents, &doc_type, &profile_folders, &lists, &roots).await?;
             report.applied_changes += applied;
             report.quarantined_changes += quarantined;
             if applied > 0 {
@@ -158,7 +352,6 @@ impl FolderSyncPort for InfrastructureRepositories {
             }
         }
 
-        let (lists, roots) = self.key_lists().await?;
         let mut projects: Vec<_> = peer_projects(&peers)?
             .into_iter()
             .filter(|id| !request.skip_projects.contains(id))
@@ -172,24 +365,34 @@ impl FolderSyncPort for InfrastructureRepositories {
         projects.sort();
         for project_id in projects {
             let doc_type = DocumentType::Project(project_id);
-            let (applied, quarantined) =
-                import_document(&documents, &doc_type, &peers, &lists, &roots).await?;
-            report.applied_changes += applied;
-            report.quarantined_changes += quarantined;
-            if applied > 0 && note(&mut report, rebuilder.project(&project_id).await?) {
+            let mut total = 0;
+            // 取り込んだ文書で新しいメンバーの起点を知ったら、その人の変更を確かめ直す。
+            // 1 回ごとに知っている②が増えるので、いつか止まる
+            let held = loop {
+                let (lists, roots) = self.key_lists().await?;
+                let (applied, quarantined) =
+                    import_document(&documents, &doc_type, &peers, &lists, &roots).await?;
+                total += applied;
+                let document = self.document(&doc_type).await?;
+                let learned = self
+                    .learn_roots(&document, &profile_folders, &request.user_id)
+                    .await?;
+                if learned == 0 {
+                    break quarantined;
+                }
+            };
+            report.applied_changes += total;
+            report.quarantined_changes += held;
+            if total > 0 && note(&mut report, rebuilder.project(&project_id).await?) {
                 report.rebuilt_projects.push(project_id);
             }
         }
 
-        if request.include_preferences {
-            let preferences = DocumentType::Preferences(request.user_id);
-            let (applied, quarantined) =
-                import_document(&documents, &preferences, &peers, &lists, &roots).await?;
-            report.applied_changes += applied;
-            report.quarantined_changes += quarantined;
-            if applied > 0 && note(&mut report, rebuilder.preferences(&request.user_id).await?) {
-                report.user_rebuilt = true;
-            }
+        // タグのピン留めはタグが要るので、プロジェクトの後に作り直す
+        if preferences_applied > 0
+            && note(&mut report, rebuilder.preferences(&request.user_id).await?)
+        {
+            report.user_rebuilt = true;
         }
         Ok(report)
     }
@@ -219,11 +422,6 @@ impl FolderSyncPort for InfrastructureRepositories {
         user_id: &UserId,
         expected_root: Option<&str>,
     ) -> Result<bool, RepositoryError> {
-        let documents = self
-            .unified_manager
-            .document_manager()
-            .ok_or_else(not_configured)?
-            .clone();
         let folder = SyncFolder::new(folder);
         let peers = folder.peer_dirs(me)?;
         let filename = DocumentType::Profile(*user_id).filename();
@@ -241,13 +439,7 @@ impl FolderSyncPort for InfrastructureRepositories {
             // フォルダの起点が、招待や依頼で知らされた起点と違う（なりすまし）
             return Ok(false);
         }
-        let roots = HashMap::from([(*user_id, root)]);
-        let profile = DocumentType::Profile(*user_id);
-        import_document(&documents, &profile, &peers, &[], &roots).await?;
-        Ok(matches!(
-            self.rebuilder()?.profile(user_id).await?,
-            Rebuild::Done
-        ))
+        self.import_profile(&peers, user_id, &root).await
     }
 
     fn write_device_request(
@@ -409,6 +601,7 @@ impl FolderSyncPort for InfrastructureRepositories {
                 member.updated_by = *author;
                 member
             }
+            (Some(member), None) if member.deleted => return Ok(()),
             (Some(mut member), None) => {
                 member.deleted = true;
                 member.updated_at = now;
@@ -432,7 +625,18 @@ impl FolderSyncPort for InfrastructureRepositories {
         if let Some(signing) = signing {
             signing.after_apply(&document, before);
         }
-        Ok(())
+        let (_, roots) = self.key_lists().await?;
+        self.publish_member_roots(&document, &roots, author).await
+    }
+
+    fn folder_has_project(
+        &self,
+        folder: &Path,
+        me: &DeviceId,
+        project_id: &ProjectId,
+    ) -> Result<bool, RepositoryError> {
+        let peers = SyncFolder::new(folder).peer_dirs(me)?;
+        Ok(peer_projects(&peers)?.contains(project_id))
     }
 
     async fn unsent_projects(
@@ -562,6 +766,15 @@ impl FolderSyncPort for super::mock::MockInfrastructureRepositories {
         _author: &UserId,
     ) -> Result<(), RepositoryError> {
         Err(not_configured())
+    }
+
+    fn folder_has_project(
+        &self,
+        _folder: &Path,
+        _me: &DeviceId,
+        _project_id: &ProjectId,
+    ) -> Result<bool, RepositoryError> {
+        Ok(false)
     }
 
     async fn unsent_projects(

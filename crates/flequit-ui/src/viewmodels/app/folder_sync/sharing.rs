@@ -7,7 +7,6 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 
 use flequit_core::InfrastructureRepositoriesTrait;
-use flequit_core::facades::account_facades;
 use flequit_core::facades::project_sharing_facades::{self as sharing, SharedFolder};
 use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_model::types::project_types::MemberRole;
@@ -15,7 +14,7 @@ use slint::{ModelRc, SharedString, VecModel};
 
 use super::{Context, fail, post};
 use crate::bindings::{Actions, MemberItem, MemberRequestItem, SharedProjectItem, SyncProjectItem};
-use crate::viewmodels::app::report_error;
+use crate::viewmodels::app::{reload_projects, report_error};
 
 /// The shared folders remembered on this device.
 pub(super) fn shared_folders<R>(context: &Context<R>) -> Vec<SharedFolder> {
@@ -88,7 +87,10 @@ where
             .await
             .ok()
             .flatten();
-        let (name, is_owner) = summary.clone().unwrap_or_default();
+        let received = summary.is_some();
+        let (name, is_owner, has_left) = summary
+            .map(|summary| (summary.name, summary.is_owner, summary.has_left))
+            .unwrap_or_default();
         let invite_code = if is_owner {
             sharing::invite_code(repositories, &folder.project_id)
                 .await
@@ -96,7 +98,7 @@ where
         } else {
             String::new()
         };
-        let members: Vec<MemberItem> = if summary.is_some() {
+        let members: Vec<MemberItem> = if received {
             sharing::members(repositories, &folder.project_id)
                 .await
                 .unwrap_or_default()
@@ -127,12 +129,23 @@ where
             folder: folder.folder.to_string_lossy().into_owned(),
             is_owner,
             invite_code,
-            received: summary.is_some(),
+            received,
+            has_left,
             members,
             requests,
         });
     }
-    let shareable: Vec<SyncProjectItem> = account_facades::sync_folder_projects(repositories)
+    let unlinked: Vec<SyncProjectItem> = sharing::unlinked_projects(repositories, &shared)
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(id, name)| SyncProjectItem {
+            project_id: id.to_string().into(),
+            name: name.into(),
+            manual: false,
+        })
+        .collect();
+    let shareable: Vec<SyncProjectItem> = sharing::owned_projects(repositories)
         .await
         .unwrap_or_default()
         .into_iter()
@@ -153,11 +166,13 @@ where
                 is_owner: row.is_owner,
                 invite_code: row.invite_code.into(),
                 received: row.received,
+                has_left: row.has_left,
                 members: ModelRc::new(VecModel::from(row.members)),
                 requests: ModelRc::new(VecModel::from(row.requests)),
             })
             .collect();
         settings.set_shared_projects(ModelRc::new(VecModel::from(items)));
+        settings.set_unlinked_projects(ModelRc::new(VecModel::from(unlinked)));
         settings.set_shareable_projects(ModelRc::new(VecModel::from(shareable)));
     });
 }
@@ -171,14 +186,43 @@ struct SharedRow {
     is_owner: bool,
     invite_code: String,
     received: bool,
+    has_left: bool,
     members: Vec<MemberItem>,
     requests: Vec<MemberRequestItem>,
+}
+
+/// Rereads the projects after an action that itself synced (what it merged is
+/// not reported again by the next sync), then republishes the settings.
+async fn reload<R>(context: &Context<R>)
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
+{
+    reload_projects(
+        &context.weak,
+        &context.state,
+        &context.repositories,
+        context.timezone,
+    )
+    .await;
+    refresh(context).await;
 }
 
 fn set_busy<R>(context: &Context<R>, busy: bool) {
     post(&context.weak, move |settings| {
         settings.set_sharing_busy(busy)
     });
+}
+
+/// Asks for a folder. `None` when cancelled or unavailable (then reported).
+async fn pick_folder<R>(context: &Context<R>) -> Option<PathBuf> {
+    match context.platform.pick_folder().await {
+        Ok(folder) => folder,
+        Err(error) => {
+            tracing::warn!(%error, "could not open the folder picker");
+            report_error(&context.weak, "platform.unavailable");
+            None
+        }
+    }
 }
 
 fn role_of(key: &str) -> Option<MemberRole> {
@@ -198,14 +242,8 @@ where
                 return;
             };
             context.runtime.clone().spawn(async move {
-                let folder = match context.platform.pick_folder().await {
-                    Ok(Some(folder)) => folder,
-                    Ok(None) => return,
-                    Err(error) => {
-                        tracing::warn!(%error, "could not open the folder picker");
-                        report_error(&context.weak, "platform.unavailable");
-                        return;
-                    }
+                let Some(folder) = pick_folder(&context).await else {
+                    return;
                 };
                 set_busy(&context, true);
                 let shared =
@@ -230,14 +268,8 @@ where
             let context = context.clone();
             let code = code.to_string();
             context.runtime.clone().spawn(async move {
-                let folder = match context.platform.pick_folder().await {
-                    Ok(Some(folder)) => folder,
-                    Ok(None) => return,
-                    Err(error) => {
-                        tracing::warn!(%error, "could not open the folder picker");
-                        report_error(&context.weak, "platform.unavailable");
-                        return;
-                    }
+                let Some(folder) = pick_folder(&context).await else {
+                    return;
                 };
                 set_busy(&context, true);
                 let joined =
@@ -279,6 +311,94 @@ where
                 .runtime
                 .clone()
                 .spawn(async move { refresh(&context).await });
+        });
+    }
+
+    {
+        let context = context.clone();
+        actions.on_link_shared_folder(move |project_id| {
+            let context = context.clone();
+            let Ok(project_id) = ProjectId::try_from_str(&project_id) else {
+                report_error(&context.weak, "input.malformed-id");
+                return;
+            };
+            context.runtime.clone().spawn(async move {
+                let Some(folder) = pick_folder(&context).await else {
+                    return;
+                };
+                set_busy(&context, true);
+                let linked = {
+                    let _running = context.running.lock().await;
+                    sharing::link_shared_folder(context.repositories.as_ref(), &project_id, &folder)
+                        .await
+                };
+                set_busy(&context, false);
+                if let Err(error) = linked {
+                    return fail(&context, error, "failed to use a shared folder");
+                }
+                context.memory.set_shared_project_folder(
+                    project_id.to_string(),
+                    Some(folder.to_string_lossy().into_owned()),
+                );
+                reload(&context).await;
+            });
+        });
+    }
+
+    {
+        let context = context.clone();
+        actions.on_leave_project(move |project_id| {
+            let context = context.clone();
+            let Ok(project_id) = ProjectId::try_from_str(&project_id) else {
+                report_error(&context.weak, "input.malformed-id");
+                return;
+            };
+            context.runtime.clone().spawn(async move {
+                let Some(shared) = folder_of(&context, &project_id) else {
+                    return;
+                };
+                set_busy(&context, true);
+                let left = {
+                    let _running = context.running.lock().await;
+                    sharing::leave_project(context.repositories.as_ref(), &shared).await
+                };
+                set_busy(&context, false);
+                match left {
+                    // Forgotten only once the others can read that this user left.
+                    Ok(()) => context
+                        .memory
+                        .set_shared_project_folder(project_id.to_string(), None),
+                    Err(error) => fail(&context, error, "failed to leave a project"),
+                }
+                reload(&context).await;
+            });
+        });
+    }
+
+    {
+        let context = context.clone();
+        actions.on_transfer_ownership(move |project_id, user_id| {
+            let context = context.clone();
+            let Some((project_id, user_id)) = parse_ids(&project_id, &user_id) else {
+                report_error(&context.weak, "input.malformed-id");
+                return;
+            };
+            context.runtime.clone().spawn(async move {
+                let Some(shared) = folder_of(&context, &project_id) else {
+                    return;
+                };
+                set_busy(&context, true);
+                let transferred = {
+                    let _running = context.running.lock().await;
+                    sharing::transfer_ownership(context.repositories.as_ref(), &shared, &user_id)
+                        .await
+                };
+                set_busy(&context, false);
+                if let Err(error) = transferred {
+                    fail(&context, error, "failed to hand a project over");
+                }
+                reload(&context).await;
+            });
         });
     }
 

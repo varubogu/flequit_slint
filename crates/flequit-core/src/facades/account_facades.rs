@@ -254,5 +254,5 @@ pub async fn sync_folder_projects<R>(
 where
     R: InfrastructureRepositoriesTrait + Send + Sync,
 {
-    crate::services::folder_sync_service::owned_projects(repositories).await
+    crate::services::folder_sync_service::folder_projects(repositories).await
 }

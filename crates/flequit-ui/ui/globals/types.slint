@@ -627,6 +627,8 @@ export struct SharedProjectItem {
     invite-code: string,
     // False until the project has arrived from the owner.
     received: bool,
+    // This user left or was removed: nothing written here reaches the others.
+    has-left: bool,
     members: [MemberItem],
     requests: [MemberRequestItem],
 }

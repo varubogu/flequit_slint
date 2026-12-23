@@ -2737,6 +2737,72 @@ msgstr "{0} (you)"
 
 #: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
+msgid "Make {0} the owner"
+msgstr "Make {0} the owner"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid ""
+"You are no longer a member. The project stays on this device, but your "
+"changes no longer reach the others."
+msgstr ""
+"You are no longer a member. The project stays on this device, but your "
+"changes no longer reach the others."
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid ""
+"{0} will manage the members and can delete the project. You stay as an "
+"editor, and only {0} can give it back."
+msgstr ""
+"{0} will manage the members and can delete the project. You stay as an "
+"editor, and only {0} can give it back."
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Hand over to {0}"
+msgstr "Hand over to {0}"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid ""
+"The project stays on this device but no longer syncs. To come back, the "
+"owner has to approve you again."
+msgstr ""
+"The project stays on this device but no longer syncs. To come back, the "
+"owner has to approve you again."
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Leave now"
+msgstr "Leave now"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Leave {0}"
+msgstr "Leave {0}"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Shared on your other devices"
+msgstr "Shared on your other devices"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid ""
+"These projects sync through your other device. Choose the shared folder to "
+"sync them directly from this one."
+msgstr ""
+"These projects sync through your other device. Choose the shared folder to "
+"sync them directly from this one."
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Choose the shared folder of {0}"
+msgstr "Choose the shared folder of {0}"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
 msgid "Remove {0}"
 msgstr "Remove {0}"
 
