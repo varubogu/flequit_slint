@@ -247,7 +247,12 @@ Android / iOS は実機・シミュレータで動かしていない（クロス
 ## フォルダの選択
 
 `pick_folder()` はデスクトップだけ（`rfd`）。モバイルはパスではなく文書の参照を返すため `Unsupported`。
-同期フォルダ（[`folder-sync.md`](../data/folder-sync.md)）で使う。
+同期フォルダ（[`folder-sync.md`](../data/folder-sync.md)）と
+カレンダーへの書き出し（[`calendar-export.md`](../data/calendar-export.md)）で使う。
+
+選んだフォルダの中のファイルは `path_exists(path)` と `replace_file(path, contents)` で扱う。`replace_file` は
+隣の一時ファイルに書いてから名前を変え、読む側に書きかけを見せない。どちらも `Capability::ArbitraryFilePath` のある
+端末だけで、ほかは `Unsupported`。
 
 ## テスト方針
 

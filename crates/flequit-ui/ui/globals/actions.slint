@@ -180,6 +180,14 @@ export global Actions {
     callback approve-with-recovery(string /* recovery_code */);
     callback revoke-device-key(string /* key_id */);
     callback discard-quarantined();
+    // --- Calendar export ---
+    // Picks a folder and keeps the tasks the current search finds in an `.ics` file there.
+    callback add-calendar-feed(string /* name */);
+    // Makes the calendar follow the current search instead.
+    callback use-search-for-calendar-feed(string /* id */);
+    // Stops writing the file. The file itself stays.
+    callback remove-calendar-feed(string /* id */);
+
     // --- Project sharing ---
     // Picks a shared folder for an own project and shows its invite code.
     callback share-project(string /* project_id */);

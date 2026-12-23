@@ -27,14 +27,15 @@ use flequit_infrastructure::{InfrastructureRepositories, UnifiedConfig};
 use flequit_platform::Platform;
 use flequit_settings::types::datetime_format_types::DateTimeFormatGroup;
 use flequit_settings::{
-    CustomDueFilter as StoredDueFilter, CustomDueUnit as StoredDueUnit, DateTimeFormat,
-    DueDateButtons, RecurrencePreset as StoredRecurrencePreset,
-    ReminderPreset as StoredReminderPreset, Settings, SettingsManager,
-    SettingsRecurrenceUnit as StoredRecurrenceUnit, SettingsReminderUnit as StoredReminderUnit,
+    CalendarFeed as StoredCalendarFeed, CustomDueFilter as StoredDueFilter,
+    CustomDueUnit as StoredDueUnit, DateTimeFormat, DueDateButtons,
+    RecurrencePreset as StoredRecurrencePreset, ReminderPreset as StoredReminderPreset, Settings,
+    SettingsManager, SettingsRecurrenceUnit as StoredRecurrenceUnit,
+    SettingsReminderUnit as StoredReminderUnit,
 };
 use flequit_ui::bindings::{RecurrenceUnit, ReminderUnit, TaskView, ThemeMode};
 use flequit_ui::{
-    AppViewModel, AppWindow, CustomDueFilter, CustomDueUnit, DateTimeFormatKind,
+    AppViewModel, AppWindow, CalendarFeed, CustomDueFilter, CustomDueUnit, DateTimeFormatKind,
     DateTimeFormatPreference, DueButtonPreference, RecurrencePreset, ReminderPreset,
     SettingsSaveFuture, SettingsStore, SettingsStoreError, UserSettings, resolve_locale,
     system_locale,
@@ -319,6 +320,17 @@ fn to_user_settings(settings: &Settings) -> UserSettings {
         recent_add_targets: settings.recent_task_destinations.clone(),
         manual_sync_projects: settings.manual_sync_projects.clone(),
         shared_project_folders: settings.shared_project_folders.clone(),
+        calendar_feeds: settings
+            .calendar_feeds
+            .iter()
+            .cloned()
+            .map(|feed| CalendarFeed {
+                id: feed.id,
+                name: feed.name,
+                query: feed.query,
+                file: feed.file,
+            })
+            .collect(),
         // Older files have no entry, and an unknown value is read as the list.
         task_view: match settings.task_view.as_str() {
             "grid" => TaskView::Grid,
@@ -393,6 +405,16 @@ fn apply_user_settings(stored: &mut Settings, settings: UserSettings) {
     stored.recent_task_destinations = settings.recent_add_targets;
     stored.manual_sync_projects = settings.manual_sync_projects;
     stored.shared_project_folders = settings.shared_project_folders;
+    stored.calendar_feeds = settings
+        .calendar_feeds
+        .into_iter()
+        .map(|feed| StoredCalendarFeed {
+            id: feed.id,
+            name: feed.name,
+            query: feed.query,
+            file: feed.file,
+        })
+        .collect();
     stored.task_view = match settings.task_view {
         TaskView::List => "list",
         TaskView::Grid => "grid",
@@ -772,6 +794,25 @@ mod tests {
 
         assert_eq!(restored.search_query, "(@due:today | @project:{p1}) -#hold");
         assert_eq!(restored.recent_add_targets, ["l2", "l1"]);
+    }
+
+    #[test]
+    fn calendar_feeds_survive_a_restart() {
+        let feed = CalendarFeed {
+            id: "f1".to_string(),
+            name: "仕事".to_string(),
+            query: "@project:{p1}".to_string(),
+            file: "/cloud/仕事.ics".to_string(),
+        };
+        let mut stored = Settings::default();
+        let settings = UserSettings {
+            calendar_feeds: vec![feed.clone()],
+            ..to_user_settings(&stored)
+        };
+
+        apply_user_settings(&mut stored, settings);
+
+        assert_eq!(to_user_settings(&stored).calendar_feeds, [feed]);
     }
 
     #[test]

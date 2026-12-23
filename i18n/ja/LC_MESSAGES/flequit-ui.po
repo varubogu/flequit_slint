@@ -2005,8 +2005,8 @@ msgid "Showing the oldest {0} of {1}."
 msgstr "{1} 件のうち古い {0} 件を表示しています。"
 
 msgctxt "Settings"
-msgid "Data sync Sync history Failed changes Retry Diagnostics"
-msgstr "データ同期 同期履歴 失敗した変更 再試行 診断"
+msgid "Data sync Sync history Failed changes Retry Diagnostics Calendar export"
+msgstr "データ同期 同期履歴 失敗した変更 再試行 診断 カレンダー 書き出し"
 
 msgctxt "Settings"
 msgid "Sync history status and failed changes"
@@ -2908,3 +2908,83 @@ msgstr "完了"
 msgctxt "Sidebar"
 msgid "{0} (not yet synced)"
 msgstr "{0}（未送信）"
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "All tasks"
+msgstr "すべてのタスク"
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "Search: {0}"
+msgstr "検索: {0}"
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "Not updated: the search names something that no longer exists. Use another search for this calendar."
+msgstr "更新できません: 検索の条件に、もう無いものが含まれています。別の検索に変えてください。"
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "Not updated: the file could not be written. Check that the folder still exists."
+msgstr "更新できません: ファイルに書き込めませんでした。フォルダが残っているか確かめてください。"
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "Waiting to be written"
+msgstr "書き出しを待っています"
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "Up to date · events: {0}"
+msgstr "最新 · 予定 {0} 件"
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "Use the current search for {0}"
+msgstr "{0} を今の検索に変える"
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "Stop exporting {0}"
+msgstr "{0} の書き出しをやめる"
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "Calendar export"
+msgstr "カレンダーへの書き出し"
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "Writes the tasks a search finds to a calendar file (.ics) and keeps it up to date while Flequit is running. Subscribe to the file from Outlook, Thunderbird or Apple Calendar, or share it through your cloud storage."
+msgstr "検索に当たるタスクをカレンダーのファイル（.ics）に書き出し、Flequit の起動中は最新に保ちます。Outlook・Thunderbird・Apple カレンダーでこのファイルを購読するか、クラウドストレージで共有して使います。"
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "Anyone who can read the file sees the titles and dates of these tasks. Notes are not included."
+msgstr "ファイルを読める人には、これらのタスクの名前と日時が見えます。メモは含みません。"
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "The current search has a condition that cannot be read. Fix it in the search box first."
+msgstr "今の検索に読み取れない条件があります。先に検索ボックスで直してください。"
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "The search box is empty, so a new calendar gets all tasks. To choose tasks, search for them first."
+msgstr "検索ボックスが空なので、新しいカレンダーにはすべてのタスクが入ります。タスクを選ぶには、先に検索してください。"
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "A new calendar gets the tasks of the current search: {0}"
+msgstr "新しいカレンダーには、今の検索に当たるタスクが入ります: {0}"
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "Calendar name"
+msgstr "カレンダーの名前"
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "Choose a folder and export"
+msgstr "フォルダを選んで書き出す"

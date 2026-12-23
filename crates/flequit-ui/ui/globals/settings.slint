@@ -1,4 +1,4 @@
-import { AccountUserItem, DeviceKeyItem, FolderUserItem, PendingDeviceItem, QuarantineItem,
+import { AccountUserItem, CalendarFeedItem, DeviceKeyItem, FolderUserItem, PendingDeviceItem, QuarantineItem,
          SharedProjectItem, SyncProjectItem, CustomDueFilterSetting, DateTimeFormatSetting, DueButtonSetting, FailedSyncChangeItem,
          RecurrencePresetSetting, ReminderPresetSetting, SettingsCategory } from "types.slint";
 import { ThemeMode } from "theme.slint";
@@ -107,6 +107,9 @@ export global SettingsState {
     // After joining with an invite code: this user's fingerprint, for the owner to compare.
     in-out property <string> join-fingerprint;
     in-out property <bool> sharing-busy: false;
+
+    // --- Calendar export (docs/ja/develop/design/data/calendar-export.md) ---
+    in-out property <[CalendarFeedItem]> calendar-feeds;
 
     // --- Data sync (diagnostics, read from the Automerge sync queue) ---
     // False when this build keeps no queue (Automerge storage is off).

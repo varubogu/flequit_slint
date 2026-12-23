@@ -633,6 +633,28 @@ export struct SharedProjectItem {
     requests: [MemberRequestItem],
 }
 
+// Why a calendar file is not up to date.
+export enum CalendarFeedProblem {
+    none,
+    // Not written yet since the app started.
+    waiting,
+    // The search names something that no longer exists.
+    condition,
+    // The file could not be written.
+    write,
+}
+
+// A search whose tasks are written to an `.ics` file.
+export struct CalendarFeedItem {
+    id: string,
+    name: string,
+    // The search as the search box shows it; empty for every task.
+    query: string,
+    file: string,
+    event-count: int,
+    problem: CalendarFeedProblem,
+}
+
 // A project and whether it syncs only on "Sync now".
 export struct SyncProjectItem {
     project-id: string,

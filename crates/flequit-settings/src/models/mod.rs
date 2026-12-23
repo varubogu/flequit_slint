@@ -1,5 +1,6 @@
 //! 設定値モデル定義
 
+pub mod calendar_feed;
 pub mod custom_due_filter;
 pub mod datetime_format;
 pub mod due_date_buttons;

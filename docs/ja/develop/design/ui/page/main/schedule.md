@@ -9,6 +9,7 @@
 - 絞り込み: [検索](./search.md)
 - 繰り返し: [繰り返しタスクと次の回の生成](./recurrence.md)
 - 同じ週を表で見る: [習慣の記録](./habit.md)
+- ほかのカレンダーアプリへの書き出し: [外部カレンダーへの書き出し](../../../data/calendar-export.md)
 - 刻み時間の設定: [設定](../settings/settings.md)
 - 実装: `crates/flequit-ui/src/viewmodels/schedule/`（配置の計算）、
   `crates/flequit-ui/src/viewmodels/app/schedule.rs`（ViewModel）、

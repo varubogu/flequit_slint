@@ -68,6 +68,7 @@ use crate::viewmodels::settings::{SearchMemory, SettingsStore, SettingsViewModel
 
 mod account;
 mod board;
+mod calendar_feed;
 mod deletion;
 mod folder_sync;
 mod habit;
@@ -621,6 +622,14 @@ where
             window,
             &self.state,
             &self.repositories,
+            &self.platform,
+            &self.runtime,
+            self.settings.search_memory(window),
+            self.timezone,
+        );
+        calendar_feed::bind(
+            window,
+            &self.state,
             &self.platform,
             &self.runtime,
             self.settings.search_memory(window),

@@ -7,6 +7,7 @@
 //! See `docs/ja/develop/design/ui/viewmodel-architecture.md`.
 
 pub mod app;
+pub mod calendar_feed;
 pub mod habit;
 pub mod ordering;
 pub mod project_editor;
@@ -21,7 +22,7 @@ pub mod task_list_ui;
 
 pub use app::AppViewModel;
 pub use settings::{
-    CustomDueFilter, CustomDueUnit, DateTimeFormatKind, DateTimeFormatPreference,
+    CalendarFeed, CustomDueFilter, CustomDueUnit, DateTimeFormatKind, DateTimeFormatPreference,
     DueButtonPreference, RecurrencePreset, ReminderPreset, SettingsSaveFuture, SettingsStore,
     SettingsStoreError, UserSettings, resolve_locale, system_locale,
 };

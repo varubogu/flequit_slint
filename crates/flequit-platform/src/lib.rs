@@ -161,6 +161,23 @@ pub trait Platform: Send + Sync {
     /// Writes a file the user selected.
     async fn write_file(&self, handle: &FileHandle, contents: &[u8]) -> PlatformResult<()>;
 
+    /// Whether something exists at `path`.
+    ///
+    /// Only where [`Capability::ArbitraryFilePath`] is supported.
+    fn path_exists(&self, path: &std::path::Path) -> PlatformResult<bool> {
+        let _ = path;
+        Err(PlatformError::Unsupported("arbitrary file paths"))
+    }
+
+    /// Replaces the file at `path` in one step, so nobody reads it half
+    /// written. The folder has to exist already.
+    ///
+    /// Only where [`Capability::ArbitraryFilePath`] is supported.
+    fn replace_file(&self, path: &std::path::Path, contents: &[u8]) -> PlatformResult<()> {
+        let _ = (path, contents);
+        Err(PlatformError::Unsupported("arbitrary file paths"))
+    }
+
     /// Opens a URL in the default browser.
     fn open_url(&self, url: &str) -> PlatformResult<()>;
 

@@ -5,6 +5,8 @@ import { SettingsState } from "../../globals/settings.slint";
 import { FailedSyncChangeItem } from "../../globals/types.slint";
 import { DialogButton } from "../../components/dialog-button.slint";
 import { FieldLabel, SectionTitle } from "settings-controls.slint";
+import { Capabilities } from "../../globals/capabilities.slint";
+import { CalendarFeedSection } from "calendar-feed-settings.slint";
 import { FolderSyncSection } from "folder-sync-settings.slint";
 import { ProjectSharingSection } from "project-sharing-settings.slint";
 
@@ -103,6 +105,7 @@ export component DataSyncSettings inherits Rectangle {
 
         FolderSyncSection { }
         ProjectSharingSection { }
+        if Capabilities.arbitrary-file-path: CalendarFeedSection { }
         Text {
             text: @tr("Settings" => "Changes are saved on this device first and then added to the sync history in the background.");
             color: Theme.text-muted;

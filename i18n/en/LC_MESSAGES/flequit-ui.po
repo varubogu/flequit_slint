@@ -2005,8 +2005,8 @@ msgid "Showing the oldest {0} of {1}."
 msgstr "Showing the oldest {0} of {1}."
 
 msgctxt "Settings"
-msgid "Data sync Sync history Failed changes Retry Diagnostics"
-msgstr "Data sync Sync history Failed changes Retry Diagnostics"
+msgid "Data sync Sync history Failed changes Retry Diagnostics Calendar export"
+msgstr "Data sync Sync history Failed changes Retry Diagnostics Calendar export"
 
 msgctxt "Settings"
 msgid "Sync history status and failed changes"
@@ -2907,3 +2907,83 @@ msgstr "Done"
 msgctxt "Sidebar"
 msgid "{0} (not yet synced)"
 msgstr "{0} (not yet synced)"
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "All tasks"
+msgstr "All tasks"
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "Search: {0}"
+msgstr "Search: {0}"
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "Not updated: the search names something that no longer exists. Use another search for this calendar."
+msgstr "Not updated: the search names something that no longer exists. Use another search for this calendar."
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "Not updated: the file could not be written. Check that the folder still exists."
+msgstr "Not updated: the file could not be written. Check that the folder still exists."
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "Waiting to be written"
+msgstr "Waiting to be written"
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "Up to date · events: {0}"
+msgstr "Up to date · events: {0}"
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "Use the current search for {0}"
+msgstr "Use the current search for {0}"
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "Stop exporting {0}"
+msgstr "Stop exporting {0}"
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "Calendar export"
+msgstr "Calendar export"
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "Writes the tasks a search finds to a calendar file (.ics) and keeps it up to date while Flequit is running. Subscribe to the file from Outlook, Thunderbird or Apple Calendar, or share it through your cloud storage."
+msgstr "Writes the tasks a search finds to a calendar file (.ics) and keeps it up to date while Flequit is running. Subscribe to the file from Outlook, Thunderbird or Apple Calendar, or share it through your cloud storage."
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "Anyone who can read the file sees the titles and dates of these tasks. Notes are not included."
+msgstr "Anyone who can read the file sees the titles and dates of these tasks. Notes are not included."
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "The current search has a condition that cannot be read. Fix it in the search box first."
+msgstr "The current search has a condition that cannot be read. Fix it in the search box first."
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "The search box is empty, so a new calendar gets all tasks. To choose tasks, search for them first."
+msgstr "The search box is empty, so a new calendar gets all tasks. To choose tasks, search for them first."
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "A new calendar gets the tasks of the current search: {0}"
+msgstr "A new calendar gets the tasks of the current search: {0}"
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "Calendar name"
+msgstr "Calendar name"
+
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+msgctxt "Settings"
+msgid "Choose a folder and export"
+msgstr "Choose a folder and export"
