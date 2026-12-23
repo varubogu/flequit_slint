@@ -87,6 +87,18 @@ impl Document {
             .map_err(|e| SignatureError::Malformed(format!("incoming document: {e}")))?;
         let local_signatures = signatures_dir(&self.base_path, &self.doc_type.filename());
 
+        // 定期の同期ではほとんどの場合新しい変更が無い。履歴の時点を読む重い確認をせずに済ませる
+        let has_new = self.handle.with_doc(|local| {
+            incoming
+                .get_changes(&[])
+                .iter()
+                .any(|change| local.get_change_by_hash(&change.hash()).is_none())
+        });
+        if !has_new {
+            copy_extending_logs(incoming_signatures, &local_signatures)?;
+            return Ok(ImportReport::default());
+        }
+
         let mut logs = Vec::new();
         for dir in [incoming_signatures, local_signatures.as_path()] {
             for log in SignatureLog::list(dir)? {

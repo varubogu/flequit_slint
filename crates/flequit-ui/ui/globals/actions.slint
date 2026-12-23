@@ -188,6 +188,12 @@ export global Actions {
     callback dismiss-join-fingerprint();
     // Forgets the shared folder of a project on this device.
     callback stop-sharing(string /* project_id */);
+    // Picks the shared folder of a project joined on another device of this user.
+    callback link-shared-folder(string /* project_id */);
+    // Gives up the membership and forgets the shared folder. Not for the owner.
+    callback leave-project(string /* project_id */);
+    // Hands the project to another member; the former owner stays as an editor.
+    callback transfer-ownership(string /* project_id */, string /* user_id */);
     // `role` is "editor", "viewer" or "commenter".
     callback approve-member(string /* project_id */, string /* user_id */, string /* role */);
     callback reject-member(string /* project_id */, string /* user_id */);

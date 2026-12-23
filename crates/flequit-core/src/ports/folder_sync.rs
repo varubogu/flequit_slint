@@ -26,7 +26,8 @@ pub struct FolderSyncRequest {
     pub receive_only: Option<HashSet<ProjectId>>,
     /// 取り込む他の②のプロフィール（共有するプロジェクトのメンバー。鍵の一覧を知るため）
     pub member_profiles: Vec<UserId>,
-    /// 自分の個人設定も送受信する（自分の端末どうしの同期フォルダだけ）
+    /// 自分の端末どうしの同期フォルダ。自分の個人設定（知っている起点を含む）を送受信し、
+    /// 送るプロジェクトのメンバーのプロフィールも添える
     pub include_preferences: bool,
 }
 
@@ -135,7 +136,8 @@ pub trait FolderSyncPort: Send + Sync {
         project_id: &ProjectId,
     ) -> Result<Vec<ProjectMember>, RepositoryError>;
 
-    /// メンバーを足す・役割を変える（`Some`）、外す（`None`）。この端末の鍵で署名した変更になる
+    /// メンバーを足す・役割を変える（`Some`）、外す（`None`）。この端末の鍵で署名した変更になる。
+    /// `author` が所有者なら、手元で知っているメンバーの起点もプロジェクトへ書く
     async fn set_project_member(
         &self,
         project_id: &ProjectId,
@@ -143,6 +145,14 @@ pub trait FolderSyncPort: Send + Sync {
         role: Option<MemberRole>,
         author: &UserId,
     ) -> Result<(), RepositoryError>;
+
+    /// 他の端末が `folder` へ書き出した `project_id` があるか
+    fn folder_has_project(
+        &self,
+        folder: &Path,
+        me: &DeviceId,
+        project_id: &ProjectId,
+    ) -> Result<bool, RepositoryError>;
 
     /// 書き出した後に手元で変わった（または Automerge へ未反映の書き込みがある）プロジェクト
     async fn unsent_projects(

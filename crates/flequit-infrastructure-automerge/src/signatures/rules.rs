@@ -9,6 +9,7 @@ use serde_json::Value as Json;
 use super::import::IncomingChange;
 use super::verify::ChangeClaim;
 use crate::infrastructure::document_manager::DocumentType;
+use crate::infrastructure::signing_roots::SIGNING_ROOTS_KEY;
 
 /// 文書の種類ごとの判定を返す
 pub fn document_rules(doc_type: &DocumentType) -> impl Fn(&IncomingChange) -> bool + use<> {
@@ -17,13 +18,14 @@ pub fn document_rules(doc_type: &DocumentType) -> impl Fn(&IncomingChange) -> bo
 }
 
 fn accepts(doc_type: &DocumentType, change: &IncomingChange) -> bool {
-    // 署名の導入前の変更の引き受け: その文書の持ち主が引き受けたものだけ
-    if change.claims.is_empty() {
-        return change
-            .adopted_by
-            .iter()
-            .zip(&change.adopted_states)
-            .any(|(claim, state)| owns_document(doc_type, state, &claim.user));
+    // その文書の持ち主が引き受けた変更（署名の導入前の変更と、共有プロジェクトの所有者が保証する履歴）
+    if change
+        .adopted_by
+        .iter()
+        .zip(&change.adopted_states)
+        .any(|(claim, state)| owns_document(doc_type, state, &claim.user))
+    {
+        return true;
     }
     change.claims.iter().any(|claim| {
         writes_only_as(claim, &change.before, &change.after)
@@ -50,7 +52,8 @@ fn owns_document(doc_type: &DocumentType, state: &Json, user: &UserId) -> bool {
 ///
 /// 役割は依存先の時点か、取り込む前の手元の時点のどちらかで編集できればよい
 /// （承認の前や閲覧者のときの変更は、承認・役割の変更の後に確かめ直すと通る）。
-/// 所有者でないメンバーは、所有者・メンバー・プロジェクトの削除を変えられない
+/// 所有者でないメンバーは、所有者・メンバー・起点の一覧・プロジェクトの削除を変えられない。
+/// 例外は自分の退出で、役割によらず認める
 fn may_write(
     doc_type: &DocumentType,
     before: &Json,
@@ -66,10 +69,12 @@ fn may_write(
             Some(_) => {
                 let can_edit =
                     |state: &Json| member_role(state, user).is_some_and(MemberRole::can_edit_tasks);
-                (can_edit(before) || can_edit(current))
-                    && ["owner_id", "members", "deleted"]
+                let owner_only = ["owner_id", "members", SIGNING_ROOTS_KEY, "deleted"];
+                ((can_edit(before) || can_edit(current))
+                    && owner_only
                         .iter()
-                        .all(|key| before.get(key) == after.get(key))
+                        .all(|key| before.get(key) == after.get(key)))
+                    || only_leaves(before, after, user)
             }
         },
         DocumentType::Profile(owner) | DocumentType::Preferences(owner) => owner == user,
@@ -88,6 +93,37 @@ fn member_role(state: &Json, user: &UserId) -> Option<MemberRole> {
         return None;
     }
     MemberRole::parse(&member.get("role")?.as_str()?.to_lowercase())
+}
+
+/// `user` が自分のメンバーの記録を削除済みにしただけの変更か
+fn only_leaves(before: &Json, after: &Json, user: &UserId) -> bool {
+    let key = user.to_string();
+    if member_role(before, user).is_none() {
+        return false;
+    }
+    let mut expected = before.clone();
+    let mut left = after.clone();
+    let (Some(old), Some(new)) = (
+        member_record(&mut expected, &key),
+        member_record(&mut left, &key),
+    ) else {
+        return false;
+    };
+    if new.get("deleted") != Some(&Json::Bool(true)) {
+        return false;
+    }
+    for field in ["deleted", "updated_at", "updated_by"] {
+        old.remove(field);
+        new.remove(field);
+    }
+    expected == left
+}
+
+fn member_record<'a>(
+    state: &'a mut Json,
+    key: &str,
+) -> Option<&'a mut serde_json::Map<String, Json>> {
+    state.get_mut("members")?.get_mut(key)?.as_object_mut()
 }
 
 /// 変更の前後で中身が変わった記録（`updated_by` を持つもの）の作成者が、すべて名乗った②か
@@ -240,6 +276,83 @@ mod tests {
         let mut taken = before.clone();
         taken["owner_id"] = json!(member.to_string());
         assert!(!rules(&change(vec![claim(member)], vec![], before, taken)));
+    }
+
+    #[test]
+    fn a_member_of_any_role_may_leave_but_not_touch_anything_else() {
+        let owner = UserId::new();
+        let member = UserId::new();
+        let other = UserId::new();
+        let rules = document_rules(&project());
+        for role in ["editor", "viewer", "commenter"] {
+            let before = json!({"id": "p", "owner_id": owner.to_string(), "members": {
+                member.to_string(): {"role": role, "deleted": false, "updated_by": owner.to_string()},
+                other.to_string(): {"role": "editor", "deleted": false, "updated_by": owner.to_string()},
+            }});
+            let mut left = before.clone();
+            left["members"][member.to_string()] =
+                json!({"role": role, "deleted": true, "updated_by": member.to_string()});
+            let passes =
+                |after: Json| rules(&change(vec![claim(member)], vec![], before.clone(), after));
+            assert!(passes(left.clone()), "{role} leaves");
+
+            let mut promoted = left.clone();
+            promoted["members"][member.to_string()]["role"] = json!("owner");
+            assert!(!passes(promoted), "{role} changes the role while leaving");
+
+            let mut removed = left.clone();
+            removed["members"][other.to_string()] =
+                json!({"role": "editor", "deleted": true, "updated_by": member.to_string()});
+            assert!(!passes(removed), "{role} removes someone else");
+
+            // 退出した後に自分で戻ることはできない
+            assert!(!rules(&change(
+                vec![claim(member)],
+                vec![],
+                left,
+                before.clone()
+            )));
+        }
+    }
+
+    #[test]
+    fn only_the_owner_may_vouch_for_signing_roots() {
+        let owner = UserId::new();
+        let member = UserId::new();
+        let rules = document_rules(&project());
+        let before = json!({"id": "p", "owner_id": owner.to_string(),
+                            "members": {member.to_string(): {"role": "editor"}}});
+        for (author, allowed) in [(owner, true), (member, false)] {
+            let mut after = before.clone();
+            after[SIGNING_ROOTS_KEY] =
+                json!({"x": {"root": "00", "updated_by": author.to_string()}});
+            assert_eq!(
+                rules(&change(vec![claim(author)], vec![], before.clone(), after)),
+                allowed
+            );
+        }
+    }
+
+    #[test]
+    fn the_owner_can_vouch_for_a_change_its_author_may_no_longer_make() {
+        let owner = UserId::new();
+        let gone = UserId::new();
+        let rules = document_rules(&project());
+        let before = json!({"id": "p", "owner_id": owner.to_string()});
+        let mut after = before.clone();
+        after["tasks"] = json!({"t": {"updated_by": gone.to_string()}});
+        assert!(!rules(&change(
+            vec![claim(gone)],
+            vec![],
+            before.clone(),
+            after.clone()
+        )));
+        assert!(rules(&change(
+            vec![claim(gone)],
+            vec![claim(owner)],
+            before,
+            after
+        )));
     }
 
     #[test]

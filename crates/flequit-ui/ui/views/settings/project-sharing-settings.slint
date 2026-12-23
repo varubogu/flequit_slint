@@ -65,44 +65,87 @@ component RequestRow inherits HorizontalLayout {
     }
 }
 
-component MemberRow inherits HorizontalLayout {
+component MemberRow inherits VerticalLayout {
     in property <string> project-id;
     in property <MemberItem> member;
     in property <bool> editable;
-    spacing: Theme.space-sm;
+    private property <bool> manageable: root.editable && root.member.role != "owner";
+    callback hand-over();
+    spacing: Theme.space-xs;
 
-    Text {
-        horizontal-stretch: 1;
-        text: root.member.is-me
-            ? @tr("Settings" => "{0} (you)", root.member.display-name)
-            : root.member.display-name;
-        color: Theme.text;
-        font-size: Theme.font-size-base;
-        vertical-alignment: center;
-        overflow: elide;
-    }
-    if !root.editable || root.member.role == "owner": Text {
-        text: Roles.label(root.member.role);
-        color: Theme.text-muted;
-        font-size: Theme.font-size-sm;
-        vertical-alignment: center;
-    }
-    if root.editable && root.member.role != "owner": RolePicker {
-        current-index: Roles.index(root.member.role);
-        accessible-label: @tr("Settings" => "Role for {0}", root.member.display-name);
-        selected => {
-            Actions.set-member-role(root.project-id, root.member.user-id, Roles.key(self.current-index));
+    HorizontalLayout {
+        spacing: Theme.space-sm;
+        Text {
+            horizontal-stretch: 1;
+            text: root.member.is-me
+                ? @tr("Settings" => "{0} (you)", root.member.display-name)
+                : root.member.display-name;
+            color: Theme.text;
+            font-size: Theme.font-size-base;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if !root.manageable: Text {
+            text: Roles.label(root.member.role);
+            color: Theme.text-muted;
+            font-size: Theme.font-size-sm;
+            vertical-alignment: center;
+        }
+        if root.manageable: RolePicker {
+            current-index: Roles.index(root.member.role);
+            accessible-label: @tr("Settings" => "Role for {0}", root.member.display-name);
+            selected => {
+                Actions.set-member-role(root.project-id, root.member.user-id, Roles.key(self.current-index));
+            }
         }
     }
-    if root.editable && root.member.role != "owner": DialogButton {
-        label: @tr("Settings" => "Remove {0}", root.member.display-name);
-        destructive: true;
-        clicked => { Actions.remove-member(root.project-id, root.member.user-id); }
+    // On a line of their own: with the role they do not fit a narrow window.
+    if root.manageable: HorizontalLayout {
+        alignment: end;
+        spacing: Theme.space-sm;
+        DialogButton {
+            label: @tr("Settings" => "Make {0} the owner", root.member.display-name);
+            clicked => { root.hand-over(); }
+        }
+        DialogButton {
+            label: @tr("Settings" => "Remove {0}", root.member.display-name);
+            destructive: true;
+            clicked => { Actions.remove-member(root.project-id, root.member.user-id); }
+        }
+    }
+}
+
+// Asks once more, in place, before something this user cannot undo alone.
+component Confirmation inherits VerticalLayout {
+    in property <string> message;
+    in property <string> confirm-label;
+    callback confirmed();
+    callback cancelled();
+    spacing: Theme.space-xs;
+
+    Note { text: root.message; }
+    HorizontalLayout {
+        alignment: start;
+        spacing: Theme.space-sm;
+        DialogButton {
+            label: root.confirm-label;
+            destructive: true;
+            enabled: !SettingsState.sharing-busy;
+            clicked => { root.confirmed(); }
+        }
+        DialogButton {
+            label: @tr("Settings" => "Cancel");
+            clicked => { root.cancelled(); }
+        }
     }
 }
 
 component SharedProjectCard inherits Rectangle {
     in property <SharedProjectItem> project;
+    // The member about to become the owner, while asking for confirmation.
+    private property <string> next-owner-id;
+    private property <string> next-owner-name;
+    private property <bool> confirming-leave: false;
     border-radius: Theme.radius-md;
     background: Theme.surface;
     height: content.preferred-height;
@@ -119,6 +162,9 @@ component SharedProjectCard inherits Rectangle {
             overflow: elide;
         }
         Note { text: root.project.folder; }
+        if root.project.has-left: Note {
+            text: @tr("Settings" => "You are no longer a member. The project stays on this device, but your changes no longer reach the others.");
+        }
 
         if root.project.is-owner && root.project.invite-code != "": VerticalLayout {
             spacing: Theme.space-xs;
@@ -153,11 +199,41 @@ component SharedProjectCard inherits Rectangle {
                 project-id: root.project.project-id;
                 member: member;
                 editable: root.project.is-owner;
+                hand-over => {
+                    root.next-owner-name = member.display-name;
+                    root.next-owner-id = member.user-id;
+                }
             }
+        }
+
+        if root.project.is-owner && root.next-owner-id != "": Confirmation {
+            message: @tr("Settings" => "{0} will manage the members and can delete the project. You stay as an editor, and only {0} can give it back.", root.next-owner-name);
+            confirm-label: @tr("Settings" => "Hand over to {0}", root.next-owner-name);
+            confirmed => {
+                Actions.transfer-ownership(root.project.project-id, root.next-owner-id);
+                root.next-owner-id = "";
+            }
+            cancelled => { root.next-owner-id = ""; }
+        }
+
+        if root.confirming-leave: Confirmation {
+            message: @tr("Settings" => "The project stays on this device but no longer syncs. To come back, the owner has to approve you again.");
+            confirm-label: @tr("Settings" => "Leave now");
+            confirmed => {
+                Actions.leave-project(root.project.project-id);
+                root.confirming-leave = false;
+            }
+            cancelled => { root.confirming-leave = false; }
         }
 
         HorizontalLayout {
             alignment: start;
+            spacing: Theme.space-sm;
+            if root.project.received && !root.project.is-owner && !root.project.has-left && !root.confirming-leave: DialogButton {
+                label: @tr("Settings" => "Leave {0}", root.project.name);
+                destructive: true;
+                clicked => { root.confirming-leave = true; }
+            }
             DialogButton {
                 label: @tr("Settings" => "Stop syncing {0} on this device", root.project.name);
                 clicked => { Actions.stop-sharing(root.project.project-id); }
@@ -184,6 +260,30 @@ export component ProjectSharingSection inherits VerticalLayout {
         spacing: Theme.space-sm;
 
         for project in SettingsState.shared-projects: SharedProjectCard { project: project; }
+
+        if SettingsState.unlinked-projects.length > 0: VerticalLayout {
+            spacing: Theme.space-xs;
+            FieldLabel { text: @tr("Settings" => "Shared on your other devices"); }
+            Note {
+                text: @tr("Settings" => "These projects sync through your other device. Choose the shared folder to sync them directly from this one.");
+            }
+            for project in SettingsState.unlinked-projects: HorizontalLayout {
+                spacing: Theme.space-sm;
+                Text {
+                    horizontal-stretch: 1;
+                    text: project.name;
+                    color: Theme.text;
+                    font-size: Theme.font-size-base;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                DialogButton {
+                    label: @tr("Settings" => "Choose the shared folder of {0}", project.name);
+                    enabled: !SettingsState.sharing-busy;
+                    clicked => { Actions.link-shared-folder(project.project-id); }
+                }
+            }
+        }
 
         if SettingsState.shareable-projects.length > 0: VerticalLayout {
             spacing: Theme.space-xs;

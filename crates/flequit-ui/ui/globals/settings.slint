@@ -102,6 +102,8 @@ export global SettingsState {
     in-out property <[SharedProjectItem]> shared-projects;
     // Own projects not shared yet.
     in-out property <[SyncProjectItem]> shareable-projects;
+    // Joined on another device of this user; no shared folder chosen here yet.
+    in-out property <[SyncProjectItem]> unlinked-projects;
     // After joining with an invite code: this user's fingerprint, for the owner to compare.
     in-out property <string> join-fingerprint;
     in-out property <bool> sharing-busy: false;

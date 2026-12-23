@@ -9,12 +9,17 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock};
 
+use automerge::{ObjType, ROOT, ReadDoc, Value};
+use flequit_model::types::id_types::UserId;
+use serde_json::Value as Json;
+
 use super::SignatureError;
 use super::keys::SecretKey;
 use super::log::{SignatureLog, SignatureWriter, signatures_dir};
-use super::record::{ChangeHash, SignatureRecord, SignedDocumentId};
+use super::record::{ChangeHash, RecordKind, SignatureRecord, SignedDocumentId};
 use crate::infrastructure::document::Document;
 use crate::infrastructure::document_manager::DocumentType;
+use crate::infrastructure::json::read::read_map_at;
 
 /// 署名に使うこの端末の鍵。起動後にアプリが資格情報ストアから読んで有効にする
 #[derive(Clone, Debug, Default)]
@@ -61,6 +66,23 @@ impl SigningState {
         }
         if let Err(error) = adopt_if_first(&key, document, &document.heads()) {
             tracing::error!(document = %document.doc_type.filename(), %error, "could not record the adoption of earlier changes");
+        }
+    }
+
+    /// 所有者の端末が、共有しているプロジェクトを他の端末へ渡す前に呼ぶ。この鍵の最後の引き受けの後に
+    /// 所有者かメンバーが変わっていれば、今の先頭を引き受け直す
+    ///
+    /// 後から参加する人は、前の所有者の鍵や、外れたメンバーの当時の役割を手元の情報だけでは
+    /// 確かめられない。取り込みを終えている所有者が、そこまでの履歴を保証する
+    pub fn ensure_adopted_by_owner(&self, document: &Document, user: &UserId) {
+        let Some(key) = self.key() else {
+            return;
+        };
+        if !matches!(document.doc_type, DocumentType::Project(_)) {
+            return;
+        }
+        if let Err(error) = adopt_as_owner(&key, document, user) {
+            tracing::error!(document = %document.doc_type.filename(), %error, "could not record the owner's adoption");
         }
     }
 
@@ -114,6 +136,57 @@ fn adopt_if_first(
     SignatureWriter::new(key, document.signed_id(), &dir)
         .append_adopt(heads.to_vec())
         .map(Some)
+}
+
+fn adopt_as_owner(
+    key: &SecretKey,
+    document: &Document,
+    user: &UserId,
+) -> Result<(), SignatureError> {
+    let heads = document.heads();
+    let now = Membership::at(document, &heads);
+    if now.owner.as_deref() != Some(user.to_string().as_str()) || now.members.is_null() {
+        return Ok(()); // 所有者でないか、誰とも共有したことがない
+    }
+    let dir = signatures_dir(&document.base_path, &document.doc_type.filename());
+    let adopted = SignatureLog::new(&dir, key.key_id())
+        .read()?
+        .into_iter()
+        .rev()
+        .find(|record| record.kind == RecordKind::Adopt)
+        .map(|record| Membership::at(document, &record.hashes));
+    if adopted.as_ref() != Some(&now) {
+        SignatureWriter::new(key, document.signed_id(), &dir).append_adopt(heads)?;
+    }
+    Ok(())
+}
+
+/// ある時点のプロジェクトの所有者とメンバー
+#[derive(PartialEq)]
+struct Membership {
+    owner: Option<String>,
+    members: Json,
+}
+
+impl Membership {
+    fn at(document: &Document, heads: &[ChangeHash]) -> Self {
+        let heads: Vec<automerge::ChangeHash> = heads
+            .iter()
+            .map(|hash| automerge::ChangeHash(*hash))
+            .collect();
+        document.handle.with_doc(|doc| {
+            let get = |key: &str| doc.get_at(ROOT, key, &heads).ok().flatten();
+            Self {
+                owner: get("owner_id").and_then(|(value, _)| value.to_str().map(str::to_string)),
+                members: match get("members") {
+                    Some((Value::Object(ObjType::Map), members)) => {
+                        read_map_at(doc, &members, &heads)
+                    }
+                    _ => Json::Null,
+                },
+            }
+        })
+    }
 }
 
 impl Document {

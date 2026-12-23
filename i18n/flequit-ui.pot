@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-12-23 01:33+0000\n"
+"POT-Creation-Date: 2026-12-23 12:01+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1671,6 +1671,7 @@ msgid "Use for my own data"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Cancel"
 msgstr ""
@@ -1812,12 +1813,24 @@ msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
+msgid "Make {0} the owner"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
 msgid "Remove {0}"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Waiting for the project to arrive"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid ""
+"You are no longer a member. The project stays on this device, but your "
+"changes no longer reach the others."
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
@@ -1855,6 +1868,35 @@ msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
+msgid ""
+"{0} will manage the members and can delete the project. You stay as an "
+"editor, and only {0} can give it back."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Hand over to {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid ""
+"The project stays on this device but no longer syncs. To come back, the "
+"owner has to approve you again."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Leave now"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Leave {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
 msgid "Stop syncing {0} on this device"
 msgstr ""
 
@@ -1868,6 +1910,23 @@ msgctxt "Settings"
 msgid ""
 "Each shared project uses its own folder, separate from your sync folder. The "
 "people you invite need the folder and an invite code."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Shared on your other devices"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid ""
+"These projects sync through your other device. Choose the shared folder to "
+"sync them directly from this one."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Choose the shared folder of {0}"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
