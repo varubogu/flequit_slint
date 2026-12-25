@@ -8,12 +8,16 @@ import { Capabilities } from "../../globals/capabilities.slint";
 import { DialogButton } from "../../components/dialog-button.slint";
 import { FieldLabel } from "settings-controls.slint";
 import { ManualProjects, Note } from "folder-sync-settings.slint";
+import { Confirmation } from "project-sharing-settings.slint";
 
 // Settings > Data sync: the sync server. Logging in happens in the browser;
 // nothing but the profile goes to the server until a project is chosen here.
 export component ServerSyncSection inherits VerticalLayout {
     property <bool> available: Capabilities.browser-login && Capabilities.credential-store;
     property <bool> login-lost: SettingsState.server-problem == "server.login-required";
+
+    // The shared project about to leave the server, while asking for confirmation.
+    property <string> removing-id;
 
     spacing: Theme.space-sm;
 
@@ -116,11 +120,23 @@ export component ServerSyncSection inherits VerticalLayout {
                     text: project.name;
                     accessible-label: @tr("Settings" => "Keep {0} on the server", project.name);
                     checked: project.on-server;
-                    enabled: project.on-server || !project.shared;
-                    toggled => { Actions.set-project-on-server(project.project-id, self.checked); }
+                    toggled => {
+                        if !self.checked && project.shared {
+                            self.checked = true;
+                            root.removing-id = project.project-id;
+                        } else {
+                            Actions.set-project-on-server(project.project-id, self.checked);
+                        }
+                    }
                 }
-                if project.shared: Note {
-                    text: @tr("Settings" => "Projects with members cannot sync through the server yet.");
+                if root.removing-id == project.project-id && project.on-server: Confirmation {
+                    message: @tr("Settings" => "The members stop receiving {0} through the server. They keep their copies.", project.name);
+                    confirm-label: @tr("Settings" => "Delete {0} from the server", project.name);
+                    confirmed => {
+                        root.removing-id = "";
+                        Actions.set-project-on-server(project.project-id, false);
+                    }
+                    cancelled => { root.removing-id = ""; }
                 }
             }
         }

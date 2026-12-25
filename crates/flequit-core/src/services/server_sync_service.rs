@@ -53,7 +53,7 @@ pub struct ServerProject {
     pub project_id: ProjectId,
     pub name: String,
     pub is_on_server: bool,
-    /// メンバーがいるので、まだサーバでは同期できない
+    /// ほかにメンバーがいる。サーバから消すと、その人たちの同期が止まる
     pub is_shared: bool,
 }
 
@@ -88,7 +88,9 @@ impl PendingJoin {
 }
 
 /// 既定の②が登録しているサーバ。今は 1 つだけを使う
-async fn linked_server<R>(repositories: &R) -> Result<Option<(ServerIdentity, User)>, ServiceError>
+pub(crate) async fn linked_server<R>(
+    repositories: &R,
+) -> Result<Option<(ServerIdentity, User)>, ServiceError>
 where
     R: InfrastructureRepositoriesTrait + Send + Sync,
 {
@@ -99,7 +101,9 @@ where
     }
 }
 
-async fn require_server<R>(repositories: &R) -> Result<(ServerIdentity, User), ServerSyncError>
+pub(crate) async fn require_server<R>(
+    repositories: &R,
+) -> Result<(ServerIdentity, User), ServerSyncError>
 where
     R: InfrastructureRepositoriesTrait + Send + Sync,
 {
@@ -588,7 +592,7 @@ where
             .project_members(&project_id)
             .await?
             .iter()
-            .any(|member| member.user_id != user.id);
+            .any(|member| member.user_id != user.id && !member.deleted);
         projects.push(ServerProject {
             is_on_server: on_server.contains(&project_id),
             project_id,
@@ -622,7 +626,6 @@ where
         .find(|project| project.project_id == *project_id)
     {
         None => Err(ServiceError::NotFound("Not a project of this user".to_string()).into()),
-        Some(project) if project.is_shared => Err(ServerSyncError::SharedProject),
         Some(_) => {
             repositories
                 .add_server_project(&identity, project_id, store)

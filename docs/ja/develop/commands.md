@@ -101,7 +101,7 @@ registration = "invite"                # open / invite / closed
    （`http` を使えるのは同じ端末のサーバだけ。ほかは `https`）
 3. 載せるプロジェクトを選ぶ
 
-サーバを挟んだ 2 台の同期のテストは `cargo test -p flequit-sync-tests`。
+サーバを挟んだ 2 台の同期と 3 人の共有のテストは `cargo test -p flequit-sync-tests`。
 
 ### テスト（PostgreSQL）
 

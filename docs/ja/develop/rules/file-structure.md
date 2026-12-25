@@ -53,7 +53,7 @@
 │   │   ├── src/store/               # 保存と読み書きの判定（SQLite / PostgreSQL）
 │   │   ├── src/http/                # API とログイン画面
 │   │   └── tests/{store,http}/      # 両方のデータベースで走る同じテスト
-│   ├── flequit-sync-tests/          # サーバを挟んだ 2 台の同期のテスト
+│   ├── flequit-sync-tests/          # サーバを挟んだ 2 台の同期と 3 人の共有のテスト
 │   ├── flequit-testing/             # テスト用ヘルパ（データビルダー）
 │   ├── flequit-ui/                  # Slint UI + ViewModel
 │   │   ├── build.rs                 # slint-build（コンパイル + 翻訳バンドル）

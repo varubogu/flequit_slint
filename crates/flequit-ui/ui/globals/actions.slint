@@ -202,13 +202,16 @@ export global Actions {
     // --- Project sharing ---
     // Picks a shared folder for an own project and shows its invite code.
     callback share-project(string /* project_id */);
-    // Picks the shared folder handed over with an invite code and joins.
+    // Asks to join with an invite code. For a folder's code it first picks the
+    // shared folder that was handed over with it.
     callback join-shared-project(string /* invite_code */);
     callback dismiss-join-fingerprint();
     // Forgets the shared folder of a project on this device.
     callback stop-sharing(string /* project_id */);
     // Picks the shared folder of a project joined on another device of this user.
     callback link-shared-folder(string /* project_id */);
+    // Takes back a request made through the server.
+    callback withdraw-join(string /* project_id */);
     // Gives up the membership and forgets the shared folder. Not for the owner.
     callback leave-project(string /* project_id */);
     // Hands the project to another member; the former owner stays as an editor.
@@ -216,6 +219,10 @@ export global Actions {
     // `role` is "editor", "viewer" or "commenter".
     callback approve-member(string /* project_id */, string /* user_id */, string /* role */);
     callback reject-member(string /* project_id */, string /* user_id */);
+    // The same for requests made through the server. `fingerprint` is the one
+    // shown, so that keys swapped meanwhile are not approved.
+    callback approve-server-member(string /* project_id */, string /* user_id */, string /* fingerprint */, string /* role */);
+    callback reject-server-member(string /* project_id */, string /* user_id */, string /* fingerprint */);
     callback set-member-role(string /* project_id */, string /* user_id */, string /* role */);
     callback remove-member(string /* project_id */, string /* user_id */);
     // Re-reads the Automerge sync queue into the data sync settings.

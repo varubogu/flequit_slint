@@ -177,6 +177,30 @@ pub struct SpaceSummary {
     pub access_seq: u64,
     /// 鍵 ID（16 進）ごとの、最後の記録の連番
     pub record_seqs: BTreeMap<String, u64>,
+    /// 参加の依頼の数。所有者にだけ知らせる
+    pub member_requests: u64,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+pub struct AskToJoin {
+    /// 所有者に見せる名前
+    pub display_name: String,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+pub struct MemberRequests {
+    /// 古い順
+    pub requests: Vec<MemberRequest>,
+}
+
+/// 共有しているプロジェクトへの参加を頼んでいる人
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct MemberRequest {
+    pub user_id: String,
+    /// 指紋の起点（復旧鍵の鍵 ID）、16 進
+    pub root: String,
+    pub display_name: String,
+    pub created_at: i64,
 }
 
 /// 送受信する荷

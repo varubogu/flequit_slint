@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-12-25 05:46+0000\n"
+"POT-Creation-Date: 2026-12-25 08:23+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -795,7 +795,12 @@ msgstr ""
 
 #: crates/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
-msgid "Projects with members cannot sync through the server yet."
+msgid "This invite code cannot be used. Ask the owner for a new one."
+msgstr ""
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "This invite code is for a server you are not logged in to."
 msgstr ""
 
 #: crates/flequit-ui/ui/globals/i18n.slint
@@ -1755,7 +1760,6 @@ msgid ""
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Sync folders are not available on this device yet."
 msgstr ""
@@ -1957,6 +1961,16 @@ msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
+msgid "On the sync server"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Asked to join. The project arrives once the owner approves you."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
 msgid ""
 "You are no longer a member. The project stays on this device, but your "
 "changes no longer reach the others."
@@ -1978,6 +1992,28 @@ msgstr ""
 #: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Invite code for {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Invite people to {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Invite code for the server"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid ""
+"Send this code to the people you invite. They need an account on the same "
+"server."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Server invite code for {0}"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
@@ -2021,6 +2057,16 @@ msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
+msgid "Stop asking to join {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Stop asking to join"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
 msgid "Leave {0}"
 msgstr ""
 
@@ -2037,8 +2083,13 @@ msgstr ""
 #: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid ""
-"Each shared project uses its own folder, separate from your sync folder. The "
-"people you invite need the folder and an invite code."
+"Put a project on the sync server and send people its invite code, or share "
+"it through a folder of its own, separate from your sync folder."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Sharing is not available on this device yet."
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
@@ -2060,7 +2111,7 @@ msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
-msgid "Share a project"
+msgid "Share a project through a folder"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
@@ -2080,7 +2131,17 @@ msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
-msgid "Choose the shared folder and join"
+msgid "Ask to join"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "If the code is for a shared folder, you choose that folder next."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "This invite is for {0}. Log in to that server first."
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
@@ -2223,7 +2284,13 @@ msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
-msgid "Projects with members cannot sync through the server yet."
+msgid ""
+"The members stop receiving {0} through the server. They keep their copies."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Delete {0} from the server"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/settings-categories.slint

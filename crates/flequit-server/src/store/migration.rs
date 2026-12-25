@@ -8,7 +8,11 @@ pub struct Migrator;
 impl MigratorTrait for Migrator {
     // dyn justified: `MigratorTrait` の戻り値の型で決まっている
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        vec![Box::new(InitialSchema), Box::new(LoginSchema)]
+        vec![
+            Box::new(InitialSchema),
+            Box::new(LoginSchema),
+            Box::new(SharingSchema),
+        ]
     }
 }
 
@@ -355,5 +359,40 @@ impl MigrationTrait for LoginSchema {
                 .await?;
         }
         Ok(())
+    }
+}
+
+/// 共有しているプロジェクトへの、参加の依頼
+struct SharingSchema;
+
+impl MigrationName for SharingSchema {
+    fn name(&self) -> &str {
+        "m20261225_000003_sharing"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for SharingSchema {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .create_table(
+                Table::create()
+                    .table("member_requests")
+                    .col(uuid("space_id"))
+                    .col(uuid("user_id"))
+                    .col(blob("root"))
+                    .col(text("display_name"))
+                    .col(integer("created_at"))
+                    .primary_key(Index::create().col("space_id").col("user_id").col("root"))
+                    .foreign_key(&mut of_space("member_requests"))
+                    .take(),
+            )
+            .await
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .drop_table(Table::drop().table("member_requests").take())
+            .await
     }
 }

@@ -617,16 +617,25 @@ export struct MemberRequestItem {
     user-id: string,
     display-name: string,
     fingerprint: string,
+    // Asked through the sync server, not through the shared folder.
+    on-server: bool,
 }
 
-// A project shared with other people through its shared folder.
+// A project shared with other people through its shared folder, the sync
+// server or both.
 export struct SharedProjectItem {
     project-id: string,
     name: string,
+    // Empty when it syncs through the server only.
     folder: string,
+    on-server: bool,
     is-owner: bool,
-    // Shown to the owner to hand to the people invited.
+    // Shown to the owner to hand to the people invited: one for the folder, one
+    // for the server.
     invite-code: string,
+    server-invite-code: string,
+    // Asked through the server to join; the owner has not approved yet.
+    waiting: bool,
     // False until the project has arrived from the owner.
     received: bool,
     // This user left or was removed: nothing written here reaches the others.
@@ -662,7 +671,7 @@ export struct ServerProjectItem {
     project-id: string,
     name: string,
     on-server: bool,
-    // Has members, so it cannot be put on the server yet.
+    // Has members, who stop receiving it when it is taken off the server.
     shared: bool,
 }
 
