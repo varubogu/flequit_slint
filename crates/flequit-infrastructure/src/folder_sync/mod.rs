@@ -8,6 +8,7 @@
 
 mod quarantine;
 mod rebuild;
+mod rebuild_mark;
 mod requests;
 
 use std::collections::{HashMap, HashSet};
@@ -20,8 +21,8 @@ use flequit_infrastructure_automerge::infrastructure::document_manager::{
     DocumentManager, DocumentType,
 };
 use flequit_infrastructure_automerge::signatures::{
-    KeyEntry, KeyId, KeyList, QuarantinedChange, SignatureLog, SigningState, document_rules,
-    signatures_dir,
+    KeyEntry, KeyId, KeyList, QuarantineReason, QuarantinedChange, SignatureLog, SigningState,
+    document_rules, signatures_dir,
 };
 use flequit_model::models::users::user::User;
 use flequit_model::types::id_types::{DeviceId, ProjectId, UserId};
@@ -34,6 +35,7 @@ pub use requests::{DeviceRequest, MemberRequestFile};
 
 pub(crate) use quarantine::Quarantine;
 pub(crate) use rebuild::Rebuilder;
+pub(crate) use rebuild_mark::RebuildMark;
 
 /// 同期フォルダの中の Flequit の場所
 #[derive(Debug, Clone)]
@@ -188,19 +190,15 @@ pub fn users_in_profile(bytes: &[u8]) -> Vec<User> {
         .unwrap_or_default()
 }
 
-/// 届いた文書に、隔離していた変更を足したもの（確かめ直すため）
-fn with_quarantined(bytes: &[u8], quarantined: Vec<Vec<u8>>) -> Result<Vec<u8>, RepositoryError> {
-    if quarantined.is_empty() {
+/// 届いた文書に、隔離していた変更や単独で届いた変更を足したもの
+fn with_changes(bytes: &[u8], changes: &[Change]) -> Result<Vec<u8>, RepositoryError> {
+    if changes.is_empty() {
         return Ok(bytes.to_vec());
     }
     let mut doc = Automerge::load(bytes)
         .map_err(|e| RepositoryError::AutomergeError(format!("incoming document: {e}")))?;
-    let changes: Vec<Change> = quarantined
-        .into_iter()
-        .filter_map(|bytes| Change::from_bytes(bytes).ok())
-        .collect();
-    doc.apply_changes(changes)
-        .map_err(|e| RepositoryError::AutomergeError(format!("quarantined changes: {e}")))?;
+    doc.apply_changes(changes.iter().cloned())
+        .map_err(|e| RepositoryError::AutomergeError(format!("incoming changes: {e}")))?;
     Ok(doc.save())
 }
 
@@ -208,10 +206,13 @@ fn with_quarantined(bytes: &[u8], quarantined: Vec<Vec<u8>>) -> Result<Vec<u8>, 
 ///
 /// `key_lists` は取り込む前の手元の鍵の一覧。プロフィールの文書は、届いた中身の鍵の一覧の項目も
 /// 手元の起点で評価して使う（承認が届いた直後の鍵を認めるため）。
+///
+/// `loose` は、文書の形でなく単独で届いた変更（サーバの荷）。依存先がまだ無いものは隔離して待つ。
 pub(crate) async fn import_document(
     documents: &Arc<Mutex<DocumentManager>>,
     doc_type: &DocumentType,
     peers: &[PathBuf],
+    loose: &[Vec<u8>],
     key_lists: &[KeyList],
     roots: &HashMap<UserId, String>,
 ) -> Result<(usize, usize), RepositoryError> {
@@ -224,6 +225,12 @@ pub(crate) async fn import_document(
         )
     };
     let quarantine = Quarantine::for_document(&base, &filename);
+    let candidates: Vec<Change> = quarantine
+        .changes()?
+        .into_iter()
+        .chain(loose.iter().cloned())
+        .filter_map(|bytes| Change::from_bytes(bytes).ok())
+        .collect();
     let mut applied = 0;
     let mut quarantined: HashMap<[u8; 32], QuarantinedChange> = HashMap::new();
     let mut seen_any = false;
@@ -233,7 +240,7 @@ pub(crate) async fn import_document(
             continue;
         };
         seen_any = true;
-        let combined = with_quarantined(&bytes, quarantine.changes()?)?;
+        let combined = with_changes(&bytes, &candidates)?;
         let mut lists = key_lists.to_vec();
         if let DocumentType::Profile(user_id) = doc_type {
             for user in users_in_profile(&combined) {
@@ -260,6 +267,19 @@ pub(crate) async fn import_document(
     }
     if !seen_any {
         return Ok((0, 0));
+    }
+    if applied > 0 {
+        RebuildMark::new(&base, doc_type).set()?;
+    }
+    // 依存先が届いていない変更は、取り込みの結果に現れない。届くまで隔離しておく
+    for change in candidates {
+        quarantined
+            .entry(change.hash().0)
+            .or_insert_with(|| QuarantinedChange {
+                hash: change.hash().0,
+                reason: QuarantineReason::MissingDependency,
+                bytes: change.raw_bytes().to_vec(),
+            });
     }
     // 別の相手から取り込めた変更は隔離から外す
     let present: HashSet<[u8; 32]> = document.changes_after(&[]).into_iter().collect();
@@ -316,4 +336,72 @@ pub fn users_in_folder(folder: &SyncFolder, me: &DeviceId) -> Result<Vec<User>, 
     let mut users: Vec<User> = found.into_values().collect();
     users.sort_by(|a, b| a.display_name.cmp(&b.display_name));
     Ok(users)
+}
+
+#[cfg(test)]
+mod tests {
+    use automerge::transaction::Transactable;
+    use automerge::{AutoCommit, ROOT};
+    use flequit_infrastructure_automerge::signatures::{
+        KeyRole, SecretKey, SignatureWriter, SignedDocumentId,
+    };
+    use flequit_testing::TestPathGenerator;
+
+    use super::*;
+
+    /// 依存先より先に届いた変更は、依存先が届くまで隔離して待つ
+    #[tokio::test]
+    async fn a_loose_change_waits_for_the_one_it_builds_on() {
+        let base = TestPathGenerator::generate_test_dir(file!(), "loose_change");
+        let peer = base.join("peer");
+        fs::create_dir_all(&peer).unwrap();
+        let user = UserId::new();
+        let doc_type = DocumentType::Preferences(user);
+        let recovery = SecretKey::generate();
+        let device = SecretKey::generate();
+        let entries = [
+            KeyEntry::root(user, &recovery),
+            KeyEntry::add(user, KeyRole::Device, device.public_key(), &recovery),
+        ];
+        let keys = [KeyList::evaluate(user, recovery.key_id(), &entries)];
+
+        let mut written = AutoCommit::new();
+        for value in ["first", "second"] {
+            written.put(ROOT, "value", value).unwrap();
+            written.commit();
+        }
+        let changes = written.get_changes(&[]);
+        let filename = doc_type.filename();
+        let writer_doc = SignedDocumentId::for_filename(&filename);
+        SignatureWriter::new(&device, writer_doc, &signatures_dir(&peer, &filename))
+            .append_changes(changes.iter().map(|change| change.hash().0).collect())
+            .unwrap();
+        fs::write(peer.join(&filename), Automerge::new().save()).unwrap();
+        let raw: Vec<Vec<u8>> = changes
+            .iter()
+            .map(|change| change.raw_bytes().to_vec())
+            .collect();
+
+        let local = base.join("local");
+        let documents = Arc::new(Mutex::new(DocumentManager::new(&local).unwrap()));
+        let import = async |loose: &[Vec<u8>]| {
+            let peers = std::slice::from_ref(&peer);
+            import_document(&documents, &doc_type, peers, loose, &keys, &HashMap::new())
+                .await
+                .unwrap()
+        };
+        assert_eq!(import(&raw[1..]).await, (0, 1));
+        let waiting = Quarantine::list_all(&local).unwrap();
+        assert_eq!(waiting[0].reason, "missing_dependency");
+        assert!(!RebuildMark::new(&local, &doc_type).is_set());
+
+        assert_eq!(
+            import(&[]).await,
+            (0, 1),
+            "it is kept while nothing arrives"
+        );
+        assert_eq!(import(&raw[..1]).await, (2, 0));
+        assert!(Quarantine::list_all(&local).unwrap().is_empty());
+        assert!(RebuildMark::new(&local, &doc_type).is_set());
+    }
 }

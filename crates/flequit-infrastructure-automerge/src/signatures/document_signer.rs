@@ -210,6 +210,29 @@ impl Document {
         })
     }
 
+    /// `hashes` の変更がすべてあるか
+    pub fn has_changes(&self, hashes: &[ChangeHash]) -> bool {
+        self.handle.with_doc(|doc| {
+            hashes.iter().all(|hash| {
+                doc.get_change_by_hash(&automerge::ChangeHash(*hash))
+                    .is_some()
+            })
+        })
+    }
+
+    /// 変更の生のバイト列。無いものがあれば `None`
+    pub fn raw_changes(&self, hashes: &[ChangeHash]) -> Option<Vec<Vec<u8>>> {
+        self.handle.with_doc(|doc| {
+            hashes
+                .iter()
+                .map(|hash| {
+                    doc.get_change_by_hash(&automerge::ChangeHash(*hash))
+                        .map(|change| change.raw_bytes().to_vec())
+                })
+                .collect()
+        })
+    }
+
     /// 署名の記録に書く文書 ID
     ///
     /// Automerge-Repo の文書 ID は、作った直後は乱数、読み直すとファイル名から作った値になり、

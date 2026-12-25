@@ -94,6 +94,15 @@ registration = "invite"                # open / invite / closed
 - 設定ファイルの場所は `--config` で変える
 - PostgreSQL を使う実行ファイルは `--features postgres` を付けてビルドする
 
+### アプリからつなぐ
+
+1. `serve` で起動し、`invite` で招待コードを作る
+2. アプリの 設定 > データ同期 >「同期サーバ」に `http://127.0.0.1:8080` を入れてログインし、ブラウザでアカウントを作る
+   （`http` を使えるのは同じ端末のサーバだけ。ほかは `https`）
+3. 載せるプロジェクトを選ぶ
+
+サーバを挟んだ 2 台の同期のテストは `cargo test -p flequit-sync-tests`。
+
 ### テスト（PostgreSQL）
 
 `cargo test` では `flequit-server` のテストのうち PostgreSQL の分が「ignored」になる。両方を走らせるには:

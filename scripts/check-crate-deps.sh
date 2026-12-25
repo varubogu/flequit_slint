@@ -87,7 +87,16 @@ for forbidden in slint flequit-ui flequit-core flequit-infrastructure \
   check_no_dep flequit-server "$forbidden"
 done
 check_no_dep flequit-sync flequit-server
+# The app's client of the server only moves what flequit-sync defines.
+for forbidden in slint flequit-ui flequit-core flequit-infrastructure \
+                 flequit-infrastructure-sqlite flequit-infrastructure-automerge \
+                 flequit-repository; do
+  check_no_dep flequit-infrastructure-remote "$forbidden"
+done
+check_no_dep flequit-core flequit-infrastructure-remote
+check_no_dep flequit-ui flequit-infrastructure-remote
 for crate in flequit-core flequit-infrastructure flequit-infrastructure-automerge \
+             flequit-infrastructure-remote \
              flequit-ui flequit-app; do
   check_no_dep "$crate" flequit-server
 done

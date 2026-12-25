@@ -8,6 +8,7 @@ import { FieldLabel, SectionTitle } from "settings-controls.slint";
 import { Capabilities } from "../../globals/capabilities.slint";
 import { CalendarFeedSection } from "calendar-feed-settings.slint";
 import { FolderSyncSection } from "folder-sync-settings.slint";
+import { ServerSyncSection } from "server-sync-settings.slint";
 import { ProjectSharingSection } from "project-sharing-settings.slint";
 
 component CountRow inherits Rectangle {
@@ -104,6 +105,7 @@ export component DataSyncSettings inherits Rectangle {
         SectionTitle { text: @tr("Settings" => "Data sync"); }
 
         FolderSyncSection { }
+        ServerSyncSection { }
         ProjectSharingSection { }
         if Capabilities.arbitrary-file-path: CalendarFeedSection { }
         Text {

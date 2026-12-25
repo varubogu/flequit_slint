@@ -325,6 +325,7 @@ pub trait InfrastructureRepositoriesTrait:
     + SyncDiagnosticsPort
     + crate::ports::signing::SigningPort
     + crate::ports::folder_sync::FolderSyncPort
+    + crate::ports::server_sync::ServerSyncPort
     + Send
     + Sync
     + std::fmt::Debug

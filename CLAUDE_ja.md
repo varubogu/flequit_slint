@@ -21,7 +21,7 @@
   flequit-infrastructure-* → flequit-infrastructure → flequit-ui → flequit-app`
   （`flequit-platform` は `flequit-types` のみ、`flequit-web` は `slint` のみに依存）
 - `flequit-sync`（アプリと同期サーバの共通部分）は `flequit-infrastructure-automerge` の上、
-  `flequit-server` は `flequit-sync` の上に置く。どちらも UI・core・アプリ用の保存に依存せず、
+  `flequit-server` と `flequit-infrastructure-remote` は `flequit-sync` の上に置く。どれも UI・core・アプリ用の保存に依存せず、
   アプリは `flequit-server` に依存しない。
 - `#[cfg(target_os / target_arch)]` は **`flequit-platform` の内部にのみ** 書く。
   プラットフォーム別エントリポイントは代わりに Cargo feature で切り替える。

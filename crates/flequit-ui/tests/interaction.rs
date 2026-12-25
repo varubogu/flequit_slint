@@ -23,10 +23,10 @@ use flequit_ui::bindings::{
     PendingDeviceItem, ProjectItem, QuarantineItem, QueryEdit, RecurrenceEnd,
     RecurrenceMonthlyMode, RecurrencePresetSetting, RecurrenceState, RecurrenceUnit,
     RecurrenceWeekOfMonth, ReminderItem, ReminderPresetSetting, ReminderUnit, ScheduleDay,
-    ScheduleEdge, ScheduleScale, SearchSuggestion, SearchSuggestionKind, SettingsCategory,
-    SettingsState, SharedProjectItem, StatusFilterItem, SubTaskItem, SyncProjectItem, TagItem,
-    TagManagerStart, TaskItem, TaskListItem, TaskPriority, TaskSort, TaskStatus, TaskView, Theme,
-    ThemeMode,
+    ScheduleEdge, ScheduleScale, SearchSuggestion, SearchSuggestionKind, ServerProjectItem,
+    SettingsCategory, SettingsState, SharedProjectItem, StatusFilterItem, SubTaskItem,
+    SyncProjectItem, TagItem, TagManagerStart, TaskItem, TaskListItem, TaskPriority, TaskSort,
+    TaskStatus, TaskView, Theme, ThemeMode,
 };
 use i_slint_backend_testing::ElementHandle;
 use slint::{Brush, Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -3547,6 +3547,7 @@ fn the_folder_sync_controls_reach_their_handlers() {
         device_id: "d2".into(),
         device_name: "Laptop".into(),
         code: "123456 654321".into(),
+        on_server: false,
     }])));
     settings.set_device_keys(ModelRc::new(VecModel::from(vec![
         DeviceKeyItem {
@@ -3593,6 +3594,111 @@ fn the_folder_sync_controls_reach_their_handlers() {
     settings.set_selected_category(SettingsCategory::DataSync);
     settle();
     assert!(!activate(&window, "Choose a sync folder"));
+}
+
+fn the_sync_server_controls_reach_their_handlers() {
+    let window = window_with_content();
+    let calls = Rc::new(RefCell::new(Vec::<String>::new()));
+    {
+        let actions = window.global::<Actions>();
+        let log = |name: &'static str| {
+            let calls = Rc::clone(&calls);
+            move || calls.borrow_mut().push(name.to_string())
+        };
+        actions.on_cancel_server_login(log("cancel"));
+        actions.on_disconnect_server(log("disconnect"));
+        actions.on_sync_folder_now(log("sync"));
+        let seen = Rc::clone(&calls);
+        actions.on_connect_server(move |url| seen.borrow_mut().push(format!("connect {url}")));
+        let seen = Rc::clone(&calls);
+        actions.on_set_project_on_server(move |id, on_server| {
+            seen.borrow_mut().push(format!("project {id} {on_server}"))
+        });
+        let seen = Rc::clone(&calls);
+        actions.on_approve_server_device(move |id, code| {
+            seen.borrow_mut().push(format!("approve {id} {code}"))
+        });
+        let seen = Rc::clone(&calls);
+        actions.on_reject_server_device(move |id| seen.borrow_mut().push(format!("reject {id}")));
+        actions.on_approve_device(|_| panic!("the device asked through the server"));
+    }
+    let capabilities = window.global::<Capabilities>();
+    capabilities.set_credential_store(true);
+    let settings = window.global::<SettingsState>();
+    settings.set_selected_category(SettingsCategory::DataSync);
+    settings.set_open(true);
+    settle();
+    assert!(
+        !activate(&window, "Log in to a server"),
+        "hidden where the browser cannot come back to the app"
+    );
+
+    capabilities.set_browser_login(true);
+    settle();
+    scroll_settings_to(&window, "Server address");
+    set_value(&window, "Server address", "https://sync.example");
+    settle();
+    assert!(activate(&window, "Log in to a server"));
+    settings.set_server_login_open(true);
+    settle();
+    scroll_settings_to(&window, "Cancel login");
+    assert!(activate(&window, "Cancel login"));
+
+    settings.set_server_login_open(false);
+    settings.set_server_url("https://sync.example/".into());
+    settings.set_server_projects(ModelRc::new(VecModel::from(vec![
+        ServerProjectItem {
+            project_id: "p1".into(),
+            name: "Work".into(),
+            on_server: false,
+            shared: false,
+        },
+        ServerProjectItem {
+            project_id: "p2".into(),
+            name: "Team".into(),
+            on_server: false,
+            shared: true,
+        },
+    ])));
+    settle();
+    scroll_settings_to(&window, "Sync with the server now");
+    assert!(activate(&window, "Sync with the server now"));
+    scroll_settings_to(&window, "Keep Work on the server");
+    assert!(activate(&window, "Keep Work on the server"));
+    scroll_settings_to(&window, "Log out of the server");
+    assert!(activate(&window, "Log out of the server"));
+
+    settings.set_server_problem("server.login-required".into());
+    settle();
+    scroll_settings_to(&window, "Log in again");
+    assert!(activate(&window, "Log in again"));
+    assert!(!activate(&window, "Sync with the server now"));
+
+    settings.set_selected_category(SettingsCategory::Account);
+    settings.set_pending_devices(ModelRc::new(VecModel::from(vec![PendingDeviceItem {
+        device_id: "r1".into(),
+        device_name: "Laptop".into(),
+        code: "123456".into(),
+        on_server: true,
+    }])));
+    settle();
+    scroll_settings_to(&window, "Approve Laptop");
+    assert!(activate(&window, "Approve Laptop"));
+    assert!(activate(&window, "Reject Laptop"));
+
+    assert_eq!(
+        calls.borrow().as_slice(),
+        [
+            "connect https://sync.example",
+            "cancel",
+            "sync",
+            "project p1 true",
+            "disconnect",
+            "connect https://sync.example/",
+            "approve r1 123456",
+            "reject r1",
+        ]
+    );
 }
 
 /// A calendar cannot be made from a search that cannot be read: the condition
@@ -4324,6 +4430,7 @@ fn the_shell_responds_to_user_actions() {
     the_account_settings_reach_their_handler();
     the_signing_keys_reach_their_handlers();
     the_folder_sync_controls_reach_their_handlers();
+    the_sync_server_controls_reach_their_handlers();
     the_project_sharing_controls_reach_their_handlers();
     the_calendar_export_controls_reach_their_handlers();
     the_data_sync_settings_reach_their_handlers();

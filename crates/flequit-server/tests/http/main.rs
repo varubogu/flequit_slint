@@ -12,14 +12,17 @@ use std::collections::BTreeMap;
 use axum::http::{Method, StatusCode};
 use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyRole, SecretKey};
 use flequit_server::config::Registration;
-use flequit_sync::LinkProof;
+use flequit_sync::api::WireItem;
+use flequit_sync::{LinkProof, SpaceId};
 use sea_orm::{ConnectionTrait, Database};
 use serde_json::json;
 
 use client::{Device, PASSWORD, REDIRECT, SERVER, Server, code_from, to_values};
-use support::{Person, TestDatabase};
+use support::{DOC, Person, TestDatabase, Writer, shared_space};
 
 on_both_databases!(
+    items_travel_between_devices,
+    an_unapproved_device_reaches_no_space,
     two_devices_register_as_the_same_user,
     a_lone_device_comes_back_with_the_recovery_key,
     an_unapproved_device_reaches_only_its_own_things,
@@ -261,7 +264,7 @@ async fn linking_takes_a_key_of_the_user(database: &TestDatabase) {
     );
     assert_eq!(
         thief.get("/v1/users/me").await.data(),
-        json!({ "user_id": null, "root": null, "is_approved": false })
+        json!({ "user_id": null, "root": null, "is_approved": false, "email": "thief@example.com" })
     );
     assert_eq!(
         thief.post("/v1/device-requests", json!({})).await.error(),
@@ -731,5 +734,144 @@ async fn the_server_introduces_itself(database: &TestDatabase) {
         .call(Method::POST, "/v1/auth/token", None, Some(json!({})))
         .await;
     assert_eq!(answer.error(), (422, "GENERAL_002".into()));
+    close(server).await;
+}
+
+/// 承認まで済んだ 2 台目
+async fn approved_device(server: &Server, first: &Device, person: &Person) -> Device {
+    let (second, key) = second_device(server, person).await;
+    let approval = KeyEntry::add(
+        person.principal.user,
+        KeyRole::Device,
+        key.public_key(),
+        &person.device,
+    );
+    first.add_keys(&[approval]).await.data();
+    second
+}
+
+async fn items_travel_between_devices(database: &TestDatabase) {
+    let server = open_server(database).await;
+    let person = Person::new();
+    let first = first_device(&server, &person).await;
+    let second = approved_device(&server, &first, &person).await;
+
+    let space = first
+        .post(
+            "/v1/spaces",
+            json!({ "doc": DOC.to_hex(), "kind": "project" }),
+        )
+        .await
+        .data()["space_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    // 一覧を届けるまで、置き場は自分にも見えない
+    let status = first.post("/v1/sync/status", json!({})).await.data();
+    assert_eq!(status["spaces"], json!([]));
+    let access = person.access(SpaceId(space.parse().unwrap()), None, &person, Vec::new());
+    let list: serde_json::Value = serde_json::from_str(&access.to_json()).unwrap();
+    let access_path = format!("/v1/spaces/{space}/access");
+    first
+        .post(&access_path, json!({ "list": list }))
+        .await
+        .data();
+    let elsewhere = format!("/v1/spaces/{}/access", uuid::Uuid::new_v4());
+    let refused = first.post(&elsewhere, json!({ "list": list })).await;
+    assert_eq!(refused.error(), (400, "GENERAL_002".into()));
+
+    let mut writer = Writer::new(&person.device);
+    let items: Vec<_> = ["one", "two", "three"]
+        .map(|title| WireItem::new(&writer.write(title)))
+        .into();
+    let items_path = format!("/v1/spaces/{space}/items");
+    let pushed = first
+        .post(&items_path, json!({ "items": [items[0], items[2]] }))
+        .await
+        .data();
+    assert_eq!(
+        pushed["results"],
+        json!([{ "stored": 1 }, { "rejected": "out_of_order" }])
+    );
+    let pushed = first
+        .post(&items_path, json!({ "items": items }))
+        .await
+        .data();
+    assert_eq!(
+        pushed["results"],
+        json!([{ "stored": 1 }, { "stored": 2 }, { "stored": 3 }])
+    );
+    let malformed = first
+        .post(
+            &items_path,
+            json!({ "items": [{ "record": {}, "mode": "readable", "body": "" }] }),
+        )
+        .await;
+    assert_eq!(malformed.error(), (400, "GENERAL_002".into()));
+
+    let status = second.post("/v1/sync/status", json!({})).await.data();
+    assert_eq!(status["store_id"], server.store.id().to_string());
+    assert_eq!(
+        status["spaces"],
+        json!([{
+            "space_id": space,
+            "doc": DOC.to_hex(),
+            "kind": "project",
+            "mode": "readable",
+            "role": "owner",
+            "last_seq": 3,
+            "access_seq": 0,
+            "record_seqs": { (person.device.key_id().to_hex()): 2 },
+        }])
+    );
+    let page = second.get(&format!("{items_path}?after=1")).await.data();
+    assert_eq!(page["has_more"], false);
+    let seqs: Vec<_> = page["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["seq"].as_u64().unwrap())
+        .collect();
+    assert_eq!(seqs, [2, 3]);
+    assert_eq!(page["items"][0]["record"], items[1].record);
+    assert_eq!(page["items"][0]["body"], items[1].body);
+    let lists = second.get(&access_path).await.data();
+    assert_eq!(lists["lists"], json!([list]));
+
+    second.delete(&format!("/v1/spaces/{space}")).await.data();
+    let gone = first.get(&items_path).await;
+    assert_eq!(gone.error(), (404, "GENERAL_003".into()));
+    close(server).await;
+}
+
+async fn an_unapproved_device_reaches_no_space(database: &TestDatabase) {
+    let server = open_server(database).await;
+    let person = Person::new();
+    let first = first_device(&server, &person).await;
+    let (space, access) = shared_space(&server.store, &person, Vec::new()).await;
+    let (second, _) = second_device(&server, &person).await;
+    let path = format!("/v1/spaces/{}", space.0);
+    let list: serde_json::Value = serde_json::from_str(&access.to_json()).unwrap();
+    for answer in [
+        second.post("/v1/sync/status", json!({})).await,
+        second
+            .post(
+                "/v1/spaces",
+                json!({ "doc": DOC.to_hex(), "kind": "project" }),
+            )
+            .await,
+        second.get(&format!("{path}/items")).await,
+        second
+            .post(&format!("{path}/items"), json!({ "items": [] }))
+            .await,
+        second.get(&format!("{path}/access")).await,
+        second
+            .post(&format!("{path}/access"), json!({ "list": list }))
+            .await,
+        second.delete(&path).await,
+    ] {
+        assert_eq!(answer.error(), (403, "AUTH_004".into()));
+    }
+    first.get(&format!("{path}/items")).await.data();
     close(server).await;
 }
