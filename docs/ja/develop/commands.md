@@ -70,7 +70,31 @@ SQLite テスト DB のマイグレーションは以下でも実行できる。
 cargo run -p flequit-infrastructure-sqlite --bin migration_runner -- .tmp/tests/test_database.db
 ```
 
-### 同期サーバ（PostgreSQL）
+## 同期サーバ
+
+手元で動かすには、設定ファイル `flequit-server.toml` を用意する（相対パスは設定ファイルのフォルダから数える。
+SQLite の接続先だけは、起動したフォルダから数える）。
+
+```toml
+public_url = "http://127.0.0.1:8080"   # 公開するときは https://
+listen = "127.0.0.1:8080"
+database_url = "sqlite://server.db"    # または database_url_file に、接続先を書いたファイル
+storage_key_file = "storage.key"
+registration = "invite"                # open / invite / closed
+```
+
+| 用途 | コマンド（`cargo run -p flequit-server --` に続けて書く） |
+| --- | --- |
+| 保存時の鍵を作る | `generate-key storage.key` |
+| 起動 | `serve` |
+| 登録の招待コードを作る | `invite` |
+| パスワードの再設定の URL を作る | `reset-password {メールアドレス}` |
+| バックアップから戻した後、起動の前に 1 度だけ | `after-restore` |
+
+- 設定ファイルの場所は `--config` で変える
+- PostgreSQL を使う実行ファイルは `--features postgres` を付けてビルドする
+
+### テスト（PostgreSQL）
 
 `cargo test` では `flequit-server` のテストのうち PostgreSQL の分が「ignored」になる。両方を走らせるには:
 

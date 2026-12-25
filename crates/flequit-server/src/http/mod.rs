@@ -1,0 +1,168 @@
+//! HTTP の API とログイン画面（`docs/ja/develop/design/api/api.md`）
+
+mod auth;
+mod error;
+mod pages;
+mod token;
+mod users;
+
+use std::sync::Arc;
+use std::time::Instant;
+
+use axum::extract::{DefaultBodyLimit, FromRequest, Request, State};
+use axum::http::{HeaderValue, Method, Uri, header};
+use axum::middleware::{self, Next};
+use axum::response::Response;
+use axum::routing::{delete, get, post};
+use axum::{Json, Router};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use url::Url;
+
+use crate::config::Registration;
+use crate::password::Passwords;
+use crate::store::{Store, StoreError};
+
+use error::ApiError;
+use token::AccessTokens;
+
+/// 対応している同期の形式の版
+const SYNC_FORMAT: u32 = 1;
+
+/// 要求の本体の上限
+const BODY_LIMIT: usize = 1024 * 1024;
+
+/// 要求を処理するときに使うもの
+#[derive(Clone)]
+struct App(Arc<Shared>);
+
+struct Shared {
+    store: Store,
+    public_url: Url,
+    registration: Registration,
+    tokens: AccessTokens,
+    passwords: Passwords,
+}
+
+/// `store` を使って応答するサーバ
+pub async fn router(
+    store: Store,
+    public_url: Url,
+    registration: Registration,
+) -> Result<Router, StoreError> {
+    let app = App(Arc::new(Shared {
+        tokens: AccessTokens::new(store.token_key().await?, &public_url),
+        passwords: Passwords::new()?,
+        store,
+        public_url,
+        registration,
+    }));
+    Ok(Router::new()
+        .route("/v1/server", get(server))
+        .route("/v1/auth/methods", get(auth::methods))
+        .route(
+            "/v1/auth/authorize",
+            get(pages::login_form).post(pages::login),
+        )
+        .route(
+            "/v1/auth/register",
+            get(pages::register_form).post(pages::register),
+        )
+        .route(
+            "/v1/auth/reset-password",
+            get(pages::reset_form).post(pages::reset),
+        )
+        .route("/v1/auth/token", post(auth::token))
+        .route("/v1/auth/revoke", post(auth::revoke))
+        .route("/v1/auth/sessions", get(auth::sessions))
+        .route("/v1/auth/sessions/{id}", delete(auth::end_session))
+        .route("/v1/users/challenge", post(users::challenge))
+        .route("/v1/users/link", post(users::link))
+        .route("/v1/users/me", get(users::me))
+        .route("/v1/users/me/keys", get(users::keys).post(users::add_keys))
+        .route(
+            "/v1/device-requests",
+            get(users::device_requests).post(users::request_approval),
+        )
+        .route(
+            "/v1/device-requests/{id}",
+            delete(users::remove_device_request),
+        )
+        .fallback(async || ApiError::from(StoreError::NotFound))
+        .layer(DefaultBodyLimit::max(BODY_LIMIT))
+        .layer(middleware::from_fn(finish))
+        .with_state(app))
+}
+
+/// 応答をどこにも残させず、要求を記録する。URL の `?` より後には秘密が入るので記録しない
+async fn finish(method: Method, uri: Uri, request: Request, next: Next) -> Response {
+    let started = Instant::now();
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    // パスワードの再設定の URL などを、ほかのサイトへ渡さない
+    headers.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("same-origin"),
+    );
+    tracing::info!(
+        %method,
+        path = uri.path(),
+        status = response.status().as_u16(),
+        elapsed_ms = started.elapsed().as_millis() as u64,
+    );
+    response
+}
+
+/// 成功の応答
+#[derive(Serialize)]
+struct Success<T> {
+    status: &'static str,
+    data: T,
+}
+
+type Reply<T> = Result<Json<Success<T>>, ApiError>;
+
+fn reply<T: Serialize>(data: T) -> Reply<T> {
+    Ok(Json(Success {
+        status: "success",
+        data,
+    }))
+}
+
+/// 中身の無い成功
+#[derive(Serialize)]
+struct Done {}
+
+/// JSON の本体。読めなければ、ほかの失敗と同じ形で返す
+struct Body<T>(T);
+
+impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for Body<T> {
+    type Rejection = ApiError;
+
+    async fn from_request(request: Request, state: &S) -> Result<Self, ApiError> {
+        match Json::from_request(request, state).await {
+            Ok(Json(body)) => Ok(Self(body)),
+            Err(rejection) => Err(ApiError::invalid(rejection.status(), rejection.body_text())),
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct ServerInfo {
+    sync_format: u32,
+    content: &'static str,
+    registration: &'static str,
+}
+
+async fn server(State(App(app)): State<App>) -> Reply<ServerInfo> {
+    reply(ServerInfo {
+        sync_format: SYNC_FORMAT,
+        content: flequit_sync::ContentMode::Readable.as_str(),
+        registration: app.registration.as_str(),
+    })
+}

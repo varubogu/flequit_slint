@@ -61,6 +61,7 @@
 | メール | email | Option\<String\> | - | NULL | - | 表示用 |
 | 端末 ID | device_id | DeviceId | UK, NN | - | - | 同期先へ名乗る端末の ID。登録ごとに別の乱数 |
 | 表示順序 | order_index | i32 | NN | 0 | - | 画面で②を並べる順 |
+| サーバ | servers | Vec\<ServerLink\> | NN | `[]` | - | 登録しているサーバ。要素は URL（`url`）、サーバごとの端末 ID（`device_id`）、ログイン方法（`provider`）、表示用のメール（`email`）、作成日時（`created_at`） |
 | 作成日時 | created_at | DateTime\<Utc\> | NN | - | - | - |
 | 最終更新日時 | updated_at | DateTime\<Utc\> | NN | - | - | - |
 
@@ -77,8 +78,8 @@
 
 - 端末の外へは同期しない。サーバのトークンはここではなく OS の資格情報ストアに、`device_id` をキーにして置く
 - `device_id` を登録ごとに分けるのは、別々の同期先（仕事用と個人用のサーバ等）が同じ端末だと突き合わせられないようにするため
-- 予定（サーバ同期）: 同じ②を同期フォルダと複数のサーバで併用するため、サーバとのつながり（URL、`device_id`、
-  ログイン方法、メール）を要素の中の一覧として足す。`auth_method = "server"` は使わなくなる
+- 同じ②を同期フォルダと複数のサーバで併用するため、サーバとのつながりは `servers` に持つ。アプリからの登録（段階 3）は
+  未実装で、まだ書き込まれない。`auth_method = "server"` は使わない
   （[`server-sync.md`](../server-sync.md)「②の登録と端末」）
 - 外部 IdP 側の ID（Google の `sub` 等）はサーバだけが持ち、端末には置かない
 

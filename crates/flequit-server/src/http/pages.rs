@@ -1,0 +1,625 @@
+//! ブラウザで開くログイン画面
+//!
+//! スクリプトもクッキーも使わない。端末から受け取った値はフォームの隠し項目で持ち回り、送られるたびに確かめ直す。
+
+use std::fmt::Write;
+
+use axum::Form;
+use axum::extract::rejection::{FormRejection, QueryRejection};
+use axum::extract::{Query, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::response::{Html, IntoResponse, Redirect, Response};
+use serde::{Deserialize, Serialize};
+use url::Url;
+use uuid::Uuid;
+
+use super::{App, Shared};
+use crate::config::Registration;
+use crate::password;
+use crate::store::{AuthorizationGrant, StoreError, normalize_email};
+
+/// モバイルで、検証済みのリンクを使えないときの戻り先
+const APP_REDIRECT: &str = "com.varubogu.flequit:/callback";
+
+const MAX_STATE: usize = 512;
+const MAX_DEVICE_NAME: usize = 100;
+
+/// 端末がログイン画面を開くときに渡す値
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Authorization {
+    redirect_uri: String,
+    state: String,
+    code_challenge: String,
+    code_challenge_method: String,
+    device_id: Uuid,
+    #[serde(default)]
+    device_name: String,
+}
+
+impl Authorization {
+    /// 正しければ、コードを渡す先を返す。違うときは、どこへも戻さずに画面で断る
+    fn redirect(&self) -> Option<Url> {
+        let is_challenge = self.code_challenge_method == "S256"
+            && self.code_challenge.len() == 43
+            && self
+                .code_challenge
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_');
+        if !is_challenge || self.state.len() > MAX_STATE {
+            return None;
+        }
+        let url = Url::parse(&self.redirect_uri).ok()?;
+        // ループバックのポートは端末がその場で決める（RFC 8252 7.3）。`localhost` は別の所を指しうるので認めない
+        let is_loopback = url.scheme() == "http"
+            && matches!(url.host_str(), Some("127.0.0.1" | "[::1]"))
+            && url.path() == "/callback"
+            && url.query().is_none()
+            && url.fragment().is_none()
+            && url.username().is_empty()
+            && url.password().is_none();
+        (is_loopback || self.redirect_uri == APP_REDIRECT).then_some(url)
+    }
+
+    fn grant(&self, account: Uuid) -> AuthorizationGrant {
+        AuthorizationGrant {
+            account,
+            code_challenge: self.code_challenge.clone(),
+            device_id: self.device_id,
+            device_name: self
+                .device_name
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(MAX_DEVICE_NAME)
+                .collect(),
+        }
+    }
+
+    fn hidden_fields(&self) -> String {
+        let mut html = String::new();
+        for (name, value) in [
+            ("redirect_uri", self.redirect_uri.as_str()),
+            ("state", &self.state),
+            ("code_challenge", &self.code_challenge),
+            ("code_challenge_method", &self.code_challenge_method),
+            ("device_id", &self.device_id.to_string()),
+            ("device_name", &self.device_name),
+        ] {
+            let _ = write!(
+                html,
+                r#"<input type="hidden" name="{name}" value="{}">"#,
+                escape(value)
+            );
+        }
+        html
+    }
+
+    /// 同じ値のまま `path` の画面へ移るリンク
+    fn link(&self, path: &str) -> String {
+        let mut url = Url::parse("http://unused").expect("a constant URL");
+        url.query_pairs_mut()
+            .append_pair("redirect_uri", &self.redirect_uri)
+            .append_pair("state", &self.state)
+            .append_pair("code_challenge", &self.code_challenge)
+            .append_pair("code_challenge_method", &self.code_challenge_method)
+            .append_pair("device_id", &self.device_id.to_string())
+            .append_pair("device_name", &self.device_name);
+        escape(&format!("{path}?{}", url.query().unwrap_or_default()))
+    }
+}
+
+pub async fn login_form(
+    State(App(app)): State<App>,
+    headers: HeaderMap,
+    query: Result<Query<Authorization>, QueryRejection>,
+) -> Response {
+    let text = Text::of(&headers);
+    match query {
+        Ok(Query(authorization)) if authorization.redirect().is_some() => {
+            login_page(text, &app, &authorization, "", None)
+        }
+        _ => refused(text),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct LoginFields {
+    email: String,
+    password: String,
+    #[serde(flatten)]
+    authorization: Authorization,
+}
+
+pub async fn login(
+    State(App(app)): State<App>,
+    headers: HeaderMap,
+    form: Result<Form<LoginFields>, FormRejection>,
+) -> Response {
+    let text = Text::of(&headers);
+    let Some(fields) = accept(&app, &headers, form) else {
+        return refused(text);
+    };
+    let Some(redirect) = fields.authorization.redirect() else {
+        return refused(text);
+    };
+    let outcome = async {
+        let email = normalize_email(&fields.email).ok_or(StoreError::BadCredentials)?;
+        app.store.begin_attempt(&email).await?;
+        let account = app.store.login_account(&email).await?;
+        let stored = account
+            .as_ref()
+            .map(|account| account.password_hash.clone());
+        let is_right = fields.password.chars().count() <= password::MAX_LENGTH
+            && app
+                .passwords
+                .verify(fields.password.clone(), stored)
+                .await?;
+        let account = account
+            .filter(|_| is_right)
+            .ok_or(StoreError::BadCredentials)?;
+        app.store.clear_attempts(&email).await?;
+        app.store
+            .create_authorization_code(&fields.authorization.grant(account.id))
+            .await
+    }
+    .await;
+    match outcome {
+        Ok(code) => return_to_app(redirect, &code, &fields.authorization.state),
+        Err(error) => login_page(
+            text,
+            &app,
+            &fields.authorization,
+            &fields.email,
+            Some(error),
+        ),
+    }
+}
+
+pub async fn register_form(
+    State(App(app)): State<App>,
+    headers: HeaderMap,
+    query: Result<Query<Authorization>, QueryRejection>,
+) -> Response {
+    let text = Text::of(&headers);
+    match query {
+        Ok(Query(authorization))
+            if authorization.redirect().is_some() && app.registration != Registration::Closed =>
+        {
+            register_page(text, &app, &authorization, "", "", None)
+        }
+        _ => refused(text),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct RegisterFields {
+    email: String,
+    password: String,
+    #[serde(default)]
+    invite: String,
+    #[serde(flatten)]
+    authorization: Authorization,
+}
+
+pub async fn register(
+    State(App(app)): State<App>,
+    headers: HeaderMap,
+    form: Result<Form<RegisterFields>, FormRejection>,
+) -> Response {
+    let text = Text::of(&headers);
+    let Some(fields) = accept(&app, &headers, form) else {
+        return refused(text);
+    };
+    let Some(redirect) = fields.authorization.redirect() else {
+        return refused(text);
+    };
+    let invite = match app.registration {
+        Registration::Closed => return refused(text),
+        Registration::Open => None,
+        Registration::Invite => Some(fields.invite.trim()),
+    };
+    let outcome = async {
+        let email = normalize_email(&fields.email)
+            .ok_or_else(|| StoreError::Invalid(text.email_malformed.into()))?;
+        if !password::is_acceptable(&fields.password) {
+            return Err(StoreError::Invalid(text.password_hint.into()));
+        }
+        let hash = app.passwords.hash(fields.password.clone()).await?;
+        let account = app.store.register(&email, &hash, invite).await?;
+        app.store
+            .create_authorization_code(&fields.authorization.grant(account))
+            .await
+    }
+    .await;
+    match outcome {
+        Ok(code) => return_to_app(redirect, &code, &fields.authorization.state),
+        Err(error) => register_page(
+            text,
+            &app,
+            &fields.authorization,
+            &fields.email,
+            &fields.invite,
+            Some(error),
+        ),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct ResetQuery {
+    token: String,
+}
+
+pub async fn reset_form(
+    headers: HeaderMap,
+    query: Result<Query<ResetQuery>, QueryRejection>,
+) -> Response {
+    let text = Text::of(&headers);
+    match query {
+        Ok(Query(query)) => reset_page(text, &query.token, None),
+        Err(_) => refused(text),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct ResetFields {
+    token: String,
+    password: String,
+}
+
+pub async fn reset(
+    State(App(app)): State<App>,
+    headers: HeaderMap,
+    form: Result<Form<ResetFields>, FormRejection>,
+) -> Response {
+    let text = Text::of(&headers);
+    let Some(fields) = accept(&app, &headers, form) else {
+        return refused(text);
+    };
+    let outcome = async {
+        if !password::is_acceptable(&fields.password) {
+            return Err(StoreError::Invalid(text.password_hint.into()));
+        }
+        let hash = app.passwords.hash(fields.password.clone()).await?;
+        app.store.reset_password(&fields.token, &hash).await
+    }
+    .await;
+    match outcome {
+        Ok(()) => page(
+            StatusCode::OK,
+            text,
+            text.reset_title,
+            &format!("<p>{}</p>", text.reset_done),
+        ),
+        Err(error) => reset_page(text, &fields.token, Some(error)),
+    }
+}
+
+/// 自分の画面から送られたフォームだけを受け取る
+fn accept<T>(app: &Shared, headers: &HeaderMap, form: Result<Form<T>, FormRejection>) -> Option<T> {
+    let is_ours = headers
+        .get(header::ORIGIN)
+        .is_none_or(|origin| *origin == app.public_url.origin().ascii_serialization());
+    form.ok().filter(|_| is_ours).map(|Form(fields)| fields)
+}
+
+fn return_to_app(mut redirect: Url, code: &str, state: &str) -> Response {
+    redirect
+        .query_pairs_mut()
+        .append_pair("code", code)
+        .append_pair("state", state);
+    Redirect::to(redirect.as_str()).into_response()
+}
+
+fn login_page(
+    text: &Text,
+    app: &Shared,
+    authorization: &Authorization,
+    email: &str,
+    error: Option<StoreError>,
+) -> Response {
+    let (status, message) = describe(text, error, text.wrong_login);
+    let register = match app.registration {
+        Registration::Closed => String::new(),
+        _ => format!(
+            r#"<p><a href="{}">{}</a></p>"#,
+            authorization.link("/v1/auth/register"),
+            text.go_register
+        ),
+    };
+    let body = format!(
+        r#"{message}<form method="post" action="/v1/auth/authorize">{hidden}
+<label>{email_label}<input type="email" name="email" value="{email}" autocomplete="username" required autofocus></label>
+<label>{password_label}<input type="password" name="password" autocomplete="current-password" required></label>
+<button>{submit}</button></form>{register}<p class="note">{forgot}</p>"#,
+        hidden = authorization.hidden_fields(),
+        email_label = text.email,
+        email = escape(email),
+        password_label = text.password,
+        submit = text.login,
+        forgot = text.forgot,
+    );
+    page(status, text, text.login, &body)
+}
+
+fn register_page(
+    text: &Text,
+    app: &Shared,
+    authorization: &Authorization,
+    email: &str,
+    invite: &str,
+    error: Option<StoreError>,
+) -> Response {
+    let (status, message) = describe(text, error, text.wrong_invite);
+    let invite = match app.registration {
+        Registration::Invite => format!(
+            r#"<label>{}<input type="text" name="invite" value="{}" autocomplete="off" required></label>"#,
+            text.invite,
+            escape(invite)
+        ),
+        _ => String::new(),
+    };
+    let body = format!(
+        r#"{message}<form method="post" action="/v1/auth/register">{hidden}
+<label>{email_label}<input type="email" name="email" value="{email}" autocomplete="username" required autofocus></label>
+{password}{invite}
+<button>{submit}</button></form><p><a href="{login}">{go_login}</a></p>"#,
+        hidden = authorization.hidden_fields(),
+        email_label = text.email,
+        email = escape(email),
+        password = new_password_field(text, text.password),
+        submit = text.register,
+        login = authorization.link("/v1/auth/authorize"),
+        go_login = text.go_login,
+    );
+    page(status, text, text.register, &body)
+}
+
+fn reset_page(text: &Text, token: &str, error: Option<StoreError>) -> Response {
+    let (status, message) = describe(text, error, text.wrong_reset);
+    let body = format!(
+        r#"{message}<form method="post" action="/v1/auth/reset-password">
+<input type="hidden" name="token" value="{token}">
+{password}
+<button>{submit}</button></form>"#,
+        token = escape(token),
+        password = new_password_field(text, text.new_password),
+        submit = text.reset_submit,
+    );
+    page(status, text, text.reset_title, &body)
+}
+
+fn new_password_field(text: &Text, label: &str) -> String {
+    format!(
+        r#"<label>{label}<input type="password" name="password" autocomplete="new-password" minlength="{}" maxlength="{}" required></label><p class="note">{}</p>"#,
+        password::MIN_LENGTH,
+        password::MAX_LENGTH,
+        text.password_hint
+    )
+}
+
+/// 失敗を画面の言葉にする。`credentials` は、入力した値が違うときの文
+fn describe(text: &Text, error: Option<StoreError>, credentials: &str) -> (StatusCode, String) {
+    let Some(error) = error else {
+        return (StatusCode::OK, String::new());
+    };
+    let (status, message) = match error {
+        StoreError::BadCredentials => (StatusCode::UNAUTHORIZED, credentials.to_string()),
+        StoreError::Invalid(message) => (StatusCode::BAD_REQUEST, message),
+        StoreError::AlreadyInUse(_) => (StatusCode::CONFLICT, text.email_taken.to_string()),
+        StoreError::TooManyAttempts(wait) => (
+            StatusCode::TOO_MANY_REQUESTS,
+            text.wait
+                .replace("{minutes}", &wait.as_secs().div_ceil(60).max(1).to_string()),
+        ),
+        other => {
+            tracing::error!(error = %other, "login page failed");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                text.server_error.to_string(),
+            )
+        }
+    };
+    (
+        status,
+        format!(r#"<p class="error" role="alert">{}</p>"#, escape(&message)),
+    )
+}
+
+fn refused(text: &Text) -> Response {
+    page(
+        StatusCode::BAD_REQUEST,
+        text,
+        text.refused_title,
+        &format!("<p>{}</p>", text.refused),
+    )
+}
+
+const STYLE: &str = "\
+:root{color-scheme:light dark}\
+body{font:16px/1.6 system-ui,sans-serif;max-width:22rem;margin:12vh auto;padding:0 1rem}\
+h1{font-size:1.4rem}\
+label{display:block;margin-top:1rem}\
+input{display:block;box-sizing:border-box;width:100%;font:inherit;padding:.5rem;margin-top:.25rem}\
+button{font:inherit;width:100%;padding:.6rem;margin-top:1.5rem}\
+.note{font-size:.85rem;opacity:.75}\
+.error{border-left:4px solid #c62828;padding-left:.75rem}";
+
+fn page(status: StatusCode, text: &Text, title: &str, body: &str) -> Response {
+    let html = format!(
+        r#"<!DOCTYPE html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{title} - Flequit</title><style>{STYLE}</style></head><body><h1>{title}</h1>{body}</body></html>"#,
+        lang = text.lang
+    );
+    let mut response = (status, Html(html)).into_response();
+    // `form-action` は指定しない。送信の後に端末（ループバック）へ戻るのを止めるブラウザがあるため
+    response.headers_mut().insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(
+            "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+        ),
+    );
+    response
+}
+
+fn escape(value: &str) -> String {
+    let mut escaped = String::with_capacity(value.len());
+    for c in value.chars() {
+        match c {
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            '"' => escaped.push_str("&quot;"),
+            '\'' => escaped.push_str("&#39;"),
+            c => escaped.push(c),
+        }
+    }
+    escaped
+}
+
+/// 画面の言葉
+struct Text {
+    lang: &'static str,
+    login: &'static str,
+    register: &'static str,
+    email: &'static str,
+    password: &'static str,
+    new_password: &'static str,
+    invite: &'static str,
+    go_register: &'static str,
+    go_login: &'static str,
+    forgot: &'static str,
+    password_hint: &'static str,
+    email_malformed: &'static str,
+    email_taken: &'static str,
+    wrong_login: &'static str,
+    wrong_invite: &'static str,
+    wrong_reset: &'static str,
+    wait: &'static str,
+    server_error: &'static str,
+    reset_title: &'static str,
+    reset_submit: &'static str,
+    reset_done: &'static str,
+    refused_title: &'static str,
+    refused: &'static str,
+}
+
+impl Text {
+    /// ブラウザが最初に挙げた言語が日本語なら日本語、ほかは英語
+    fn of(headers: &HeaderMap) -> &'static Self {
+        let is_japanese = headers
+            .get(header::ACCEPT_LANGUAGE)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| value.trim_start().to_lowercase().starts_with("ja"));
+        if is_japanese { &JA } else { &EN }
+    }
+}
+
+static JA: Text = Text {
+    lang: "ja",
+    login: "ログイン",
+    register: "アカウントを作る",
+    email: "メールアドレス",
+    password: "パスワード",
+    new_password: "新しいパスワード",
+    invite: "招待コード",
+    go_register: "アカウントを作る",
+    go_login: "すでにアカウントがある",
+    forgot: "パスワードを忘れたときは、サーバの管理者に再設定の URL を出してもらってください。",
+    password_hint: "パスワードは 10 文字以上 200 文字以下にしてください。",
+    email_malformed: "メールアドレスの形が正しくありません。",
+    email_taken: "このメールアドレスはすでに登録されています。",
+    wrong_login: "メールアドレスかパスワードが違います。",
+    wrong_invite: "招待コードが違うか、期限が切れています。",
+    wrong_reset: "この URL はすでに使われたか、期限が切れています。",
+    wait: "失敗が続いたため、しばらく受け付けません。約 {minutes} 分後にやり直してください。",
+    server_error: "サーバで問題が起きました。しばらくしてからやり直してください。",
+    reset_title: "パスワードの再設定",
+    reset_submit: "変更する",
+    reset_done: "パスワードを変更し、すべての端末をサインアウトさせました。アプリに戻ってログインしてください。",
+    refused_title: "開けません",
+    refused: "この画面は Flequit のアプリから開いてください。",
+};
+
+static EN: Text = Text {
+    lang: "en",
+    login: "Log in",
+    register: "Create an account",
+    email: "Email address",
+    password: "Password",
+    new_password: "New password",
+    invite: "Invitation code",
+    go_register: "Create an account",
+    go_login: "I already have an account",
+    forgot: "Forgot your password? Ask the administrator of this server for a reset link.",
+    password_hint: "Use a password of 10 to 200 characters.",
+    email_malformed: "That does not look like an email address.",
+    email_taken: "This email address is already registered.",
+    wrong_login: "The email address or the password is wrong.",
+    wrong_invite: "The invitation code is wrong or has expired.",
+    wrong_reset: "This link was already used or has expired.",
+    wait: "Too many failed attempts. Try again in about {minutes} min.",
+    server_error: "Something went wrong on the server. Try again later.",
+    reset_title: "Reset your password",
+    reset_submit: "Change password",
+    reset_done: "Your password was changed and every device was signed out. Go back to the app and log in.",
+    refused_title: "Cannot open this page",
+    refused: "Open this page from the Flequit app.",
+};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn authorization(redirect_uri: &str) -> Authorization {
+        Authorization {
+            redirect_uri: redirect_uri.into(),
+            state: "state".into(),
+            code_challenge: "a".repeat(43),
+            code_challenge_method: "S256".into(),
+            device_id: Uuid::new_v4(),
+            device_name: String::new(),
+        }
+    }
+
+    #[test]
+    fn codes_only_go_back_to_the_app() {
+        for good in [
+            "http://127.0.0.1:49152/callback",
+            "http://[::1]:49152/callback",
+            APP_REDIRECT,
+        ] {
+            assert!(authorization(good).redirect().is_some(), "{good}");
+        }
+        for bad in [
+            "https://evil.example/callback",
+            "http://127.0.0.1.evil.example/callback",
+            "http://127.0.0.1@evil.example/callback",
+            "http://user@127.0.0.1:1/callback",
+            "http://localhost:49152/callback",
+            "http://127.0.0.1:49152/other",
+            "http://127.0.0.1:49152/callback?x=1",
+            "com.varubogu.flequit:/other",
+            "javascript:alert(1)",
+            "",
+        ] {
+            assert!(authorization(bad).redirect().is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_plain_challenge_is_refused() {
+        let mut plain = authorization(APP_REDIRECT);
+        plain.code_challenge_method = "plain".into();
+        assert!(plain.redirect().is_none());
+        let mut short = authorization(APP_REDIRECT);
+        short.code_challenge.pop();
+        assert!(short.redirect().is_none());
+    }
+
+    #[test]
+    fn values_cannot_break_out_of_the_page() {
+        let mut hostile = authorization(APP_REDIRECT);
+        hostile.state = r#""><script>alert('x')</script>"#.into();
+        for html in [hostile.hidden_fields(), hostile.link("/x")] {
+            assert!(!html.contains("<script"), "{html}");
+        }
+    }
+}

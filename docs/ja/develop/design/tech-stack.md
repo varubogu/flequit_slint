@@ -91,7 +91,7 @@ OS 連携 API はプラットフォームごとに可否と実装が異なるた
 | `flequit-infrastructure` | 複数インフラを合成する統合 Facade |
 | `flequit-settings` | 設定ファイルの読み書き |
 | `flequit-sync` | アプリと同期サーバの共通部分（荷、アクセスの一覧） |
-| `flequit-server` | 同期サーバ。SQLite、または feature `postgres` で PostgreSQL に保存する |
+| `flequit-server` | 同期サーバの実行ファイル。HTTP は axum。SQLite、または feature `postgres` で PostgreSQL に保存する |
 | `flequit-testing` | テスト用ヘルパ |
 | `flequit-ui` | Slint UI 定義 + ViewModel 層 |
 | `flequit-web` | wasm32 向け UI プレビュー（`flequit-ui` に依存せず同じ `.slint` を再コンパイル。永続化なし） |

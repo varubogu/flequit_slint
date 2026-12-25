@@ -50,7 +50,8 @@
 │   ├── flequit-sync/                # アプリと同期サーバの共通部分（荷、アクセスの一覧）
 │   ├── flequit-server/              # 同期サーバ
 │   │   ├── src/store/               # 保存と読み書きの判定（SQLite / PostgreSQL）
-│   │   └── tests/store/             # 両方のデータベースで走る同じテスト
+│   │   ├── src/http/                # API とログイン画面
+│   │   └── tests/{store,http}/      # 両方のデータベースで走る同じテスト
 │   ├── flequit-testing/             # テスト用ヘルパ（データビルダー）
 │   ├── flequit-ui/                  # Slint UI + ViewModel
 │   │   ├── build.rs                 # slint-build（コンパイル + 翻訳バンドル）
@@ -97,7 +98,7 @@
 │   └── ios/                         # XcodeGen 設定・Info.plist
 ├── web/                             # wasm の配信ディレクトリ（index.html + pkg/）
 ├── scripts/
-│   ├── check-crate-deps.sh          # 依存方向・cfg 隔離の検証
+│   ├── check-crate-deps.sh          # 依存方向・cfg 隔離・依存ツリーが 1 つであることの検証
 │   ├── test-server-postgres.sh      # 同期サーバのテスト（PostgreSQL 込み）
 │   ├── test-prepare.sh              # テスト用 SQLite DB / ディレクトリ準備
 │   └── sync-agent-skills.sh         # エージェント設定の同期

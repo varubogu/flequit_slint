@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use flequit_infrastructure_automerge::signatures::SignatureError;
 use flequit_sync::SyncError;
 use sea_orm::DbErr;
@@ -17,6 +19,21 @@ pub enum StoreError {
     /// アクセスの一覧が、今のものの続きになっていない
     #[error("the access list does not follow the current one")]
     StaleAccess,
+    /// ログインの情報、トークン、1 度きりの値のどれかが正しくないか、期限が切れている
+    #[error("the credentials are not valid")]
+    BadCredentials,
+    /// 交換済みのリフレッシュトークンがもう一度使われた。セッションは失効させた
+    #[error("the refresh token was used twice")]
+    TokenReused,
+    /// 端末が承認されていない
+    #[error("the device is not approved")]
+    DeviceNotApproved,
+    /// メールアドレス、②、アカウントのどれかが、すでに別のものと結び付いている
+    #[error("already in use: {0}")]
+    AlreadyInUse(&'static str),
+    /// ログインの失敗が続いたので、しばらく受け付けない
+    #[error("too many attempts")]
+    TooManyAttempts(Duration),
     /// 設定が合わない（保存時の鍵、データベースの種類）
     #[error("{0}")]
     Configuration(String),

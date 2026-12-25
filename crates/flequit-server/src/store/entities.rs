@@ -106,3 +106,60 @@ entity!(item_body, "item_bodies", {
     epoch: Option<i64>,
     body: Vec<u8>,
 });
+
+entity!(login_account, "login_accounts", {
+    #[sea_orm(primary_key, auto_increment = false)]
+    id: Uuid,
+    email: String,
+    password_hash: String,
+    user_id: Option<Uuid>,
+    root: Option<Vec<u8>>,
+    created_at: i64,
+});
+
+entity!(login_attempt, "login_attempts", {
+    #[sea_orm(primary_key, auto_increment = false)]
+    email_hash: Vec<u8>,
+    failures: i64,
+    blocked_until: i64,
+});
+
+entity!(one_time_token, "one_time_tokens", {
+    #[sea_orm(primary_key, auto_increment = false)]
+    hash: Vec<u8>,
+    purpose: String,
+    payload: String,
+    expires_at: i64,
+});
+
+entity!(session, "sessions", {
+    #[sea_orm(primary_key, auto_increment = false)]
+    id: Uuid,
+    account_id: Uuid,
+    device_id: Uuid,
+    device_name: String,
+    device_key: Option<Vec<u8>>,
+    created_at: i64,
+    last_used_at: i64,
+    expires_at: i64,
+});
+
+entity!(refresh_token, "refresh_tokens", {
+    #[sea_orm(primary_key, auto_increment = false)]
+    hash: Vec<u8>,
+    session_id: Uuid,
+    is_used: bool,
+    created_at: i64,
+});
+
+entity!(device_request, "device_requests", {
+    #[sea_orm(primary_key, auto_increment = false)]
+    session_id: Uuid,
+    created_at: i64,
+});
+
+entity!(server_secret, "server_secrets", {
+    #[sea_orm(primary_key, auto_increment = false)]
+    name: String,
+    value: Vec<u8>,
+});

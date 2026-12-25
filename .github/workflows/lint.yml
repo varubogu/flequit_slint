@@ -36,7 +36,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      # Reads Cargo.toml and greps sources; no toolchain needed.
+      # Resolves the dependency tree and greps sources; builds nothing.
+      - uses: dtolnay/rust-toolchain@stable
       - run: ./scripts/check-crate-deps.sh
 
   agent-config:

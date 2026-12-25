@@ -8,6 +8,10 @@ description = "The Flequit sync server."
 [lib]
 name = "flequit_server"
 
+[[bin]]
+name = "flequit-server"
+path = "src/main.rs"
+
 [features]
 default = []
 # PostgreSQL, next to SQLite. Off by default for the same reason as
@@ -22,14 +26,36 @@ flequit-model.workspace = true
 flequit-infrastructure-automerge.workspace = true
 flequit-sync.workspace = true
 
-aes-gcm = { version = "0.10", features = ["std"] }
+# These crates share dependencies with the app. Their versions and features are
+# picked so that they switch nothing on there: otherwise `cargo test --workspace`
+# and `cargo run -p flequit-app` build the shared crates, and all above, twice.
+# `./scripts/check-crate-deps.sh` compares the two.
+aes-gcm = { version = "0.10", default-features = false, features = ["aes", "alloc"] }
+argon2 = { version = "0.5", default-features = false, features = ["alloc", "password-hash"] }
 async-trait.workspace = true
+axum = { version = "0.8", default-features = false, features = ["form", "http1", "json", "query", "tokio", "tracing"] }
+base64 = "0.22"
+clap = { version = "4", features = ["derive"] }
+# Ctrl-C on every OS, and SIGTERM where there is one.
+ctrlc = { version = "3", features = ["termination"] }
+getrandom = "0.3"
+hex = "0.4"
 sea-orm = { version = "2", features = ["sqlx-sqlite", "runtime-tokio-rustls", "macros", "with-uuid"] }
 sea-orm-migration = { version = "2", default-features = false, features = ["sqlx-sqlite", "runtime-tokio-rustls"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+# Creates files that only the owner may read, for the storage key.
+tempfile.workspace = true
 thiserror.workspace = true
+tokio = { workspace = true, features = ["net", "rt"] }
+toml = "1"
+tracing.workspace = true
+tracing-subscriber.workspace = true
+url = "2"
 uuid.workspace = true
 
 [dev-dependencies]
 automerge = "0.7"
-tempfile.workspace = true
-tokio.workspace = true
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }
