@@ -37,6 +37,7 @@ fn summary(space: SpaceStatus) -> SpaceSummary {
             .into_iter()
             .map(|(key, seq)| (key.to_hex(), seq))
             .collect(),
+        member_requests: space.member_requests,
     }
 }
 
@@ -96,12 +97,7 @@ pub async fn push(
     Path(id): Path<Uuid>,
     Body(request): Body<PushItems>,
 ) -> Reply<PushResults> {
-    let items: Vec<Item> = request
-        .items
-        .iter()
-        .map(WireItem::parse)
-        .collect::<Result<_, SyncError>>()
-        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    let items = parse_items(&request)?;
     let outcomes = app.store.push_items(&actor, SpaceId(id), &items).await?;
     reply(PushResults {
         results: outcomes
@@ -114,6 +110,27 @@ pub async fn push(
             })
             .collect(),
     })
+}
+
+fn parse_items(request: &PushItems) -> Result<Vec<Item>, ApiError> {
+    request
+        .items
+        .iter()
+        .map(WireItem::parse)
+        .collect::<Result<_, SyncError>>()
+        .map_err(|e| ApiError::bad_request(e.to_string()))
+}
+
+/// 退出する。退出の変更までの荷を一緒に送る
+pub async fn leave(
+    State(App(app)): State<App>,
+    Approved(actor): Approved,
+    Path(id): Path<Uuid>,
+    Body(request): Body<PushItems>,
+) -> Reply<Done> {
+    let items = parse_items(&request)?;
+    app.store.leave_space(&actor, SpaceId(id), &items).await?;
+    reply(Done {})
 }
 
 fn name(reason: &RejectReason) -> &'static str {

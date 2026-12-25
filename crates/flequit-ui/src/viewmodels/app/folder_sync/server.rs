@@ -12,6 +12,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use flequit_core::InfrastructureRepositoriesTrait;
+use flequit_core::facades::project_sharing_facades::MemberRequestView;
+use flequit_core::facades::server_sharing_facades as server_sharing;
 use flequit_core::facades::server_sync_facades::{
     self as server_sync, LoginOutcome, ServerLogin, ServerSyncError,
 };
@@ -71,19 +73,22 @@ pub(super) fn available(platform: &dyn Platform) -> bool {
     caps.has(Capability::BrowserLogin) && caps.has(Capability::CredentialStore)
 }
 
-fn store<R>(context: &Context<R>) -> PlatformSecretStore {
+pub(super) fn store<R>(context: &Context<R>) -> PlatformSecretStore {
     PlatformSecretStore(Arc::clone(&context.platform))
 }
 
-fn ui_error(error: ServerSyncError) -> UiError {
+pub(super) fn ui_error(error: ServerSyncError) -> UiError {
     let code = match error {
         ServerSyncError::BadAddress(_) => "server.bad-address",
         ServerSyncError::Unreachable(_) => "server.unreachable",
         ServerSyncError::LoginRequired => "server.login-required",
         ServerSyncError::NotApproved => "server.not-approved",
         ServerSyncError::OtherUser => "server.other-user",
-        ServerSyncError::SharedProject => "server.shared-project",
-        ServerSyncError::Refused(_) => "server.refused",
+        ServerSyncError::InviteUnusable => "server.invite-unusable",
+        ServerSyncError::OtherServer(_) => "server.other-server",
+        ServerSyncError::Refused(_) | ServerSyncError::NotThere(_) | ServerSyncError::Outdated => {
+            "server.refused"
+        }
         ServerSyncError::Local(error) => return UiError::from(error),
     };
     UiError::domain(code, error.to_string())
@@ -219,6 +224,22 @@ where
     }
 }
 
+/// People asking to join the default user's projects on the server.
+pub(super) async fn member_requests<R>(context: &Context<R>) -> Vec<(ProjectId, MemberRequestView)>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
+{
+    if !available(context.platform.as_ref()) || !runs(context).may_run() {
+        return Vec::new();
+    }
+    server_sharing::member_requests(context.repositories.as_ref(), &store(context))
+        .await
+        .unwrap_or_else(|error| {
+            tracing::debug!(%error, "could not ask who wants to join");
+            Vec::new()
+        })
+}
+
 /// Publishes the server and its projects. Returns the confirmation code while
 /// this device waits for approval.
 pub(super) async fn refresh<R>(context: &Context<R>) -> Option<String>
@@ -313,6 +334,9 @@ where
                         Err(error) => return show_problem(&context, error, "login failed"),
                     }
                     runs(&context).note_success();
+                    post(&context.weak, |settings| {
+                        settings.set_join_server(SharedString::new());
+                    });
                     let repositories = context.repositories.as_ref();
                     account::load(&context.weak, &context.state, repositories).await;
                     sync(context, true).await;

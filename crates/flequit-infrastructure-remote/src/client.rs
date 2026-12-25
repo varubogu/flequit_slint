@@ -4,12 +4,13 @@ use std::io::Read;
 use std::sync::Arc;
 use std::time::Duration;
 
-use flequit_sync::SpaceId;
 use flequit_sync::api::{
-    AccessLists, Added, Challenge, CreateSpace, CreatedSpace, DeviceRequests, Done, Failure, Keys,
-    LinkRequest, Me, PushItems, PushResults, PutAccess, ReceivedItems, RevokeRequest, SYNC_FORMAT,
-    ServerInfo, Success, SyncStatus, TokenRequest, Tokens,
+    AccessLists, Added, AskToJoin, Challenge, CreateSpace, CreatedSpace, DeviceRequests, Done,
+    Failure, Keys, LinkRequest, Me, MemberRequests, PushItems, PushResults, PutAccess,
+    ReceivedItems, RevokeRequest, SYNC_FORMAT, ServerInfo, Success, SyncStatus, TokenRequest,
+    Tokens,
 };
+use flequit_sync::{Principal, SpaceId};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use ureq::Agent;
@@ -245,6 +246,67 @@ impl Client {
         self.post(&path, Some(token), items).await
     }
 
+    /// 退出する。`items` は退出の変更まで
+    pub async fn leave(
+        &self,
+        token: &str,
+        space: SpaceId,
+        items: PushItems,
+    ) -> Result<(), RemoteError> {
+        let path = format!("v1/spaces/{}/leave", space.0);
+        let _: Done = self.post(&path, Some(token), items).await?;
+        Ok(())
+    }
+
+    pub async fn ask_to_join(
+        &self,
+        token: &str,
+        space: SpaceId,
+        request: AskToJoin,
+    ) -> Result<(), RemoteError> {
+        let path = format!("v1/spaces/{}/member-requests", space.0);
+        let _: Done = self.post(&path, Some(token), request).await?;
+        Ok(())
+    }
+
+    pub async fn member_requests(
+        &self,
+        token: &str,
+        space: SpaceId,
+    ) -> Result<MemberRequests, RemoteError> {
+        let path = format!("v1/spaces/{}/member-requests", space.0);
+        self.get(&path, Some(token)).await
+    }
+
+    pub async fn remove_member_request(
+        &self,
+        token: &str,
+        space: SpaceId,
+        requester: &Principal,
+    ) -> Result<(), RemoteError> {
+        let path = format!(
+            "v1/spaces/{}/member-requests/{}/{}",
+            space.0,
+            requester.user,
+            requester.root.to_hex()
+        );
+        self.delete(&path, token).await
+    }
+
+    /// 共有している相手か、参加を頼んだ（頼まれた）相手の鍵の一覧
+    pub async fn keys_of(&self, token: &str, person: &Principal) -> Result<Keys, RemoteError> {
+        self.get(&keys_path(person), Some(token)).await
+    }
+
+    pub async fn add_keys_of(
+        &self,
+        token: &str,
+        person: &Principal,
+        keys: Keys,
+    ) -> Result<Added, RemoteError> {
+        self.post(&keys_path(person), Some(token), keys).await
+    }
+
     async fn get<T: DeserializeOwned + Send + 'static>(
         &self,
         path: &str,
@@ -282,6 +344,10 @@ impl Client {
             .await
             .map_err(|e| RemoteError::Unreachable(e.to_string()))?
     }
+}
+
+fn keys_path(person: &Principal) -> String {
+    format!("v1/users/{}/{}/keys", person.user, person.root.to_hex())
 }
 
 fn send<B: Serialize, T: DeserializeOwned>(

@@ -3665,6 +3665,20 @@ fn the_sync_server_controls_reach_their_handlers() {
     assert!(activate(&window, "Sync with the server now"));
     scroll_settings_to(&window, "Keep Work on the server");
     assert!(activate(&window, "Keep Work on the server"));
+    // Members stop receiving it, so this asks once more.
+    settings.set_server_projects(ModelRc::new(VecModel::from(vec![ServerProjectItem {
+        project_id: "p2".into(),
+        name: "Team".into(),
+        on_server: true,
+        shared: true,
+    }])));
+    settle();
+    scroll_settings_to(&window, "Keep Team on the server");
+    assert!(activate(&window, "Keep Team on the server"));
+    settle();
+    scroll_settings_to(&window, "Delete Team from the server");
+    assert!(activate(&window, "Delete Team from the server"));
+    settle();
     scroll_settings_to(&window, "Log out of the server");
     assert!(activate(&window, "Log out of the server"));
 
@@ -3693,6 +3707,7 @@ fn the_sync_server_controls_reach_their_handlers() {
             "cancel",
             "sync",
             "project p1 true",
+            "project p2 false",
             "disconnect",
             "connect https://sync.example/",
             "approve r1 123456",
@@ -3827,8 +3842,9 @@ fn the_project_sharing_controls_reach_their_handlers() {
             user_id: "u3".into(),
             display_name: "Carol".into(),
             fingerprint: "abcd 1234".into(),
+            on_server: false,
         }])),
-        has_left: false,
+        ..Default::default()
     };
     let joined = |id: &str, name: &str, has_left| SharedProjectItem {
         project_id: id.into(),
@@ -3890,8 +3906,8 @@ fn the_project_sharing_controls_reach_their_handlers() {
 
     scroll_settings_to(&window, "Invite code to join a project");
     set_value(&window, "Invite code to join a project", "FLQ1-XYZ");
-    scroll_settings_to(&window, "Choose the shared folder and join");
-    assert!(activate(&window, "Choose the shared folder and join"));
+    scroll_settings_to(&window, "Ask to join");
+    assert!(activate(&window, "Ask to join"));
 
     assert_eq!(
         calls.borrow().as_slice(),
@@ -3905,6 +3921,98 @@ fn the_project_sharing_controls_reach_their_handlers() {
             "stop p1",
             "share p2",
             "join FLQ1-XYZ",
+        ]
+    );
+}
+
+/// Projects shared through the server work where no folder can be picked.
+fn sharing_through_the_server_reaches_its_handlers() {
+    let window = window_with_content();
+    let calls = Rc::new(RefCell::new(Vec::<String>::new()));
+    {
+        let actions = window.global::<Actions>();
+        let seen = Rc::clone(&calls);
+        actions.on_approve_server_member(move |project, user, fingerprint, role| {
+            seen.borrow_mut()
+                .push(format!("approve {project} {user} {fingerprint} {role}"))
+        });
+        let seen = Rc::clone(&calls);
+        actions.on_reject_server_member(move |project, user, fingerprint| {
+            seen.borrow_mut()
+                .push(format!("reject {project} {user} {fingerprint}"))
+        });
+        let seen = Rc::clone(&calls);
+        actions.on_withdraw_join(move |id| seen.borrow_mut().push(format!("withdraw {id}")));
+        let seen = Rc::clone(&calls);
+        actions.on_leave_project(move |id| seen.borrow_mut().push(format!("leave {id}")));
+        actions.on_approve_member(|_, _, _| panic!("asked through the server"));
+        actions.on_reject_member(|_, _| panic!("asked through the server"));
+    }
+    let capabilities = window.global::<Capabilities>();
+    capabilities.set_arbitrary_file_path(false);
+    capabilities.set_credential_store(true);
+    capabilities.set_browser_login(true);
+    let settings = window.global::<SettingsState>();
+    settings.set_shared_projects(ModelRc::new(VecModel::from(vec![
+        SharedProjectItem {
+            project_id: "p1".into(),
+            name: "Work".into(),
+            on_server: true,
+            is_owner: true,
+            server_invite_code: "FLQS1-ABC".into(),
+            received: true,
+            requests: ModelRc::new(VecModel::from(vec![MemberRequestItem {
+                user_id: "u3".into(),
+                display_name: "Carol".into(),
+                fingerprint: "abcd 1234".into(),
+                on_server: true,
+            }])),
+            ..Default::default()
+        },
+        SharedProjectItem {
+            project_id: "p2".into(),
+            name: "Band".into(),
+            on_server: true,
+            received: true,
+            ..Default::default()
+        },
+        SharedProjectItem {
+            project_id: "p3".into(),
+            waiting: true,
+            ..Default::default()
+        },
+    ])));
+    settings.set_selected_category(SettingsCategory::DataSync);
+    settings.set_open(true);
+    settle();
+
+    scroll_settings_to(&window, "Invite people to Work");
+    assert!(activate(&window, "Invite people to Work"));
+    settle();
+    scroll_settings_to(&window, "Server invite code for Work");
+    scroll_settings_to(&window, "Approve Carol");
+    assert!(activate(&window, "Approve Carol"));
+    assert!(activate(&window, "Reject Carol"));
+    assert!(
+        !activate(&window, "Stop syncing Work on this device"),
+        "there is no folder to forget"
+    );
+    scroll_settings_to(&window, "Leave Band");
+    assert!(activate(&window, "Leave Band"));
+    settle();
+    scroll_settings_to(&window, "Leave now");
+    assert!(activate(&window, "Leave now"));
+    settle();
+    scroll_settings_to(&window, "Stop asking to join");
+    assert!(activate(&window, "Stop asking to join"));
+
+    assert_eq!(
+        calls.borrow().as_slice(),
+        [
+            "approve p1 u3 abcd 1234 editor",
+            "reject p1 u3 abcd 1234",
+            "leave p2",
+            "withdraw p3",
         ]
     );
 }
@@ -4432,6 +4540,7 @@ fn the_shell_responds_to_user_actions() {
     the_folder_sync_controls_reach_their_handlers();
     the_sync_server_controls_reach_their_handlers();
     the_project_sharing_controls_reach_their_handlers();
+    sharing_through_the_server_reaches_its_handlers();
     the_calendar_export_controls_reach_their_handlers();
     the_data_sync_settings_reach_their_handlers();
     recurrence_presets_reach_their_handlers();

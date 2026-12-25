@@ -13,7 +13,7 @@ Flequit のデータ管理は、ローカル環境での CRDT (Conflict-free Rep
 | Settings | `settings.automerge` | 設定情報 + プロジェクト一覧 + カスタム日付/日時フォーマット + ローカル設定 |
 | Account | `account.automerge` | アカウントの集合 + 現在のアカウント ID |
 | Profile | `profile_{user_id}.automerge` | ② 1 人分のプロフィール (**追加・更新のみ、削除不可**)。共有相手と同期する |
-| Preferences | `preferences_{user_id}.automerge` | ② 1 人分の個人設定（タグブックマーク）。その②の端末どうしだけで同期する |
+| Preferences | `preferences_{user_id}.automerge` | ② 1 人分の個人設定（タグブックマーク、共有相手の起点、サーバで参加を頼んだ記録）。その②の端末どうしだけで同期する |
 | Project | `project_{id}.automerge` | プロジェクト詳細 + タスクリスト + タスク（サブタスクを含む） + タグ + メンバー (1 プロジェクト = 1 ファイル) |
 
 ### ドキュメント間の関係

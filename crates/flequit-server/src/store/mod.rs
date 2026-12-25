@@ -9,6 +9,7 @@ mod devices;
 mod entities;
 mod error;
 mod items;
+mod members;
 mod migration;
 mod principals;
 mod sessions;
@@ -29,6 +30,7 @@ pub use cipher::StorageKey;
 pub use devices::PendingDevice;
 pub use error::StoreError;
 pub use items::{ItemPage, PageLimit, PushOutcome, RejectReason, StoredItem};
+pub use members::MemberRequest;
 pub use sessions::{IssuedTokens, REFRESH_TOKEN_LIFETIME, Session, SessionSummary};
 pub use spaces::SpaceStatus;
 

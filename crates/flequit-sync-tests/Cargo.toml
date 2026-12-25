@@ -16,9 +16,11 @@ doctest = false
 [dev-dependencies]
 flequit-core.workspace = true
 flequit-infrastructure.workspace = true
+flequit-infrastructure-automerge.workspace = true
 flequit-model.workspace = true
 flequit-repository.workspace = true
 flequit-server.workspace = true
+flequit-sync.workspace = true
 
 axum = { version = "0.8", default-features = false }
 chrono.workspace = true

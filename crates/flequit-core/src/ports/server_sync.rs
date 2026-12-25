@@ -32,9 +32,18 @@ pub enum ServerSyncError {
     /// サーバのアカウントに、この端末に登録済みの別の②が結び付いている
     #[error("the account on the server belongs to another user of this device")]
     OtherUser,
-    /// メンバーのいるプロジェクトは、まだサーバへ載せられない
-    #[error("shared projects cannot be put on the server yet")]
-    SharedProject,
+    /// サーバに無いか、見せてもらえない
+    #[error("the server does not have it: {0}")]
+    NotThere(String),
+    /// 別の端末が先に書き換えていた。受け取り直してからやり直す
+    #[error("another device changed it first")]
+    Outdated,
+    /// 招待コードが読めないか、サーバの所有者がコードのものと違う
+    #[error("the invite code does not work")]
+    InviteUnusable,
+    /// 招待コードが、登録していないサーバのもの
+    #[error("the invite is for another server: {0}")]
+    OtherServer(String),
     /// サーバが断ったか、思わぬ応答をした
     #[error("the server refused: {0}")]
     Refused(String),

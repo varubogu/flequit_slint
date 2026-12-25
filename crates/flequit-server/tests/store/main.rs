@@ -12,8 +12,10 @@ use flequit_infrastructure_automerge::signatures::{
     KeyEntry, KeyRole, RecordKind, SecretKey, SignatureRecord,
 };
 use flequit_model::types::project_types::MemberRole;
-use flequit_server::store::{PageLimit, PushOutcome, RejectReason, StorageKey, StoreError};
-use flequit_sync::{AccessList, ContentMode, DocumentKind, Item, KeyEpoch};
+use flequit_server::store::{
+    MemberRequest, PageLimit, PushOutcome, RejectReason, StorageKey, StoreError,
+};
+use flequit_sync::{AccessList, ContentMode, DocumentKind, Item, KeyEpoch, SpaceId};
 use sea_orm::{ConnectionTrait, Database, Statement};
 
 use support::{DOC, Person, TestDatabase, Writer, all_items, push, shared_space};
@@ -32,6 +34,8 @@ on_both_databases!(
     a_removed_member_loses_access,
     a_member_leaves_whatever_the_role,
     ownership_moves_with_the_access_list,
+    people_ask_to_join,
+    keys_are_shown_to_those_who_share,
     access_lists_are_checked_before_they_apply,
     key_entries_are_taken_together_or_not_at_all,
     a_space_is_made_once_per_owner,
@@ -530,6 +534,105 @@ async fn a_member_leaves_whatever_the_role(database: &TestDatabase) {
         store.leave_space(&owner.principal, space, &[last]).await,
         Err(StoreError::NotAllowed(_))
     ));
+    store.close().await.unwrap();
+}
+
+async fn people_ask_to_join(database: &TestDatabase) {
+    let store = database.store().await;
+    let owner = Person::registered(&store).await;
+    let guest = Person::registered(&store).await;
+    let other = Person::registered(&store).await;
+    let (space, access) = shared_space(&store, &owner, vec![]).await;
+
+    let nowhere = SpaceId(uuid::Uuid::new_v4());
+    assert!(matches!(
+        store
+            .request_membership(&guest.principal, nowhere, "Guest")
+            .await,
+        Err(StoreError::NotFound)
+    ));
+    for (person, name) in [(&guest, "Gues"), (&other, "Other"), (&guest, "Guest")] {
+        store
+            .request_membership(&person.principal, space, name)
+            .await
+            .unwrap();
+    }
+    // すでに読める人の依頼は残らない
+    store
+        .request_membership(&owner.principal, space, "Owner")
+        .await
+        .unwrap();
+    let names = |requests: Vec<MemberRequest>| {
+        let mut names: Vec<_> = requests.into_iter().map(|r| r.display_name).collect();
+        names.sort();
+        names
+    };
+    let seen = store.member_requests(&owner.principal, space).await;
+    assert_eq!(names(seen.unwrap()), ["Guest", "Other"]);
+    let spaces = store.status(&owner.principal).await.unwrap();
+    assert_eq!(spaces[0].member_requests, 2);
+    let seen = store.member_requests(&guest.principal, space).await;
+    assert_eq!(names(seen.unwrap()), ["Guest"], "only their own");
+
+    // 頼んだだけでは読めない
+    assert!(store.status(&guest.principal).await.unwrap().is_empty());
+    assert!(matches!(
+        store
+            .items_after(&guest.principal, space, 0, PageLimit::default())
+            .await,
+        Err(StoreError::NotFound)
+    ));
+
+    // 断れるのは所有者、取り下げられるのは本人だけ
+    assert!(matches!(
+        store
+            .remove_member_request(&other.principal, space, &guest.principal)
+            .await,
+        Err(StoreError::NotFound)
+    ));
+    store
+        .remove_member_request(&other.principal, space, &other.principal)
+        .await
+        .unwrap();
+    // 一覧に載せると、依頼は片付く
+    let members = vec![guest.as_member(MemberRole::Viewer)];
+    let list = owner.access(space, Some(&access), &owner, members);
+    store.put_access(&owner.principal, &list).await.unwrap();
+    let seen = store.member_requests(&owner.principal, space).await;
+    assert!(seen.unwrap().is_empty());
+    store.close().await.unwrap();
+}
+
+async fn keys_are_shown_to_those_who_share(database: &TestDatabase) {
+    let store = database.store().await;
+    let owner = Person::registered(&store).await;
+    let guest = Person::registered(&store).await;
+    let member = Person::registered(&store).await;
+    let members = vec![member.as_member(MemberRole::Editor)];
+    let (space, _) = shared_space(&store, &owner, members).await;
+    let sees = async |viewer: &Person, person: &Person| {
+        let seen = store
+            .key_entries_seen_by(&viewer.principal, &person.principal)
+            .await;
+        match seen {
+            Ok(entries) => {
+                assert_eq!(entries, person.entries);
+                true
+            }
+            Err(StoreError::NotFound) => false,
+            Err(error) => panic!("{error}"),
+        }
+    };
+    assert!(sees(&owner, &member).await && sees(&member, &owner).await);
+    assert!(!sees(&owner, &guest).await && !sees(&guest, &owner).await);
+
+    // 頼んだ人と頼まれた所有者は、互いの指紋を確かめられる。ほかのメンバーとはまだ関わりがない
+    store
+        .request_membership(&guest.principal, space, "Guest")
+        .await
+        .unwrap();
+    assert!(sees(&owner, &guest).await && sees(&guest, &owner).await);
+    assert!(!sees(&member, &guest).await && !sees(&guest, &member).await);
     store.close().await.unwrap();
 }
 

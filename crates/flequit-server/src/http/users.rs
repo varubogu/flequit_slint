@@ -72,7 +72,11 @@ pub async fn me(State(App(app)): State<App>, LoggedIn(session): LoggedIn) -> Rep
 pub async fn keys(State(App(app)): State<App>, LoggedIn(session): LoggedIn) -> Reply<Keys> {
     let principal = session.principal.ok_or(StoreError::NotFound)?;
     let entries = app.store.key_entries(&principal).await?;
-    reply(Keys {
+    reply(to_wire(&entries)?)
+}
+
+pub(super) fn to_wire(entries: &[KeyEntry]) -> Result<Keys, StoreError> {
+    Ok(Keys {
         keys: entries
             .iter()
             .map(|entry| serde_json::from_str(&entry.to_json()))
@@ -127,7 +131,7 @@ pub async fn remove_device_request(
     reply(Done {})
 }
 
-fn parse_entries(values: &[Value]) -> Result<Vec<KeyEntry>, ApiError> {
+pub(super) fn parse_entries(values: &[Value]) -> Result<Vec<KeyEntry>, ApiError> {
     values
         .iter()
         .map(|value| {

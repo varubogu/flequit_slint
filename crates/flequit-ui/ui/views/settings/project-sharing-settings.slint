@@ -57,11 +57,25 @@ component RequestRow inherits HorizontalLayout {
     DialogButton {
         label: @tr("Settings" => "Approve {0}", root.request.display-name);
         primary: true;
-        clicked => { Actions.approve-member(root.project-id, root.request.user-id, Roles.key(role.current-index)); }
+        enabled: !SettingsState.sharing-busy;
+        clicked => {
+            if root.request.on-server {
+                Actions.approve-server-member(root.project-id, root.request.user-id, root.request.fingerprint, Roles.key(role.current-index));
+            } else {
+                Actions.approve-member(root.project-id, root.request.user-id, Roles.key(role.current-index));
+            }
+        }
     }
     DialogButton {
         label: @tr("Settings" => "Reject {0}", root.request.display-name);
-        clicked => { Actions.reject-member(root.project-id, root.request.user-id); }
+        enabled: !SettingsState.sharing-busy;
+        clicked => {
+            if root.request.on-server {
+                Actions.reject-server-member(root.project-id, root.request.user-id, root.request.fingerprint);
+            } else {
+                Actions.reject-member(root.project-id, root.request.user-id);
+            }
+        }
     }
 }
 
@@ -116,7 +130,7 @@ component MemberRow inherits VerticalLayout {
 }
 
 // Asks once more, in place, before something this user cannot undo alone.
-component Confirmation inherits VerticalLayout {
+export component Confirmation inherits VerticalLayout {
     in property <string> message;
     in property <string> confirm-label;
     callback confirmed();
@@ -146,6 +160,9 @@ component SharedProjectCard inherits Rectangle {
     private property <string> next-owner-id;
     private property <string> next-owner-name;
     private property <bool> confirming-leave: false;
+    // Every own project on the server has a card, shared or not, so its code
+    // shows only when asked for.
+    private property <bool> inviting: false;
     border-radius: Theme.radius-md;
     background: Theme.surface;
     height: content.preferred-height;
@@ -161,7 +178,11 @@ component SharedProjectCard inherits Rectangle {
             font-weight: 600;
             overflow: elide;
         }
-        Note { text: root.project.folder; }
+        if root.project.folder != "": Note { text: root.project.folder; }
+        if root.project.on-server: Note { text: @tr("Settings" => "On the sync server"); }
+        if root.project.waiting: Note {
+            text: @tr("Settings" => "Asked to join. The project arrives once the owner approves you.");
+        }
         if root.project.has-left: Note {
             text: @tr("Settings" => "You are no longer a member. The project stays on this device, but your changes no longer reach the others.");
         }
@@ -180,6 +201,27 @@ component SharedProjectCard inherits Rectangle {
             }
         }
 
+        if root.project.server-invite-code != "" && !root.inviting: HorizontalLayout {
+            alignment: start;
+            DialogButton {
+                label: @tr("Settings" => "Invite people to {0}", root.project.name);
+                clicked => { root.inviting = true; }
+            }
+        }
+        if root.project.server-invite-code != "" && root.inviting: VerticalLayout {
+            spacing: Theme.space-xs;
+            FieldLabel { text: @tr("Settings" => "Invite code for the server"); }
+            Note {
+                text: @tr("Settings" => "Send this code to the people you invite. They need an account on the same server.");
+            }
+            LineEdit {
+                height: Layout.touch-target;
+                text: root.project.server-invite-code;
+                read-only: true;
+                accessible-label: @tr("Settings" => "Server invite code for {0}", root.project.name);
+            }
+        }
+
         if root.project.requests.length > 0: VerticalLayout {
             spacing: Theme.space-xs;
             FieldLabel { text: @tr("Settings" => "Asking to join"); }
@@ -192,7 +234,7 @@ component SharedProjectCard inherits Rectangle {
             }
         }
 
-        if root.project.members.length > 0: VerticalLayout {
+        if root.project.members.length > 1 || (root.project.members.length > 0 && root.project.folder != ""): VerticalLayout {
             spacing: Theme.space-xs;
             FieldLabel { text: @tr("Settings" => "Members"); }
             for member in root.project.members: MemberRow {
@@ -229,12 +271,19 @@ component SharedProjectCard inherits Rectangle {
         HorizontalLayout {
             alignment: start;
             spacing: Theme.space-sm;
-            if root.project.received && !root.project.is-owner && !root.project.has-left && !root.confirming-leave: DialogButton {
+            if root.project.waiting: DialogButton {
+                label: root.project.received
+                    ? @tr("Settings" => "Stop asking to join {0}", root.project.name)
+                    : @tr("Settings" => "Stop asking to join");
+                enabled: !SettingsState.sharing-busy;
+                clicked => { Actions.withdraw-join(root.project.project-id); }
+            }
+            if root.project.received && !root.project.is-owner && !root.project.has-left && !root.project.waiting && !root.confirming-leave: DialogButton {
                 label: @tr("Settings" => "Leave {0}", root.project.name);
                 destructive: true;
                 clicked => { root.confirming-leave = true; }
             }
-            DialogButton {
+            if root.project.folder != "": DialogButton {
                 label: @tr("Settings" => "Stop syncing {0} on this device", root.project.name);
                 clicked => { Actions.stop-sharing(root.project.project-id); }
             }
@@ -242,26 +291,29 @@ component SharedProjectCard inherits Rectangle {
     }
 }
 
-// Settings > Data sync: projects shared with other people, each through its
-// own shared folder, invites and members.
+// Settings > Data sync: projects shared with other people through the sync
+// server or a shared folder each, invites and members.
 export component ProjectSharingSection inherits VerticalLayout {
+    property <bool> has-folders: Capabilities.arbitrary-file-path && Capabilities.credential-store;
+    property <bool> has-server: Capabilities.browser-login && Capabilities.credential-store;
+
     spacing: Theme.space-sm;
 
     FieldLabel { text: @tr("Settings" => "Sharing with other people"); }
     Note {
-        text: @tr("Settings" => "Each shared project uses its own folder, separate from your sync folder. The people you invite need the folder and an invite code.");
+        text: @tr("Settings" => "Put a project on the sync server and send people its invite code, or share it through a folder of its own, separate from your sync folder.");
     }
 
-    if !Capabilities.arbitrary-file-path || !Capabilities.credential-store: Note {
-        text: @tr("Settings" => "Sync folders are not available on this device yet.");
+    if !root.has-folders && !root.has-server: Note {
+        text: @tr("Settings" => "Sharing is not available on this device yet.");
     }
 
-    if Capabilities.arbitrary-file-path && Capabilities.credential-store: VerticalLayout {
+    if root.has-folders || root.has-server: VerticalLayout {
         spacing: Theme.space-sm;
 
         for project in SettingsState.shared-projects: SharedProjectCard { project: project; }
 
-        if SettingsState.unlinked-projects.length > 0: VerticalLayout {
+        if root.has-folders && SettingsState.unlinked-projects.length > 0: VerticalLayout {
             spacing: Theme.space-xs;
             FieldLabel { text: @tr("Settings" => "Shared on your other devices"); }
             Note {
@@ -285,9 +337,9 @@ export component ProjectSharingSection inherits VerticalLayout {
             }
         }
 
-        if SettingsState.shareable-projects.length > 0: VerticalLayout {
+        if root.has-folders && SettingsState.shareable-projects.length > 0: VerticalLayout {
             spacing: Theme.space-xs;
-            FieldLabel { text: @tr("Settings" => "Share a project"); }
+            FieldLabel { text: @tr("Settings" => "Share a project through a folder"); }
             for project in SettingsState.shareable-projects: HorizontalLayout {
                 spacing: Theme.space-sm;
                 Text {
@@ -309,21 +361,28 @@ export component ProjectSharingSection inherits VerticalLayout {
         FieldLabel { text: @tr("Settings" => "Join a shared project"); }
         HorizontalLayout {
             spacing: Theme.space-sm;
-            code := LineEdit {
+            LineEdit {
+                text <=> SettingsState.join-code;
                 horizontal-stretch: 1;
                 height: Layout.touch-target;
                 placeholder-text: @tr("Settings" => "Invite code");
                 accessible-label: @tr("Settings" => "Invite code to join a project");
             }
             DialogButton {
-                label: @tr("Settings" => "Choose the shared folder and join");
+                label: @tr("Settings" => "Ask to join");
                 primary: true;
-                enabled: code.text != "" && !SettingsState.sharing-busy;
-                clicked => {
-                    Actions.join-shared-project(code.text);
-                    code.text = "";
-                }
+                enabled: SettingsState.join-code != "" && !SettingsState.sharing-busy;
+                clicked => { Actions.join-shared-project(SettingsState.join-code); }
             }
+        }
+        if root.has-folders: Note {
+            text: @tr("Settings" => "If the code is for a shared folder, you choose that folder next.");
+        }
+        if SettingsState.join-server != "": Text {
+            text: @tr("Settings" => "This invite is for {0}. Log in to that server first.", SettingsState.join-server);
+            color: Theme.danger;
+            font-size: Theme.font-size-base;
+            wrap: word-wrap;
         }
 
         if SettingsState.join-fingerprint != "": Rectangle {

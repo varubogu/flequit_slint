@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 
 use axum::http::{Method, StatusCode};
 use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyRole, SecretKey};
+use flequit_model::types::project_types::MemberRole;
 use flequit_server::config::Registration;
 use flequit_sync::api::WireItem;
 use flequit_sync::{LinkProof, SpaceId};
@@ -23,6 +24,7 @@ use support::{DOC, Person, TestDatabase, Writer, shared_space};
 on_both_databases!(
     items_travel_between_devices,
     an_unapproved_device_reaches_no_space,
+    a_guest_joins_and_leaves,
     two_devices_register_as_the_same_user,
     a_lone_device_comes_back_with_the_recovery_key,
     an_unapproved_device_reaches_only_its_own_things,
@@ -822,6 +824,7 @@ async fn items_travel_between_devices(database: &TestDatabase) {
             "last_seq": 3,
             "access_seq": 0,
             "record_seqs": { (person.device.key_id().to_hex()): 2 },
+            "member_requests": 0,
         }])
     );
     let page = second.get(&format!("{items_path}?after=1")).await.data();
@@ -869,9 +872,96 @@ async fn an_unapproved_device_reaches_no_space(database: &TestDatabase) {
             .post(&format!("{path}/access"), json!({ "list": list }))
             .await,
         second.delete(&path).await,
+        second
+            .post(&format!("{path}/leave"), json!({ "items": [] }))
+            .await,
+        second
+            .post(
+                &format!("{path}/member-requests"),
+                json!({ "display_name": "" }),
+            )
+            .await,
+        second.get(&format!("{path}/member-requests")).await,
     ] {
         assert_eq!(answer.error(), (403, "AUTH_004".into()));
     }
     first.get(&format!("{path}/items")).await.data();
+    close(server).await;
+}
+
+async fn a_guest_joins_and_leaves(database: &TestDatabase) {
+    let server = open_server(database).await;
+    let owner = Person::new();
+    let first = first_device(&server, &owner).await;
+    let (space, access) = shared_space(&server.store, &owner, Vec::new()).await;
+    let path = format!("/v1/spaces/{}", space.0);
+
+    let guest = Person::new();
+    let mut theirs = Device::new(&server, "phone");
+    theirs.register("bob@example.com").await;
+    theirs
+        .link(&guest.device, guest.principal, &guest.entries)
+        .await
+        .data();
+    let keys_of = |person: &Person| {
+        format!(
+            "/v1/users/{}/{}/keys",
+            person.principal.user,
+            person.principal.root.to_hex()
+        )
+    };
+    let hidden = theirs.get(&keys_of(&owner)).await;
+    assert_eq!(hidden.error(), (404, "GENERAL_003".into()));
+
+    let requests = format!("{path}/member-requests");
+    theirs
+        .post(&requests, json!({ "display_name": "Bob" }))
+        .await
+        .data();
+    let keys = theirs.get(&keys_of(&owner)).await.data();
+    assert_eq!(keys["keys"], json!(to_values(&owner.entries)));
+    let seen = first.get(&requests).await.data()["requests"].clone();
+    assert_eq!(seen.as_array().unwrap().len(), 1);
+    assert_eq!(seen[0]["user_id"], guest.principal.user.to_string());
+    assert_eq!(seen[0]["root"], guest.principal.root.to_hex());
+    assert_eq!(seen[0]["display_name"], "Bob");
+
+    let request = format!(
+        "{requests}/{}/{}",
+        guest.principal.user,
+        guest.principal.root.to_hex()
+    );
+    first.delete(&request).await.data();
+    let gone = first.delete(&request).await;
+    assert_eq!(gone.error(), (404, "GENERAL_003".into()));
+
+    let members = vec![guest.as_member(MemberRole::Editor)];
+    let list = owner.access(space, Some(&access), &owner, members);
+    server
+        .store
+        .put_access(&owner.principal, &list)
+        .await
+        .unwrap();
+    let item = WireItem::new(&Writer::new(&guest.device).write("I am leaving"));
+    let nothing = theirs
+        .post(&format!("{path}/leave"), json!({ "items": [] }))
+        .await;
+    assert_eq!(nothing.error(), (400, "GENERAL_002".into()));
+    theirs
+        .post(&format!("{path}/leave"), json!({ "items": [item] }))
+        .await
+        .data();
+    let gone = theirs.get(&format!("{path}/items")).await;
+    assert_eq!(gone.error(), (404, "GENERAL_003".into()));
+    let items = first.get(&format!("{path}/items")).await.data()["items"].clone();
+    assert_eq!(items.as_array().unwrap().len(), 1);
+
+    // サーバに登録していない人の鍵も、代わりに届けられる。偽の一覧は受け取らない
+    let absent = Person::new();
+    let keys = json!({ "keys": to_values(&absent.entries) });
+    let added = first.post(&keys_of(&absent), keys.clone()).await.data();
+    assert_eq!(added["added"], 2);
+    let forged = first.post(&keys_of(&Person::new()), keys).await;
+    assert_eq!(forged.error(), (400, "GENERAL_002".into()));
     close(server).await;
 }

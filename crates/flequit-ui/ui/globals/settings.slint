@@ -124,6 +124,10 @@ export global SettingsState {
     in-out property <[SyncProjectItem]> unlinked-projects;
     // After joining with an invite code: this user's fingerprint, for the owner to compare.
     in-out property <string> join-fingerprint;
+    // The invite code being typed. Kept until joining worked.
+    in-out property <string> join-code;
+    // The server an invite is for, when this user is not logged in to it.
+    in-out property <string> join-server;
     in-out property <bool> sharing-busy: false;
 
     // --- Calendar export (docs/ja/develop/design/data/calendar-export.md) ---

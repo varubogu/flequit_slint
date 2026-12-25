@@ -2853,18 +2853,6 @@ msgstr "他の人との共有"
 
 #: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
-msgid ""
-"Each shared project uses its own folder, separate from your sync folder. The "
-"people you invite need the folder and an invite code."
-msgstr "共有するプロジェクトごとに、同期フォルダとは別のフォルダを使います。招待する人には、そのフォルダと招待コードが必要です。"
-
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
-msgctxt "Settings"
-msgid "Share a project"
-msgstr "プロジェクトを共有する"
-
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
-msgctxt "Settings"
 msgid "Share {0}"
 msgstr "{0} を共有する"
 
@@ -2877,11 +2865,6 @@ msgstr "共有されたプロジェクトに参加する"
 msgctxt "Settings"
 msgid "Invite code to join a project"
 msgstr "プロジェクトに参加するための招待コード"
-
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
-msgctxt "Settings"
-msgid "Choose the shared folder and join"
-msgstr "共有フォルダを選んで参加"
 
 #: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
@@ -3012,11 +2995,6 @@ msgstr "このアカウントは、この端末に登録された別のユーザ
 
 #: crates/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
-msgid "Projects with members cannot sync through the server yet."
-msgstr "メンバーのいるプロジェクトは、まだサーバで同期できません。"
-
-#: crates/flequit-ui/ui/globals/i18n.slint
-msgctxt "Error"
 msgid "The server did not accept the request."
 msgstr "サーバが要求を受け付けませんでした。"
 
@@ -3111,14 +3089,99 @@ msgctxt "Settings"
 msgid "Keep {0} on the server"
 msgstr "{0} をサーバに載せる"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
-msgctxt "Settings"
-msgid "Projects with members cannot sync through the server yet."
-msgstr "メンバーのいるプロジェクトは、まだサーバで同期できません。"
-
 #: crates/flequit-ui/ui/views/settings/settings-categories.slint
 msgctxt "Settings"
 msgid ""
 "Data sync Sync history Failed changes Retry Diagnostics Calendar export Sync "
 "server"
 msgstr "データ同期 同期履歴 失敗した変更 再試行 診断 カレンダー 書き出し 同期サーバ"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "This invite code cannot be used. Ask the owner for a new one."
+msgstr "この招待コードは使えません。所有者に新しいコードをもらってください。"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "This invite code is for a server you are not logged in to."
+msgstr "この招待コードは、ログインしていないサーバのものです。"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "On the sync server"
+msgstr "同期サーバに載っています"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Asked to join. The project arrives once the owner approves you."
+msgstr "参加を依頼しました。所有者が承認するとプロジェクトが届きます。"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Invite people to {0}"
+msgstr "{0} に招待"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Invite code for the server"
+msgstr "サーバの招待コード"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Send this code to the people you invite. They need an account on the same server."
+msgstr "招待する人にこのコードを送ってください。相手にも同じサーバのアカウントが必要です。"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Server invite code for {0}"
+msgstr "{0} のサーバの招待コード"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Stop asking to join {0}"
+msgstr "{0} への参加の依頼を取り下げる"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Stop asking to join"
+msgstr "参加の依頼を取り下げる"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Put a project on the sync server and send people its invite code, or share it through a folder of its own, separate from your sync folder."
+msgstr "プロジェクトを同期サーバに載せて招待コードを送るか、同期フォルダとは別の専用のフォルダで共有します。"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Sharing is not available on this device yet."
+msgstr "この端末ではまだ共有を使えません。"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Share a project through a folder"
+msgstr "フォルダでプロジェクトを共有"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Ask to join"
+msgstr "参加を依頼"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "If the code is for a shared folder, you choose that folder next."
+msgstr "共有フォルダのコードのときは、続けてそのフォルダを選びます。"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "This invite is for {0}. Log in to that server first."
+msgstr "この招待は {0} のものです。先にそのサーバへログインしてください。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "The members stop receiving {0} through the server. They keep their copies."
+msgstr "メンバーにはサーバから {0} が届かなくなります。メンバーの手元にある分は残ります。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Delete {0} from the server"
+msgstr "{0} をサーバから削除"

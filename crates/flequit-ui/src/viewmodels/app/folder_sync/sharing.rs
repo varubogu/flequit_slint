@@ -1,18 +1,21 @@
 //! Settings > Data sync: projects shared with other people through a shared
-//! folder each, invite codes, join requests and members.
+//! folder each, the sync server or both; invite codes, join requests and members.
 //!
-//! Design: `docs/ja/develop/design/data/folder-sync.md` ("プロジェクトの共有")
+//! Design: `docs/ja/develop/design/data/folder-sync.md` and
+//! `docs/ja/develop/design/data/server-sync.md` ("プロジェクトの共有")
 
 use std::collections::HashSet;
 use std::path::PathBuf;
 
 use flequit_core::InfrastructureRepositoriesTrait;
 use flequit_core::facades::project_sharing_facades::{self as sharing, SharedFolder};
+use flequit_core::facades::server_sharing_facades::{self as server_sharing, ServerSharedProject};
+use flequit_core::facades::server_sync_facades::ServerSyncError;
 use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_model::types::project_types::MemberRole;
 use slint::{ModelRc, SharedString, VecModel};
 
-use super::{Context, fail, post};
+use super::{Context, fail, post, server};
 use crate::bindings::{Actions, MemberItem, MemberRequestItem, SharedProjectItem, SyncProjectItem};
 use crate::viewmodels::app::{reload_projects, report_error};
 
@@ -81,64 +84,34 @@ where
     let repositories = context.repositories.as_ref();
     let shared = shared_folders(context);
     let shared_ids: HashSet<ProjectId> = shared.iter().map(|s| s.project_id).collect();
-    let mut items = Vec::with_capacity(shared.len());
+    let on_server = server_sharing::shared_projects(repositories)
+        .await
+        .unwrap_or_default();
+    let server_requests = server::member_requests(context).await;
+    let mut items = Vec::with_capacity(shared.len() + on_server.len());
     for folder in &shared {
-        let summary = sharing::project_summary(repositories, &folder.project_id)
-            .await
-            .ok()
-            .flatten();
-        let received = summary.is_some();
-        let (name, is_owner, has_left) = summary
-            .map(|summary| (summary.name, summary.is_owner, summary.has_left))
-            .unwrap_or_default();
-        let invite_code = if is_owner {
-            sharing::invite_code(repositories, &folder.project_id)
-                .await
-                .unwrap_or_default()
-        } else {
-            String::new()
-        };
-        let members: Vec<MemberItem> = if received {
-            sharing::members(repositories, &folder.project_id)
-                .await
-                .unwrap_or_default()
-                .into_iter()
-                .map(|member| MemberItem {
-                    user_id: member.user_id.to_string().into(),
-                    display_name: member.display_name.into(),
-                    role: member.role.as_str().into(),
-                    is_me: member.is_me,
-                })
-                .collect()
-        } else {
-            Vec::new()
-        };
-        let requests: Vec<MemberRequestItem> = sharing::member_requests(repositories, folder)
-            .await
-            .unwrap_or_default()
-            .into_iter()
-            .map(|request| MemberRequestItem {
-                user_id: request.user_id.to_string().into(),
-                display_name: request.display_name.into(),
-                fingerprint: request.fingerprint.into(),
-            })
-            .collect();
-        items.push(SharedRow {
-            project_id: folder.project_id.to_string(),
-            name,
-            folder: folder.folder.to_string_lossy().into_owned(),
-            is_owner,
-            invite_code,
-            received,
-            has_left,
-            members,
-            requests,
-        });
+        let server = on_server
+            .iter()
+            .find(|project| project.project_id == folder.project_id);
+        items.push(read_row(repositories, &folder.project_id, Some(folder), server).await);
+    }
+    for project in &on_server {
+        if !shared_ids.contains(&project.project_id) {
+            items.push(read_row(repositories, &project.project_id, None, Some(project)).await);
+        }
+    }
+    for (project_id, request) in server_requests {
+        let id = project_id.to_string();
+        if let Some(row) = items.iter_mut().find(|row| row.project_id == id) {
+            row.requests.push(request_item(request, true));
+        }
     }
     let unlinked: Vec<SyncProjectItem> = sharing::unlinked_projects(repositories, &shared)
         .await
         .unwrap_or_default()
         .into_iter()
+        // Those on the server sync without a folder.
+        .filter(|(id, _)| !on_server.iter().any(|project| project.project_id == *id))
         .map(|(id, name)| SyncProjectItem {
             project_id: id.to_string().into(),
             name: name.into(),
@@ -163,8 +136,11 @@ where
                 project_id: row.project_id.into(),
                 name: row.name.into(),
                 folder: row.folder.into(),
+                on_server: row.on_server,
                 is_owner: row.is_owner,
                 invite_code: row.invite_code.into(),
+                server_invite_code: row.server_invite_code.into(),
+                waiting: row.waiting,
                 received: row.received,
                 has_left: row.has_left,
                 members: ModelRc::new(VecModel::from(row.members)),
@@ -183,12 +159,158 @@ struct SharedRow {
     project_id: String,
     name: String,
     folder: String,
+    on_server: bool,
     is_owner: bool,
     invite_code: String,
+    server_invite_code: String,
+    waiting: bool,
     received: bool,
     has_left: bool,
     members: Vec<MemberItem>,
     requests: Vec<MemberRequestItem>,
+}
+
+fn request_item(request: sharing::MemberRequestView, on_server: bool) -> MemberRequestItem {
+    MemberRequestItem {
+        user_id: request.user_id.to_string().into(),
+        display_name: request.display_name.into(),
+        fingerprint: request.fingerprint.into(),
+        on_server,
+    }
+}
+
+/// Everything but the requests made through the server.
+async fn read_row<R>(
+    repositories: &R,
+    project_id: &ProjectId,
+    folder: Option<&SharedFolder>,
+    server: Option<&ServerSharedProject>,
+) -> SharedRow
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
+{
+    let summary = sharing::project_summary(repositories, project_id)
+        .await
+        .ok()
+        .flatten();
+    let received = summary.is_some();
+    let (name, is_owner, has_left) = summary
+        .map(|summary| (summary.name, summary.is_owner, summary.has_left))
+        .unwrap_or_default();
+    let waiting = server.is_some_and(|project| project.is_waiting);
+    let mut row = SharedRow {
+        project_id: project_id.to_string(),
+        name,
+        folder: String::new(),
+        on_server: server.is_some_and(|project| project.is_on_server),
+        is_owner,
+        invite_code: String::new(),
+        server_invite_code: server
+            .and_then(|project| project.invite_code.clone())
+            .unwrap_or_default(),
+        waiting,
+        received,
+        has_left: has_left && !waiting,
+        members: Vec::new(),
+        requests: Vec::new(),
+    };
+    if let Some(folder) = folder {
+        row.folder = folder.folder.to_string_lossy().into_owned();
+        if is_owner {
+            row.invite_code = sharing::invite_code(repositories, project_id)
+                .await
+                .unwrap_or_default();
+        }
+        row.requests = sharing::member_requests(repositories, folder)
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .map(|request| request_item(request, false))
+            .collect();
+    }
+    if received {
+        row.members = sharing::members(repositories, project_id)
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .map(|member| MemberItem {
+                user_id: member.user_id.to_string().into(),
+                display_name: member.display_name.into(),
+                role: member.role.as_str().into(),
+                is_me: member.is_me,
+            })
+            .collect();
+    }
+    row
+}
+
+async fn is_on_server<R>(context: &Context<R>, project_id: &ProjectId) -> bool
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
+{
+    server_sharing::shared_projects(context.repositories.as_ref())
+        .await
+        .unwrap_or_default()
+        .iter()
+        .any(|project| project.project_id == *project_id && project.is_on_server)
+}
+
+/// After changing who the members are: the server learns it right away, so that
+/// a removed member stops receiving.
+async fn members_changed<R>(context: Context<R>, project_id: &ProjectId)
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
+{
+    if is_on_server(&context, project_id).await {
+        super::sync(context, true).await;
+    } else {
+        refresh(&context).await;
+    }
+}
+
+fn fail_server<R>(context: &Context<R>, error: ServerSyncError, what: &'static str) {
+    let error = server::ui_error(error);
+    tracing::error!(%error, "{what}");
+    report_error(&context.weak, error.code());
+}
+
+fn show_joined<R>(context: &Context<R>, fingerprint: String) {
+    post(&context.weak, move |settings| {
+        settings.set_join_fingerprint(fingerprint.into());
+        settings.set_join_code(SharedString::new());
+    });
+}
+
+/// Asks to join through the server the user is logged in to.
+async fn join_on_server<R>(context: Context<R>, code: &str)
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
+{
+    if !server::available(context.platform.as_ref()) {
+        return report_error(&context.weak, "platform.unavailable");
+    }
+    set_busy(&context, true);
+    let joined = {
+        let _running = context.running.lock().await;
+        server_sharing::join_with_invite(
+            context.repositories.as_ref(),
+            &server::store(&context),
+            code,
+        )
+        .await
+    };
+    set_busy(&context, false);
+    match joined {
+        Ok((_, fingerprint)) => show_joined(&context, fingerprint),
+        Err(ServerSyncError::OtherServer(url)) => {
+            post(&context.weak, move |settings| {
+                settings.set_join_server(url.into());
+            });
+        }
+        Err(error) => fail_server(&context, error, "failed to ask to join"),
+    }
+    // What the sync on the way merged is not reported again.
+    reload(&context).await;
 }
 
 /// Rereads the projects after an action that itself synced (what it merged is
@@ -268,6 +390,12 @@ where
             let context = context.clone();
             let code = code.to_string();
             context.runtime.clone().spawn(async move {
+                post(&context.weak, |settings| {
+                    settings.set_join_server(SharedString::new());
+                });
+                if server_sharing::is_server_invite(&code) {
+                    return join_on_server(context, &code).await;
+                }
                 let Some(folder) = pick_folder(&context).await else {
                     return;
                 };
@@ -283,9 +411,7 @@ where
                     project_id.to_string(),
                     Some(folder.to_string_lossy().into_owned()),
                 );
-                post(&context.weak, move |settings| {
-                    settings.set_join_fingerprint(fingerprint.into());
-                });
+                show_joined(&context, fingerprint);
                 super::sync(context, true).await;
             });
         });
@@ -354,22 +480,34 @@ where
                 return;
             };
             context.runtime.clone().spawn(async move {
-                let Some(shared) = folder_of(&context, &project_id) else {
-                    return;
-                };
+                let folder = folder_of(&context, &project_id);
+                let on_server = is_on_server(&context, &project_id).await;
                 set_busy(&context, true);
-                let left = {
+                {
                     let _running = context.running.lock().await;
-                    sharing::leave_project(context.repositories.as_ref(), &shared).await
-                };
-                set_busy(&context, false);
-                match left {
-                    // Forgotten only once the others can read that this user left.
-                    Ok(()) => context
-                        .memory
-                        .set_shared_project_folder(project_id.to_string(), None),
-                    Err(error) => fail(&context, error, "failed to leave a project"),
+                    let repositories = context.repositories.as_ref();
+                    if on_server
+                        && let Err(error) = server_sharing::leave_project(
+                            repositories,
+                            &server::store(&context),
+                            &project_id,
+                        )
+                        .await
+                    {
+                        // Leaving is noted here; the next sync tells the server.
+                        fail_server(&context, error, "failed to leave a project on the server");
+                    }
+                    if let Some(shared) = folder {
+                        // Forgotten only once the others can read that this user left.
+                        match sharing::leave_project(repositories, &shared).await {
+                            Ok(()) => context
+                                .memory
+                                .set_shared_project_folder(project_id.to_string(), None),
+                            Err(error) => fail(&context, error, "failed to leave a project"),
+                        }
+                    }
                 }
+                set_busy(&context, false);
                 reload(&context).await;
             });
         });
@@ -384,19 +522,39 @@ where
                 return;
             };
             context.runtime.clone().spawn(async move {
-                let Some(shared) = folder_of(&context, &project_id) else {
-                    return;
-                };
+                let folder = folder_of(&context, &project_id);
+                let on_server = is_on_server(&context, &project_id).await;
                 set_busy(&context, true);
-                let transferred = {
+                {
                     let _running = context.running.lock().await;
-                    sharing::transfer_ownership(context.repositories.as_ref(), &shared, &user_id)
-                        .await
-                };
-                set_busy(&context, false);
-                if let Err(error) = transferred {
-                    fail(&context, error, "failed to hand a project over");
+                    let repositories = context.repositories.as_ref();
+                    if on_server {
+                        let handed = server_sharing::transfer_ownership(
+                            repositories,
+                            &server::store(&context),
+                            &project_id,
+                            &user_id,
+                        )
+                        .await;
+                        if let Err(error) = handed {
+                            fail_server(&context, error, "failed to hand a project over");
+                        } else if let Some(shared) = folder
+                            && let Err(error) = sharing::sync_shared(repositories, &shared).await
+                        {
+                            fail(
+                                &context,
+                                error,
+                                "failed to write the hand-over to the folder",
+                            );
+                        }
+                    } else if let Some(shared) = folder
+                        && let Err(error) =
+                            sharing::transfer_ownership(repositories, &shared, &user_id).await
+                    {
+                        fail(&context, error, "failed to hand a project over");
+                    }
                 }
+                set_busy(&context, false);
                 reload(&context).await;
             });
         });
@@ -451,6 +609,92 @@ where
 
     {
         let context = context.clone();
+        actions.on_withdraw_join(move |project_id| {
+            let context = context.clone();
+            let Ok(project_id) = ProjectId::try_from_str(&project_id) else {
+                report_error(&context.weak, "input.malformed-id");
+                return;
+            };
+            context.runtime.clone().spawn(async move {
+                set_busy(&context, true);
+                let withdrawn = {
+                    let _running = context.running.lock().await;
+                    server_sharing::withdraw(
+                        context.repositories.as_ref(),
+                        &server::store(&context),
+                        &project_id,
+                    )
+                    .await
+                };
+                set_busy(&context, false);
+                if let Err(error) = withdrawn {
+                    fail_server(&context, error, "failed to withdraw a request");
+                }
+                reload(&context).await;
+            });
+        });
+    }
+
+    {
+        let context = context.clone();
+        actions.on_approve_server_member(move |project_id, user_id, fingerprint, role| {
+            let context = context.clone();
+            let (Some((project_id, user_id)), Some(role)) =
+                (parse_ids(&project_id, &user_id), role_of(&role))
+            else {
+                report_error(&context.weak, "input.malformed-id");
+                return;
+            };
+            context.runtime.clone().spawn(async move {
+                set_busy(&context, true);
+                let approved = {
+                    let _running = context.running.lock().await;
+                    server_sharing::approve_member(
+                        context.repositories.as_ref(),
+                        &server::store(&context),
+                        &project_id,
+                        &user_id,
+                        &fingerprint,
+                        role,
+                    )
+                    .await
+                };
+                set_busy(&context, false);
+                if let Err(error) = approved {
+                    fail_server(&context, error, "failed to approve a member");
+                }
+                reload(&context).await;
+            });
+        });
+    }
+
+    {
+        let context = context.clone();
+        actions.on_reject_server_member(move |project_id, user_id, fingerprint| {
+            let context = context.clone();
+            let Some((project_id, user_id)) = parse_ids(&project_id, &user_id) else {
+                report_error(&context.weak, "input.malformed-id");
+                return;
+            };
+            context.runtime.clone().spawn(async move {
+                if let Err(error) = server_sharing::reject_member(
+                    context.repositories.as_ref(),
+                    &server::store(&context),
+                    &project_id,
+                    &user_id,
+                    &fingerprint,
+                )
+                .await
+                {
+                    fail_server(&context, error, "failed to reject a member");
+                }
+                refresh(&context).await;
+            });
+        });
+    }
+
+    {
+        let context = context.clone();
         actions.on_set_member_role(move |project_id, user_id, role| {
             let context = context.clone();
             let (Some((project_id, user_id)), Some(role)) =
@@ -470,7 +714,7 @@ where
                 {
                     return fail(&context, error, "failed to change a member's role");
                 }
-                refresh(&context).await;
+                members_changed(context, &project_id).await;
             });
         });
     }
@@ -494,7 +738,7 @@ where
                 {
                     return fail(&context, error, "failed to remove a member");
                 }
-                refresh(&context).await;
+                members_changed(context, &project_id).await;
             });
         });
     }

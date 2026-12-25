@@ -104,7 +104,7 @@ fn base32_decode(text: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-fn hex_decode(text: &str) -> Option<Vec<u8>> {
+pub(crate) fn hex_decode(text: &str) -> Option<Vec<u8>> {
     if !text.len().is_multiple_of(2) {
         return None;
     }
@@ -114,8 +114,31 @@ fn hex_decode(text: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
-fn hex_encode(bytes: &[u8]) -> String {
+pub(crate) fn hex_encode(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// `bytes` に検査値を付け、base32 にして `prefix` に続ける
+pub(crate) fn seal_code(prefix: &str, bytes: &[u8]) -> String {
+    let mut sealed = bytes.to_vec();
+    sealed.extend_from_slice(&fnv1a(bytes).to_be_bytes());
+    format!("{prefix}{}", base32_encode(&sealed))
+}
+
+/// [`seal_code`] の逆。空白と `-` は無視する（書き写しの揺れ）
+pub(crate) fn open_code(prefix: &str, code: &str) -> Option<Vec<u8>> {
+    let code = code.trim();
+    let head = code.get(..prefix.len())?;
+    if !head.eq_ignore_ascii_case(prefix) {
+        return None;
+    }
+    let cleaned: String = code[prefix.len()..]
+        .chars()
+        .filter(|ch| !ch.is_whitespace() && *ch != '-')
+        .collect();
+    let mut bytes = base32_decode(&cleaned)?;
+    let check = bytes.split_off(bytes.len().checked_sub(4)?);
+    (fnv1a(&bytes).to_be_bytes()[..] == check).then_some(bytes)
 }
 
 /// 招待コードを作る（`FLQ1-` に、プロジェクト ID・所有者・起点・検査値を base32 にしたものを続ける）
@@ -124,33 +147,17 @@ pub fn encode_invite(invite: &Invite) -> Option<String> {
     if root.len() != 32 {
         return None;
     }
-    let mut bytes = Vec::with_capacity(68);
+    let mut bytes = Vec::with_capacity(64);
     bytes.extend_from_slice(invite.project_id.as_uuid().as_bytes());
     bytes.extend_from_slice(invite.owner_id.as_uuid().as_bytes());
     bytes.extend_from_slice(&root);
-    let check = fnv1a(&bytes).to_be_bytes();
-    bytes.extend_from_slice(&check);
-    Some(format!("{INVITE_PREFIX}{}", base32_encode(&bytes)))
+    Some(seal_code(INVITE_PREFIX, &bytes))
 }
 
-/// 招待コードを読む。空白と `-` は無視する（書き写しの揺れ）
+/// 招待コードを読む
 pub fn decode_invite(code: &str) -> Option<Invite> {
-    let body = code.trim().strip_prefix(INVITE_PREFIX).or_else(|| {
-        code.trim()
-            .get(..INVITE_PREFIX.len())
-            .filter(|head| head.eq_ignore_ascii_case(INVITE_PREFIX))
-            .map(|_| &code.trim()[INVITE_PREFIX.len()..])
-    })?;
-    let cleaned: String = body
-        .chars()
-        .filter(|ch| !ch.is_whitespace() && *ch != '-')
-        .collect();
-    let bytes = base32_decode(&cleaned)?;
-    if bytes.len() != 68 {
-        return None;
-    }
-    let (payload, check) = bytes.split_at(64);
-    if fnv1a(payload).to_be_bytes() != check {
+    let payload = open_code(INVITE_PREFIX, code)?;
+    if payload.len() != 64 {
         return None;
     }
     Some(Invite {
@@ -171,7 +178,7 @@ pub fn fingerprint(root: &str) -> String {
         .join(" ")
 }
 
-async fn my_identity<R>(
+pub(crate) async fn my_identity<R>(
     repositories: &R,
 ) -> Result<
     (
@@ -197,7 +204,7 @@ where
     Ok((registration.device_id, user.id, root, name))
 }
 
-async fn owner_of<R>(
+pub(crate) async fn owner_of<R>(
     repositories: &R,
     project_id: &ProjectId,
 ) -> Result<Option<UserId>, ServiceError>
@@ -531,18 +538,30 @@ pub async fn leave_project<R>(repositories: &R, shared: &SharedFolder) -> Result
 where
     R: InfrastructureRepositoriesTrait + Send + Sync,
 {
+    let me = resign(repositories, &shared.project_id).await?;
+    repositories.remove_member_request(&shared.folder, &me)?;
+    sync_shared(repositories, shared).await?;
+    Ok(())
+}
+
+/// 退出を手元の文書に書く。相手に届けるのは呼び出し側で行う。戻り値は自分
+pub(crate) async fn resign<R>(
+    repositories: &R,
+    project_id: &ProjectId,
+) -> Result<UserId, ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
     let (_, me, _, _) = my_identity(repositories).await?;
-    if owner_of(repositories, &shared.project_id).await? == Some(me) {
+    if owner_of(repositories, project_id).await? == Some(me) {
         return Err(ServiceError::ValidationError(
             "Hand the project over to another member before leaving".to_string(),
         ));
     }
     repositories
-        .set_project_member(&shared.project_id, &me, None, &me)
+        .set_project_member(project_id, &me, None, &me)
         .await?;
-    repositories.remove_member_request(&shared.folder, &me)?;
-    sync_shared(repositories, shared).await?;
-    Ok(())
+    Ok(me)
 }
 
 /// 所有者を別のメンバーへ引き継ぐ。自分は編集者として残る
@@ -556,10 +575,24 @@ where
 {
     // 届いていないメンバーの変更（退出など）を先に取り込む
     sync_shared(repositories, shared).await?;
+    hand_over(repositories, &shared.project_id, new_owner).await?;
+    sync_shared(repositories, shared).await?;
+    Ok(())
+}
+
+/// 引き継ぎを手元の文書に書く。前後の同期は呼び出し側で行う
+pub(crate) async fn hand_over<R>(
+    repositories: &R,
+    project_id: &ProjectId,
+    new_owner: &UserId,
+) -> Result<(), ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
     let (_, me, _, _) = my_identity(repositories).await?;
     let mut project = repositories
         .projects()
-        .find_by_id(&shared.project_id)
+        .find_by_id(project_id)
         .await?
         .ok_or_else(|| ServiceError::NotFound("Project not found".to_string()))?;
     if project.owner_id != Some(me) || *new_owner == me {
@@ -568,7 +601,7 @@ where
         ));
     }
     let is_member = repositories
-        .project_members(&shared.project_id)
+        .project_members(project_id)
         .await?
         .iter()
         .any(|member| member.user_id == *new_owner && !member.deleted);
@@ -579,14 +612,13 @@ where
     }
     // 所有者でいるうちに自分をメンバーに足す（引き継いだ後は、自分ではメンバーを変えられない）
     repositories
-        .set_project_member(&shared.project_id, &me, Some(MemberRole::Editor), &me)
+        .set_project_member(project_id, &me, Some(MemberRole::Editor), &me)
         .await?;
     let now = Utc::now();
     project.owner_id = Some(*new_owner);
     project.updated_at = now;
     project.updated_by = me;
     repositories.projects().save(&project, &me, &now).await?;
-    sync_shared(repositories, shared).await?;
     Ok(())
 }
 
@@ -636,7 +668,7 @@ where
 }
 
 /// `user` がメンバーだったが、退出したか外された
-async fn has_left<R>(
+pub(crate) async fn has_left<R>(
     repositories: &R,
     project_id: &ProjectId,
     user: &UserId,
