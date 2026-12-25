@@ -74,6 +74,7 @@ mod folder_sync;
 mod habit;
 mod query;
 mod schedule;
+mod sidebar;
 mod sync_diagnostics;
 use crate::viewmodels::tag_editor;
 use crate::viewmodels::tag_suggestion;
@@ -3184,10 +3185,8 @@ fn refresh_projects(window: &AppWindow, state_arc: &Arc<Mutex<SharedState>>) {
         .collect();
 
     tracing::debug!(projects = items.len(), "publishing sidebar projects");
-    window
-        .global::<AppState>()
-        .set_projects(ModelRc::new(VecModel::from(items)));
     drop(state);
+    sidebar::publish_projects(window, items);
     query::highlight_sidebar(window, state_arc);
 }
 
@@ -3246,7 +3245,7 @@ fn refresh_tags(window: &AppWindow, state_arc: &Arc<Mutex<SharedState>>) {
     publish_task_tags(window, &tags, &tag_query);
     let app_state = window.global::<AppState>();
     app_state.set_tags(ModelRc::new(VecModel::from(tags)));
-    app_state.set_bookmarked_tags(ModelRc::new(VecModel::from(bookmarks)));
+    sidebar::publish_bookmarked_tags(window, bookmarks);
     query::highlight_sidebar(window, state_arc);
 }
 

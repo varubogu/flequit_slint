@@ -24,8 +24,9 @@ use flequit_ui::bindings::{
     RecurrenceMonthlyMode, RecurrencePresetSetting, RecurrenceState, RecurrenceUnit,
     RecurrenceWeekOfMonth, ReminderItem, ReminderPresetSetting, ReminderUnit, ScheduleDay,
     ScheduleEdge, ScheduleScale, SearchSuggestion, SearchSuggestionKind, SettingsCategory,
-    SettingsState, SharedProjectItem, SubTaskItem, SyncProjectItem, TagItem, TagManagerStart,
-    TaskItem, TaskListItem, TaskPriority, TaskSort, TaskStatus, TaskView, Theme, ThemeMode,
+    SettingsState, SharedProjectItem, StatusFilterItem, SubTaskItem, SyncProjectItem, TagItem,
+    TagManagerStart, TaskItem, TaskListItem, TaskPriority, TaskSort, TaskStatus, TaskView, Theme,
+    ThemeMode,
 };
 use i_slint_backend_testing::ElementHandle;
 use slint::{Brush, Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -483,6 +484,83 @@ fn modifier_clicks_combine_sidebar_items() {
             seen.borrow().last(),
             Some(&(FilterKind::Project, "p1".to_string(), expected)),
             "holding {key:?} while clicking"
+        );
+    }
+}
+
+/// Tab reaches every sidebar item, and Enter works as the click does,
+/// modifiers included.
+fn sidebar_items_work_from_the_keyboard() {
+    use slint::platform::{Key, WindowEvent};
+
+    let window = window_with_content();
+    resize(&window, 1200.0, 800.0);
+    let state = window.global::<AppState>();
+    state.set_status_filters(ModelRc::new(VecModel::from(vec![StatusFilterItem {
+        key: "open".into(),
+        count: 0,
+        highlight: FilterHighlight::None,
+    }])));
+    state.set_bookmarked_tags(ModelRc::new(VecModel::from(vec![bookmarked_tag_item(
+        "g1", "shopping",
+    )])));
+    let seen = record_filters(&window);
+    let toggled = Rc::new(RefCell::new(Vec::<String>::new()));
+    {
+        let toggled = Rc::clone(&toggled);
+        window
+            .global::<Actions>()
+            .on_toggle_project_expansion(move |id| toggled.borrow_mut().push(id.to_string()));
+    }
+
+    // A click leaves the focus on the item, so Tab continues from there.
+    click(&window, "Filter by tag shopping");
+    let tab = |times: usize| {
+        for _ in 0..times {
+            press_key(&window, Key::Tab.into());
+        }
+    };
+    let assert_filtered = |kind, key: &str| {
+        press_key(&window, Key::Return.into());
+        assert_eq!(
+            seen.borrow().last(),
+            Some(&(kind, key.to_string(), QueryEdit::Click))
+        );
+        seen.borrow_mut().clear();
+    };
+    assert_filtered(FilterKind::Tag, "shopping");
+    // Over the "New project" button to the chevron, a stop of its own.
+    tab(2);
+    press_key(&window, ' ');
+    assert_eq!(toggled.borrow().as_slice(), ["p1"]);
+    tab(1);
+    assert_filtered(FilterKind::Project, "p1");
+    // Over the project's edit and add buttons.
+    tab(3);
+    assert_filtered(FilterKind::TaskList, "l1");
+
+    click(&window, "Today");
+    assert_filtered(FilterKind::Due, "today");
+    tab(1);
+    assert_filtered(FilterKind::Status, "open");
+
+    for (modifier, expected) in [
+        (Key::Control, QueryEdit::ToggleAnd),
+        (Key::Alt, QueryEdit::ToggleOr),
+    ] {
+        let adapter = window.window();
+        adapter.dispatch_event(WindowEvent::KeyPressed {
+            text: modifier.into(),
+        });
+        press_key(&window, Key::Return.into());
+        adapter.dispatch_event(WindowEvent::KeyReleased {
+            text: modifier.into(),
+        });
+        settle();
+        assert_eq!(
+            seen.borrow().last(),
+            Some(&(FilterKind::Status, "open".to_string(), expected)),
+            "Enter with {modifier:?}"
         );
     }
 }
@@ -4193,6 +4271,7 @@ fn the_shell_responds_to_user_actions() {
     selecting_a_task_list_reaches_its_handler();
     a_due_filter_reaches_its_handler();
     modifier_clicks_combine_sidebar_items();
+    sidebar_items_work_from_the_keyboard();
     a_task_row_can_be_selected_and_completed();
     a_task_row_shows_its_tags();
     tag_management_is_available_without_pinned_tags();
