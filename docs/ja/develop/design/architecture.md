@@ -195,7 +195,7 @@ Slint のイベントループと Tokio ランタイムを共存させる。
 
 ### 3.2 将来方針
 
-- 同期サーバ（セルフホスト可能な Automerge 同期エンドポイント）を先に定義する
+- 同期サーバを先に作る（設計: [`data/server-sync.md`](data/server-sync.md)）。Web はサーバが中身を読める方式でだけ動く
 - クライアント側は `flequit-repository` に同期用 Repository 実装を追加する形で対応する
 - UI を Web に載せる必要が生じた場合、Slint の WebAssembly ターゲットを第一候補とする
 
