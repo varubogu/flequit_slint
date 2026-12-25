@@ -37,6 +37,11 @@ flequit-ui.workspace = true
 # `select_backend`. It is tied to Slint's minor version: recheck it when
 # upgrading Slint. Enabled for every target except Android, where the winit
 # backend does not compile; Android uses `backend-android-activity-06`.
+# Not used here. axum, in flequit-server, turns on the `default` feature of this
+# crate; turning it on here as well keeps one build of everything above it for
+# `cargo run -p flequit-app` and `cargo test --workspace`
+# (`./scripts/check-crate-deps.sh` compares the two).
+serde_core = "1"
 slint.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
