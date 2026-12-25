@@ -1,0 +1,923 @@
+//! 保存と判定のテスト。同じものを SQLite と PostgreSQL の両方で走らせる
+//!
+//! PostgreSQL の分は、feature `postgres` を付けて `FLEQUIT_TEST_POSTGRES_URL` を渡したときだけ走る
+//! （`./scripts/test-server-postgres.sh`）。それ以外では「ignored」と表示される。
+
+mod support;
+
+use std::collections::BTreeMap;
+
+use flequit_infrastructure_automerge::signatures::{
+    KeyEntry, KeyRole, RecordKind, SecretKey, SignatureRecord,
+};
+use flequit_model::types::project_types::MemberRole;
+use flequit_server::store::{PageLimit, PushOutcome, RejectReason, StorageKey, StoreError};
+use flequit_sync::{AccessList, ContentMode, DocumentKind, Item, KeyEpoch};
+use sea_orm::{ConnectionTrait, Database, Statement};
+
+use support::{DOC, Person, TestDatabase, Writer, all_items, push, shared_space};
+
+macro_rules! on_both_databases {
+    ($($name:ident),* $(,)?) => {
+        mod sqlite {
+            $(#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            async fn $name() {
+                let database = super::TestDatabase::sqlite().await;
+                super::$name(&database).await;
+                database.remove().await;
+            })*
+        }
+
+        mod postgres {
+            $(#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            #[cfg_attr(
+                not(feature = "postgres"),
+                ignore = "needs a PostgreSQL server: ./scripts/test-server-postgres.sh"
+            )]
+            async fn $name() {
+                let database = super::TestDatabase::postgres().await;
+                super::$name(&database).await;
+                database.remove().await;
+            })*
+        }
+    };
+}
+
+on_both_databases!(
+    items_come_back_in_order_and_unchanged,
+    pages_respect_their_limits,
+    bodies_are_encrypted_at_rest,
+    sending_again_changes_nothing,
+    records_of_a_key_arrive_without_gaps,
+    a_bad_item_does_not_hold_back_the_others,
+    strangers_see_nothing,
+    only_writers_write,
+    the_owner_brings_the_records_of_former_members,
+    unknown_forged_and_revoked_keys_are_refused,
+    a_removed_member_loses_access,
+    a_member_leaves_whatever_the_role,
+    ownership_moves_with_the_access_list,
+    access_lists_are_checked_before_they_apply,
+    key_entries_are_taken_together_or_not_at_all,
+    a_space_is_made_once_per_owner,
+    status_tells_what_is_missing,
+    deleting_a_space_removes_everything,
+    readers_never_miss_an_item_while_others_write,
+    the_store_opens_only_with_its_key,
+);
+
+async fn items_come_back_in_order_and_unchanged(database: &TestDatabase) {
+    let store = database.store().await;
+    let owner = Person::registered(&store).await;
+    let (space, _) = shared_space(&store, &owner, vec![]).await;
+    let mut writer = Writer::new(&owner.device);
+    let items: Vec<_> = (0..40)
+        .map(|n| writer.write(&format!("task {n}")))
+        .collect();
+
+    let outcomes = store
+        .push_items(&owner.principal, space, &items)
+        .await
+        .unwrap();
+    let expected: Vec<_> = (1..=40).map(PushOutcome::Stored).collect();
+    assert_eq!(outcomes, expected);
+    assert_eq!(all_items(&store, &owner, space).await, items);
+
+    // つなぎ直しても残っている
+    let id = store.id();
+    store.close().await.unwrap();
+    let store = database.store().await;
+    assert_eq!(store.id(), id);
+    assert_eq!(all_items(&store, &owner, space).await, items);
+    store.close().await.unwrap();
+}
+
+async fn pages_respect_their_limits(database: &TestDatabase) {
+    let store = database.store().await;
+    let owner = Person::registered(&store).await;
+    let (space, _) = shared_space(&store, &owner, vec![]).await;
+    let mut writer = Writer::new(&owner.device);
+    let items: Vec<_> = (0..5).map(|n| writer.write(&format!("task {n}"))).collect();
+    store
+        .push_items(&owner.principal, space, &items)
+        .await
+        .unwrap();
+
+    for (limit, sizes) in [
+        (
+            PageLimit {
+                items: 2,
+                bytes: usize::MAX,
+            },
+            vec![2, 2, 1],
+        ),
+        // 1 つだけで上限を超えても、1 つは返して先へ進む
+        (
+            PageLimit {
+                items: 10,
+                bytes: 1,
+            },
+            vec![1; 5],
+        ),
+        (
+            PageLimit {
+                items: 5,
+                bytes: usize::MAX,
+            },
+            vec![5],
+        ),
+    ] {
+        let mut after = 0;
+        let mut seen = Vec::new();
+        let mut read = Vec::new();
+        loop {
+            let page = store
+                .items_after(&owner.principal, space, after, limit)
+                .await
+                .unwrap();
+            seen.push(page.items.len());
+            after = page.items.last().unwrap().seq;
+            read.extend(page.items.into_iter().map(|stored| stored.item));
+            if !page.has_more {
+                break;
+            }
+        }
+        assert_eq!(seen, sizes);
+        assert_eq!(read, items);
+    }
+    store.close().await.unwrap();
+}
+
+async fn bodies_are_encrypted_at_rest(database: &TestDatabase) {
+    const TITLE: &str = "a title nobody else should read";
+    let store = database.store().await;
+    let owner = Person::registered(&store).await;
+    let (space, _) = shared_space(&store, &owner, vec![]).await;
+    let mut writer = Writer::new(&owner.device);
+    let items = [writer.write(TITLE), writer.write("second")];
+    assert!(
+        items[0]
+            .body
+            .bytes()
+            .windows(TITLE.len())
+            .any(|part| part == TITLE.as_bytes())
+    );
+    store
+        .push_items(&owner.principal, space, &items)
+        .await
+        .unwrap();
+
+    let db = Database::connect(&database.url).await.unwrap();
+    let rows = db
+        .query_all_raw(Statement::from_string(
+            db.get_database_backend(),
+            "SELECT body FROM item_bodies ORDER BY seq",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 2);
+    for row in &rows {
+        let body: Vec<u8> = row.try_get("", "body").unwrap();
+        assert!(
+            !body
+                .windows(TITLE.len())
+                .any(|part| part == TITLE.as_bytes())
+        );
+    }
+
+    // 別の荷の本体とすり替えると、読まずに失敗する
+    db.execute_unprepared(
+        "UPDATE item_bodies SET body = (SELECT body FROM item_bodies WHERE seq = 2) WHERE seq = 1",
+    )
+    .await
+    .unwrap();
+    db.close().await.unwrap();
+    assert!(matches!(
+        store
+            .items_after(&owner.principal, space, 0, PageLimit::default())
+            .await,
+        Err(StoreError::Corrupt(_))
+    ));
+    store.close().await.unwrap();
+}
+
+async fn sending_again_changes_nothing(database: &TestDatabase) {
+    let store = database.store().await;
+    let owner = Person::registered(&store).await;
+    let (space, _) = shared_space(&store, &owner, vec![]).await;
+    let mut writer = Writer::new(&owner.device);
+    let items = [writer.write("one"), writer.write("two")];
+    push(&store, &owner, space, &items[0]).await;
+
+    let outcomes = store
+        .push_items(&owner.principal, space, &items)
+        .await
+        .unwrap();
+    assert_eq!(
+        outcomes,
+        [PushOutcome::AlreadyStored(1), PushOutcome::Stored(2)]
+    );
+    // 同じ鍵で枝分かれした記録
+    let fork = Writer::new(&owner.device).write("another first");
+    assert_eq!(
+        push(&store, &owner, space, &fork).await,
+        PushOutcome::Rejected(RejectReason::Conflict)
+    );
+    assert_eq!(all_items(&store, &owner, space).await, items);
+    store.close().await.unwrap();
+}
+
+async fn records_of_a_key_arrive_without_gaps(database: &TestDatabase) {
+    let store = database.store().await;
+    let owner = Person::registered(&store).await;
+    let (space, _) = shared_space(&store, &owner, vec![]).await;
+    let mut writer = Writer::new(&owner.device);
+    let items: Vec<_> = (0..4).map(|n| writer.write(&format!("task {n}"))).collect();
+    let out_of_order = PushOutcome::Rejected(RejectReason::OutOfOrder);
+
+    assert_eq!(push(&store, &owner, space, &items[1]).await, out_of_order);
+    let outcomes = store
+        .push_items(
+            &owner.principal,
+            space,
+            &[items[0].clone(), items[2].clone(), items[3].clone()],
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        outcomes,
+        [PushOutcome::Stored(1), out_of_order.clone(), out_of_order]
+    );
+    // 抜けた所から送り直せば続けられる
+    let outcomes = store
+        .push_items(&owner.principal, space, &items[1..])
+        .await
+        .unwrap();
+    assert_eq!(outcomes, [2, 3, 4].map(PushOutcome::Stored));
+    store.close().await.unwrap();
+}
+
+async fn a_bad_item_does_not_hold_back_the_others(database: &TestDatabase) {
+    let store = database.store().await;
+    let owner = Person::registered(&store).await;
+    let editor = Person::registered(&store).await;
+    let (space, _) = shared_space(&store, &owner, vec![editor.as_member(MemberRole::Editor)]).await;
+    let good = Writer::new(&owner.device).write("good");
+    // 記録と違う変更を付けた荷
+    let bad = Item {
+        record: Writer::new(&editor.device).write("claimed").record,
+        body: good.body.clone(),
+    };
+    let sealed = Item {
+        record: bad.record.clone(),
+        body: flequit_sync::ItemBody::Sealed {
+            epoch: 1,
+            bytes: vec![1, 2, 3],
+        },
+    };
+
+    let outcomes = store
+        .push_items(&owner.principal, space, &[bad, sealed, good.clone()])
+        .await
+        .unwrap();
+
+    assert!(matches!(
+        outcomes[0],
+        PushOutcome::Rejected(RejectReason::Malformed(_))
+    ));
+    assert_eq!(
+        outcomes[1..],
+        [
+            PushOutcome::Rejected(RejectReason::WrongMode),
+            PushOutcome::Stored(1)
+        ]
+    );
+    assert_eq!(all_items(&store, &owner, space).await, [good]);
+    store.close().await.unwrap();
+}
+
+async fn strangers_see_nothing(database: &TestDatabase) {
+    let store = database.store().await;
+    let owner = Person::registered(&store).await;
+    let (space, access) = shared_space(&store, &owner, vec![]).await;
+    let item = Writer::new(&owner.device).write("private");
+    push(&store, &owner, space, &item).await;
+
+    let stranger = Person::registered(&store).await;
+    // 所有者の `UserId` を名乗っても、起点が違えば別の人
+    let impostor = Person::with_user(owner.principal.user);
+    store
+        .add_key_entries(&impostor.principal, &impostor.entries)
+        .await
+        .unwrap();
+    for person in [&stranger, &impostor] {
+        let actor = &person.principal;
+        assert!(store.status(actor).await.unwrap().is_empty());
+        assert!(matches!(
+            store
+                .items_after(actor, space, 0, PageLimit::default())
+                .await,
+            Err(StoreError::NotFound)
+        ));
+        assert!(matches!(
+            store.access_lists(actor, space, 0).await,
+            Err(StoreError::NotFound)
+        ));
+        // 正しく署名された他人の荷でも、読めない人からは受け取らない
+        assert!(matches!(
+            store
+                .push_items(actor, space, std::slice::from_ref(&item))
+                .await,
+            Err(StoreError::NotFound)
+        ));
+        let takeover = person.access(space, Some(&access), person, vec![]);
+        assert!(matches!(
+            store.put_access(actor, &takeover).await,
+            Err(StoreError::NotFound)
+        ));
+        assert!(matches!(
+            store.delete_space(actor, space).await,
+            Err(StoreError::NotFound)
+        ));
+    }
+    store.close().await.unwrap();
+}
+
+async fn only_writers_write(database: &TestDatabase) {
+    let store = database.store().await;
+    let owner = Person::registered(&store).await;
+    let editor = Person::registered(&store).await;
+    let viewer = Person::registered(&store).await;
+    let (space, access) = shared_space(
+        &store,
+        &owner,
+        vec![
+            editor.as_member(MemberRole::Editor),
+            viewer.as_member(MemberRole::Viewer),
+        ],
+    )
+    .await;
+    let by_editor = Writer::new(&editor.device).write("by the editor");
+    let by_viewer = Writer::new(&viewer.device).write("by the viewer");
+    let refused = PushOutcome::Rejected(RejectReason::NotAWriter);
+
+    assert_eq!(
+        push(&store, &editor, space, &by_editor).await,
+        PushOutcome::Stored(1)
+    );
+    assert_eq!(push(&store, &viewer, space, &by_viewer).await, refused);
+    // 書ける人に取り次いでもらっても同じ
+    assert_eq!(push(&store, &editor, space, &by_viewer).await, refused);
+    // 読むことはできる
+    assert_eq!(
+        all_items(&store, &viewer, space).await,
+        std::slice::from_ref(&by_editor)
+    );
+
+    // 役割が変われば、同じ荷をそのまま送れる
+    let promoted = owner.access(
+        space,
+        Some(&access),
+        &owner,
+        vec![viewer.as_member(MemberRole::Editor)],
+    );
+    store.put_access(&owner.principal, &promoted).await.unwrap();
+    assert_eq!(
+        push(&store, &viewer, space, &by_viewer).await,
+        PushOutcome::Stored(2)
+    );
+    store.close().await.unwrap();
+}
+
+async fn the_owner_brings_the_records_of_former_members(database: &TestDatabase) {
+    let store = database.store().await;
+    let owner = Person::registered(&store).await;
+    let editor = Person::registered(&store).await;
+    let (space, _) = shared_space(&store, &owner, vec![editor.as_member(MemberRole::Editor)]).await;
+    // 載せる前に外れた人。サーバには登録していないが、鍵の一覧は所有者が届けられる
+    let former = Person::new();
+    let item = Writer::new(&former.device).write("written long ago");
+
+    assert_eq!(
+        push(&store, &owner, space, &item).await,
+        PushOutcome::Rejected(RejectReason::UnknownKey)
+    );
+    store
+        .add_key_entries(&former.principal, &former.entries)
+        .await
+        .unwrap();
+    assert_eq!(
+        push(&store, &editor, space, &item).await,
+        PushOutcome::Rejected(RejectReason::NotAWriter)
+    );
+    assert_eq!(
+        push(&store, &owner, space, &item).await,
+        PushOutcome::Stored(1)
+    );
+    store.close().await.unwrap();
+}
+
+async fn unknown_forged_and_revoked_keys_are_refused(database: &TestDatabase) {
+    let store = database.store().await;
+    let owner = Person::registered(&store).await;
+    let (space, _) = shared_space(&store, &owner, vec![]).await;
+    let unknown = SecretKey::generate();
+    assert_eq!(
+        push(&store, &owner, space, &Writer::new(&unknown).write("?")).await,
+        PushOutcome::Rejected(RejectReason::UnknownKey)
+    );
+    let mut forged = Writer::new(&owner.device).write("forged");
+    forged.record.sig[0] ^= 1;
+    assert_eq!(
+        push(&store, &owner, space, &forged).await,
+        PushOutcome::Rejected(RejectReason::BadSignature)
+    );
+    // 復旧鍵は変更に署名できない
+    assert_eq!(
+        push(
+            &store,
+            &owner,
+            space,
+            &Writer::new(&owner.recovery).write("x")
+        )
+        .await,
+        PushOutcome::Rejected(RejectReason::BadSignature)
+    );
+
+    // 2 台目の端末鍵を、連番 0 までで失効させる
+    let second = SecretKey::generate();
+    let user = owner.principal.user;
+    let mut writer = Writer::new(&second);
+    let items = [writer.write("before"), writer.write("after")];
+    let cutoff = BTreeMap::from([(DOC, 0)]);
+    store
+        .add_key_entries(
+            &owner.principal,
+            &[
+                KeyEntry::add(user, KeyRole::Device, second.public_key(), &owner.device),
+                KeyEntry::revoke(user, second.key_id(), cutoff, &owner.device),
+            ],
+        )
+        .await
+        .unwrap();
+    let outcomes = store
+        .push_items(&owner.principal, space, &items)
+        .await
+        .unwrap();
+    assert_eq!(
+        outcomes,
+        [
+            PushOutcome::Stored(1),
+            PushOutcome::Rejected(RejectReason::BadSignature)
+        ]
+    );
+    store.close().await.unwrap();
+}
+
+async fn a_removed_member_loses_access(database: &TestDatabase) {
+    let store = database.store().await;
+    let owner = Person::registered(&store).await;
+    let editor = Person::registered(&store).await;
+    let (space, access) =
+        shared_space(&store, &owner, vec![editor.as_member(MemberRole::Editor)]).await;
+    let mut writer = Writer::new(&editor.device);
+    push(&store, &editor, space, &writer.write("before")).await;
+
+    let without = owner.access(space, Some(&access), &owner, vec![]);
+    store.put_access(&owner.principal, &without).await.unwrap();
+
+    let actor = &editor.principal;
+    assert!(store.status(actor).await.unwrap().is_empty());
+    assert!(matches!(
+        store
+            .items_after(actor, space, 0, PageLimit::default())
+            .await,
+        Err(StoreError::NotFound)
+    ));
+    assert!(matches!(
+        store
+            .push_items(actor, space, &[writer.write("after")])
+            .await,
+        Err(StoreError::NotFound)
+    ));
+    // 外れる前の荷は残る
+    assert_eq!(all_items(&store, &owner, space).await.len(), 1);
+    store.close().await.unwrap();
+}
+
+async fn a_member_leaves_whatever_the_role(database: &TestDatabase) {
+    let store = database.store().await;
+    let owner = Person::registered(&store).await;
+    let viewer = Person::registered(&store).await;
+    let member = vec![viewer.as_member(MemberRole::Viewer)];
+    let (space, access) = shared_space(&store, &owner, member.clone()).await;
+    let mut writer = Writer::new(&viewer.device);
+    let items = [writer.write("first record"), writer.write("I am leaving")];
+
+    let by_owner = Writer::new(&owner.device).write("not the member's");
+    for wrong in [&[][..], &[by_owner][..], &items[1..]] {
+        assert!(matches!(
+            store.leave_space(&viewer.principal, space, wrong).await,
+            Err(StoreError::Invalid(_))
+        ));
+    }
+    assert!(all_items(&store, &viewer, space).await.is_empty());
+
+    store
+        .leave_space(&viewer.principal, space, &items)
+        .await
+        .unwrap();
+    assert_eq!(all_items(&store, &owner, space).await, items);
+    assert!(store.status(&viewer.principal).await.unwrap().is_empty());
+    assert!(matches!(
+        store
+            .push_items(&viewer.principal, space, &[writer.write("too late")])
+            .await,
+        Err(StoreError::NotFound)
+    ));
+
+    // 退出に気付いていない一覧では戻れない。1 度外してからなら招き直せる
+    let unaware = owner.access(space, Some(&access), &owner, member.clone());
+    assert!(matches!(
+        store.put_access(&owner.principal, &unaware).await,
+        Err(StoreError::StaleAccess)
+    ));
+    let without = owner.access(space, Some(&access), &owner, vec![]);
+    store.put_access(&owner.principal, &without).await.unwrap();
+    let again = owner.access(space, Some(&without), &owner, member);
+    store.put_access(&owner.principal, &again).await.unwrap();
+    assert_eq!(all_items(&store, &viewer, space).await.len(), 2);
+
+    // 所有者は、引き継がずには抜けられない
+    let last = Writer::new(&owner.device).write("bye");
+    assert!(matches!(
+        store.leave_space(&owner.principal, space, &[last]).await,
+        Err(StoreError::NotAllowed(_))
+    ));
+    store.close().await.unwrap();
+}
+
+async fn ownership_moves_with_the_access_list(database: &TestDatabase) {
+    let store = database.store().await;
+    let first = Person::registered(&store).await;
+    let second = Person::registered(&store).await;
+    let (space, access) =
+        shared_space(&store, &first, vec![second.as_member(MemberRole::Editor)]).await;
+    // メンバーが自分を所有者にすることはできない
+    let grab = second.access(space, Some(&access), &second, vec![]);
+    assert!(matches!(
+        store.put_access(&second.principal, &grab).await,
+        Err(StoreError::NotAllowed(_))
+    ));
+
+    let members = vec![first.as_member(MemberRole::Editor)];
+    let handed = first.access(space, Some(&access), &second, members);
+    store.put_access(&first.principal, &handed).await.unwrap();
+
+    let back = first.access(space, Some(&handed), &first, vec![]);
+    assert!(matches!(
+        store.put_access(&first.principal, &back).await,
+        Err(StoreError::NotAllowed(_))
+    ));
+    assert!(matches!(
+        store.delete_space(&first.principal, space).await,
+        Err(StoreError::NotAllowed(_))
+    ));
+    let next = second.access(space, Some(&handed), &second, vec![]);
+    store.put_access(&second.principal, &next).await.unwrap();
+    assert_eq!(
+        store
+            .access_lists(&second.principal, space, 1)
+            .await
+            .unwrap(),
+        [handed, next]
+    );
+    store.close().await.unwrap();
+}
+
+async fn access_lists_are_checked_before_they_apply(database: &TestDatabase) {
+    let store = database.store().await;
+    let owner = Person::registered(&store).await;
+    let other = Person::registered(&store).await;
+    let space = store
+        .create_space(&owner.principal, DOC, DocumentKind::Project)
+        .await
+        .unwrap();
+    let actor = &owner.principal;
+    // 一覧が届くまでは、作った人も読めない
+    assert!(store.status(actor).await.unwrap().is_empty());
+
+    let first = owner.access(space, None, &owner, vec![]);
+    let mut draft = first.access.clone();
+    let by_recovery = AccessList::sign(&owner.recovery, None, draft.clone()).unwrap();
+    let by_other = AccessList::sign(&other.device, None, draft.clone()).unwrap();
+    let mut tampered = first.clone();
+    tampered
+        .access
+        .members
+        .push(other.as_member(MemberRole::Editor));
+    draft.content = ContentMode::Sealed;
+    draft.key_epoch = Some(KeyEpoch {
+        epoch: 1,
+        commitment: [0; 32],
+    });
+    let sealed = AccessList::sign(&owner.device, None, draft).unwrap();
+    let for_other = owner.access(space, None, &other, vec![]);
+    for wrong in [by_recovery, by_other, tampered, sealed, for_other] {
+        assert!(matches!(
+            store.put_access(actor, &wrong).await,
+            Err(StoreError::Invalid(_))
+        ));
+    }
+
+    store.put_access(actor, &first).await.unwrap();
+    // 返事が届かずに送り直しても成功する
+    store.put_access(actor, &first).await.unwrap();
+    let second = owner.access(space, Some(&first), &owner, vec![]);
+    store.put_access(actor, &second).await.unwrap();
+    // もう 1 台の端末が、古い一覧の続きを送ってきた
+    let late = owner.access(
+        space,
+        Some(&first),
+        &owner,
+        vec![other.as_member(MemberRole::Editor)],
+    );
+    for stale in [&late, &first] {
+        assert!(matches!(
+            store.put_access(actor, stale).await,
+            Err(StoreError::StaleAccess)
+        ));
+    }
+    assert_eq!(
+        store.access_lists(actor, space, 0).await.unwrap(),
+        [first, second]
+    );
+    store.close().await.unwrap();
+}
+
+async fn key_entries_are_taken_together_or_not_at_all(database: &TestDatabase) {
+    let store = database.store().await;
+    let person = Person::new();
+    let other = Person::new();
+    let user = person.principal.user;
+    let actor = &person.principal;
+
+    // 起点が無い
+    assert!(matches!(
+        store.add_key_entries(actor, &person.entries[1..]).await,
+        Err(StoreError::Invalid(_))
+    ));
+    assert!(store.key_entries(actor).await.unwrap().is_empty());
+    assert_eq!(
+        store.add_key_entries(actor, &person.entries).await.unwrap(),
+        2
+    );
+    assert_eq!(
+        store.add_key_entries(actor, &person.entries).await.unwrap(),
+        0
+    );
+
+    let device = SecretKey::generate();
+    let good = KeyEntry::add(user, KeyRole::Device, device.public_key(), &person.device);
+    let by_stranger = KeyEntry::add(user, KeyRole::Device, device.public_key(), &other.device);
+    let second_root = KeyEntry::add(
+        user,
+        KeyRole::Recovery,
+        SecretKey::generate().public_key(),
+        &person.device,
+    );
+    let mut forged = good.clone();
+    forged.sig[0] ^= 1;
+    for bad in [by_stranger, second_root, forged, other.entries[0].clone()] {
+        assert!(matches!(
+            store.add_key_entries(actor, &[good.clone(), bad]).await,
+            Err(StoreError::Invalid(_))
+        ));
+        assert_eq!(store.key_entries(actor).await.unwrap(), person.entries);
+    }
+    assert_eq!(
+        store
+            .add_key_entries(actor, std::slice::from_ref(&good))
+            .await
+            .unwrap(),
+        1
+    );
+    let mut expected = person.entries.clone();
+    expected.push(good);
+    assert_eq!(store.key_entries(actor).await.unwrap(), expected);
+    store.close().await.unwrap();
+}
+
+async fn a_space_is_made_once_per_owner(database: &TestDatabase) {
+    let store = database.store().await;
+    let owner = Person::registered(&store).await;
+    let squatter = Person::registered(&store).await;
+    let create = async |person: &Person| {
+        store
+            .create_space(&person.principal, DOC, DocumentKind::Project)
+            .await
+            .unwrap()
+    };
+    // 同じ文書の ID で先に作られていても、別の置き場になる
+    let theirs = create(&squatter).await;
+
+    let attempts: Vec<_> = (0..8)
+        .map(|_| {
+            let (store, actor) = (store.clone(), owner.principal);
+            tokio::spawn(async move {
+                store
+                    .create_space(&actor, DOC, DocumentKind::Project)
+                    .await
+                    .unwrap()
+            })
+        })
+        .collect();
+    let space = create(&owner).await;
+    assert_ne!(space, theirs);
+    for attempt in attempts {
+        assert_eq!(attempt.await.unwrap(), space);
+    }
+    let access = owner.access(space, None, &owner, vec![]);
+    store.put_access(&owner.principal, &access).await.unwrap();
+    assert_eq!(create(&owner).await, space);
+
+    // 引き継いだ後は自分のものではないので、新しく作れる
+    let handed = owner.access(space, Some(&access), &squatter, vec![]);
+    store.put_access(&owner.principal, &handed).await.unwrap();
+    assert_ne!(create(&owner).await, space);
+
+    let unregistered = Person::new();
+    assert!(matches!(
+        store
+            .create_space(&unregistered.principal, DOC, DocumentKind::Project)
+            .await,
+        Err(StoreError::NotAllowed(_))
+    ));
+    store.close().await.unwrap();
+}
+
+async fn status_tells_what_is_missing(database: &TestDatabase) {
+    let store = database.store().await;
+    let owner = Person::registered(&store).await;
+    let editor = Person::registered(&store).await;
+    let (space, access) =
+        shared_space(&store, &owner, vec![editor.as_member(MemberRole::Editor)]).await;
+    let next = owner.access(space, Some(&access), &owner, access.access.members.clone());
+    store.put_access(&owner.principal, &next).await.unwrap();
+    let mut by_owner = Writer::new(&owner.device);
+    let mut by_editor = Writer::new(&editor.device);
+    for item in [
+        by_owner.write("a"),
+        by_editor.write("b"),
+        by_owner.write("c"),
+    ] {
+        push(&store, &owner, space, &item).await;
+    }
+
+    let status = store.status(&editor.principal).await.unwrap();
+
+    assert_eq!(status.len(), 1);
+    let status = &status[0];
+    assert_eq!((status.space, status.doc), (space, DOC));
+    assert_eq!(status.kind, DocumentKind::Project);
+    assert_eq!(status.mode, ContentMode::Readable);
+    assert_eq!((status.last_seq, status.access_seq), (3, 1));
+    assert_eq!(
+        status.record_seqs,
+        BTreeMap::from([(owner.device.key_id(), 1), (editor.device.key_id(), 0)])
+    );
+    store.close().await.unwrap();
+}
+
+async fn deleting_a_space_removes_everything(database: &TestDatabase) {
+    let store = database.store().await;
+    let owner = Person::registered(&store).await;
+    let editor = Person::registered(&store).await;
+    let (space, _) = shared_space(&store, &owner, vec![editor.as_member(MemberRole::Editor)]).await;
+    push(
+        &store,
+        &owner,
+        space,
+        &Writer::new(&owner.device).write("x"),
+    )
+    .await;
+
+    assert!(matches!(
+        store.delete_space(&editor.principal, space).await,
+        Err(StoreError::NotAllowed(_))
+    ));
+    store.delete_space(&owner.principal, space).await.unwrap();
+
+    assert!(store.status(&owner.principal).await.unwrap().is_empty());
+    let db = Database::connect(&database.url).await.unwrap();
+    for table in [
+        "spaces",
+        "access_lists",
+        "space_members",
+        "items",
+        "item_bodies",
+    ] {
+        let row = db
+            .query_one_raw(Statement::from_string(
+                db.get_database_backend(),
+                format!("SELECT COUNT(*) AS n FROM {table}"),
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.try_get::<i64>("", "n").unwrap(), 0, "{table}");
+    }
+    db.close().await.unwrap();
+    store.close().await.unwrap();
+}
+
+/// 通し番号の順に読み進める端末が、同時に書かれた荷を読み飛ばさない。サーバが 2 台でも同じ
+async fn readers_never_miss_an_item_while_others_write(database: &TestDatabase) {
+    const WRITERS: usize = 6;
+    const ITEMS: usize = 12;
+    let servers = [database.store().await, database.store().await];
+    let owner = Person::registered(&servers[0]).await;
+    let mut people = Vec::new();
+    for _ in 0..WRITERS {
+        people.push(Person::registered(&servers[0]).await);
+    }
+    let members = people
+        .iter()
+        .map(|person| person.as_member(MemberRole::Editor))
+        .collect();
+    let (space, _) = shared_space(&servers[0], &owner, members).await;
+
+    let writing: Vec<_> = people
+        .into_iter()
+        .enumerate()
+        .map(|(index, person)| {
+            let store = servers[index % 2].clone();
+            tokio::spawn(async move {
+                let mut writer = Writer::new(&person.device);
+                for n in 0..ITEMS {
+                    let item = writer.write(&format!("{index}-{n}"));
+                    let outcome = push(&store, &person, space, &item).await;
+                    assert!(matches!(outcome, PushOutcome::Stored(_)), "{outcome:?}");
+                }
+            })
+        })
+        .collect();
+    let mut seen = Vec::new();
+    while seen.len() < WRITERS * ITEMS {
+        assert!(
+            seen.len() == seen.last().map_or(0, |last| *last as usize),
+            "a gap in {seen:?}"
+        );
+        let after = seen.last().copied().unwrap_or(0);
+        let page = servers[1]
+            .items_after(&owner.principal, space, after, PageLimit::default())
+            .await
+            .unwrap();
+        seen.extend(page.items.iter().map(|item| item.seq));
+        if page.items.is_empty() && writing.iter().all(|task| task.is_finished()) {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    for task in writing {
+        task.await.unwrap();
+    }
+    assert_eq!(seen, (1..=(WRITERS * ITEMS) as u64).collect::<Vec<_>>());
+    for store in servers {
+        store.close().await.unwrap();
+    }
+}
+
+async fn the_store_opens_only_with_its_key(database: &TestDatabase) {
+    database.store().await.close().await.unwrap();
+    assert!(matches!(
+        database.store_with(StorageKey::from_bytes(&[2; 32])).await,
+        Err(StoreError::Configuration(_))
+    ));
+    database.store().await.close().await.unwrap();
+}
+
+/// 引き受けの記録も、変更の記録と同じ鎖に続けて預かれる
+#[tokio::test]
+async fn an_adopting_record_is_stored() {
+    let database = TestDatabase::sqlite().await;
+    let store = database.store().await;
+    let owner = Person::registered(&store).await;
+    let (space, _) = shared_space(&store, &owner, vec![]).await;
+    let made = Writer::new(&owner.device).write("before signatures");
+    let changes = flequit_sync::decode_changes(made.body.bytes()).unwrap();
+    let record = SignatureRecord::sign(
+        &owner.device,
+        RecordKind::Adopt,
+        DOC,
+        None,
+        made.record.hashes.clone(),
+    );
+    let item = Item::readable(record, &changes).unwrap();
+    assert_eq!(
+        push(&store, &owner, space, &item).await,
+        PushOutcome::Stored(1)
+    );
+    store.close().await.unwrap();
+    database.remove().await;
+}

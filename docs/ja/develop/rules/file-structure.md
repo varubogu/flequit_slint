@@ -47,6 +47,10 @@
 │   ├── flequit-infrastructure/      # 複数インフラを合成する統合 Facade
 │   ├── flequit-settings/            # 設定ファイルの読み書き
 │   │   └── tests/
+│   ├── flequit-sync/                # アプリと同期サーバの共通部分（荷、アクセスの一覧）
+│   ├── flequit-server/              # 同期サーバ
+│   │   ├── src/store/               # 保存と読み書きの判定（SQLite / PostgreSQL）
+│   │   └── tests/store/             # 両方のデータベースで走る同じテスト
 │   ├── flequit-testing/             # テスト用ヘルパ（データビルダー）
 │   ├── flequit-ui/                  # Slint UI + ViewModel
 │   │   ├── build.rs                 # slint-build（コンパイル + 翻訳バンドル）
@@ -94,6 +98,7 @@
 ├── web/                             # wasm の配信ディレクトリ（index.html + pkg/）
 ├── scripts/
 │   ├── check-crate-deps.sh          # 依存方向・cfg 隔離の検証
+│   ├── test-server-postgres.sh      # 同期サーバのテスト（PostgreSQL 込み）
 │   ├── test-prepare.sh              # テスト用 SQLite DB / ディレクトリ準備
 │   └── sync-agent-skills.sh         # エージェント設定の同期
 ├── plans/                           # 移植計画・設計判断の記録

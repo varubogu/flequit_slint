@@ -1,0 +1,35 @@
+[package]
+name = "flequit-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The Flequit sync server."
+
+[lib]
+name = "flequit_server"
+
+[features]
+default = []
+# PostgreSQL, next to SQLite. Off by default for the same reason as
+# `flequit-web/wasm`: it changes the features of sea-orm, and with them the hash
+# of every crate above it, so `cargo test --workspace` and
+# `cargo run -p flequit-app` would each keep their own copy of the dependency
+# tree in `target/`. Released servers are built with it.
+postgres = ["sea-orm/sqlx-postgres", "sea-orm-migration/sqlx-postgres"]
+
+[dependencies]
+flequit-model.workspace = true
+flequit-infrastructure-automerge.workspace = true
+flequit-sync.workspace = true
+
+aes-gcm = { version = "0.10", features = ["std"] }
+async-trait.workspace = true
+sea-orm = { version = "2", features = ["sqlx-sqlite", "runtime-tokio-rustls", "macros", "with-uuid"] }
+sea-orm-migration = { version = "2", default-features = false, features = ["sqlx-sqlite", "runtime-tokio-rustls"] }
+thiserror.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+automerge = "0.7"
+tempfile.workspace = true
+tokio.workspace = true

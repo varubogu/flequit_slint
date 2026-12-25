@@ -1,6 +1,6 @@
 # Web API 設計書
 
-Flequit の同期サーバ（設計のみ / 実装未着手）の API の一覧。同期の仕組みは [`../data/server-sync.md`](../data/server-sync.md)。
+Flequit の同期サーバ（API は設計のみ。保存だけ実装済み）の API の一覧。同期の仕組みは [`../data/server-sync.md`](../data/server-sync.md)。
 
 ## 1. 基本設計
 

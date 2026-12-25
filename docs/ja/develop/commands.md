@@ -70,6 +70,18 @@ SQLite テスト DB のマイグレーションは以下でも実行できる。
 cargo run -p flequit-infrastructure-sqlite --bin migration_runner -- .tmp/tests/test_database.db
 ```
 
+### 同期サーバ（PostgreSQL）
+
+`cargo test` では `flequit-server` のテストのうち PostgreSQL の分が「ignored」になる。両方を走らせるには:
+
+```bash
+./scripts/test-server-postgres.sh
+```
+
+- `FLEQUIT_TEST_POSTGRES_URL`（例: `postgres://postgres:password@localhost/postgres`）があればそのサーバを使う。
+  テストごとにデータベースを作って消すので、データベースを作れるユーザーを渡す
+- 無ければ、インストール済みの PostgreSQL から一時のサーバを起動し、終わったら消す（Linux / macOS）
+
 ## モバイルビルド
 
 手順の詳細は `mobile/android/README.md` と `mobile/ios/README.md`。
