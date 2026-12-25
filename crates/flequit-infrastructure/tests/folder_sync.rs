@@ -32,6 +32,10 @@ impl SecretStore for MemoryStore {
             .insert(name.to_string(), secret.to_vec());
         Ok(())
     }
+    fn delete_secret(&self, name: &str) -> Result<(), String> {
+        self.0.lock().unwrap().remove(name);
+        Ok(())
+    }
 }
 
 struct Device {
@@ -297,5 +301,58 @@ async fn a_lost_device_can_be_replaced_with_the_recovery_key_and_revoked() -> Te
             .await
             .is_err()
     );
+    Ok(())
+}
+
+/// 作り直しが済んでいない印が残っていれば、新しい変更が届かなくても SQLite を作り直す
+#[tokio::test]
+async fn an_unfinished_rebuild_is_done_by_the_next_sync() -> TestResult {
+    use flequit_core::InfrastructureRepositoriesTrait;
+
+    let base = TestPathGenerator::generate_test_dir(file!(), "unfinished_rebuild");
+    let folder = base.join("shared");
+    std::fs::create_dir_all(&folder)?;
+    let a = device(&base.join("a")).await?;
+    let b = device(&base.join("b")).await?;
+    account_facades::set_up_signing(&a.repositories, &a.store).await?;
+    account_facades::set_sync_folder(&a.repositories, Some(folder.clone())).await?;
+    let user = a.primary_user().await?;
+    a.sync().await?;
+    account_facades::join_folder_user(&b.repositories, &b.store, folder, &user, "B").await?;
+    b.sync().await?;
+    let project = a.project_owned_by(user).await?.expect("A's project");
+    assert!(b.project_name(&project.id).await?.is_some());
+
+    // 作り直しの前に止まったように、SQLite だけを古い内容にする
+    let mut stale = project.clone();
+    stale.name = "Stale".to_string();
+    b.repositories
+        .sqlite_repositories()
+        .expect("SQLite")
+        .read()
+        .await
+        .projects()
+        .save(&stale, &user, &Utc::now())
+        .await?;
+    b.sync().await?;
+    assert_eq!(b.project_name(&project.id).await?.as_deref(), Some("Stale"));
+
+    let marks = b
+        .repositories
+        .config()
+        .automerge_path
+        .clone()
+        .expect("an Automerge directory")
+        .join("rebuild");
+    std::fs::create_dir_all(&marks)?;
+    let mark = marks.join(format!("project_{}.automerge", project.id));
+    std::fs::write(&mark, [])?;
+    let report = b.sync().await?;
+    assert_eq!(report.rebuilt_projects, [project.id]);
+    assert_eq!(
+        b.project_name(&project.id).await?.as_deref(),
+        Some(project.name.as_str())
+    );
+    assert!(!mark.exists(), "the mark goes once the rebuild is done");
     Ok(())
 }

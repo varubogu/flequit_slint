@@ -8,10 +8,12 @@ members = [
     "crates/flequit-core",
     "crates/flequit-infrastructure-sqlite",
     "crates/flequit-infrastructure-automerge",
+    "crates/flequit-infrastructure-remote",
     "crates/flequit-infrastructure",
     "crates/flequit-settings",
     "crates/flequit-sync",
     "crates/flequit-server",
+    "crates/flequit-sync-tests",
     "crates/flequit-testing",
     "crates/flequit-ui",
     "crates/flequit-web",
@@ -28,6 +30,7 @@ repository = "https://github.com/varubogu/flequit_slint"
 # Internal crates
 flequit-types = { path = "crates/flequit-types" }
 flequit-platform = { path = "crates/flequit-platform" }
+flequit-infrastructure-remote = { path = "crates/flequit-infrastructure-remote" }
 flequit-model = { path = "crates/flequit-model" }
 flequit-repository = { path = "crates/flequit-repository" }
 flequit-core = { path = "crates/flequit-core" }
@@ -35,6 +38,7 @@ flequit-infrastructure = { path = "crates/flequit-infrastructure" }
 flequit-infrastructure-sqlite = { path = "crates/flequit-infrastructure-sqlite" }
 flequit-infrastructure-automerge = { path = "crates/flequit-infrastructure-automerge" }
 flequit-settings = { path = "crates/flequit-settings" }
+flequit-server = { path = "crates/flequit-server" }
 flequit-sync = { path = "crates/flequit-sync" }
 flequit-testing = { path = "crates/flequit-testing" }
 flequit-ui = { path = "crates/flequit-ui" }

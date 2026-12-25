@@ -23,6 +23,8 @@ pub struct SpaceStatus {
     pub doc: SignedDocumentId,
     pub kind: DocumentKind,
     pub mode: ContentMode,
+    /// 尋ねた人の役割
+    pub role: MemberRole,
     /// 最後の荷の通し番号。荷が無ければ 0
     pub last_seq: u64,
     /// 最後のアクセスの一覧の連番
@@ -203,18 +205,16 @@ impl Store {
 
     /// `actor` が読める置き場すべての様子
     pub async fn status(&self, actor: &Principal) -> Result<Vec<SpaceStatus>, StoreError> {
-        let ids: Vec<Uuid> = space_member::Entity::find()
+        let members = space_member::Entity::find()
             .filter(space_member::Column::UserId.eq(actor.user.0))
             .filter(space_member::Column::Root.eq(actor.root.0.to_vec()))
             .filter(space_member::Column::HasLeft.eq(false))
             .order_by_asc(space_member::Column::SpaceId)
             .all(&self.db)
-            .await?
-            .into_iter()
-            .map(|member| member.space_id)
-            .collect();
-        let mut result = Vec::with_capacity(ids.len());
-        for id in ids {
+            .await?;
+        let mut result = Vec::with_capacity(members.len());
+        for member in members {
+            let id = member.space_id;
             // 数える間に消された置き場は飛ばす
             let Some(row) = space::Entity::find_by_id(id).one(&self.db).await? else {
                 continue;
@@ -238,6 +238,8 @@ impl Store {
                     .ok_or_else(|| StoreError::Corrupt("unknown document kind".into()))?,
                 mode: ContentMode::parse(&row.mode)
                     .ok_or_else(|| StoreError::Corrupt("unknown content mode".into()))?,
+                role: MemberRole::parse(&member.role)
+                    .ok_or_else(|| StoreError::Corrupt("unknown role".into()))?,
                 last_seq: from_db(row.last_seq)?,
                 access_seq: from_db(row.access_seq.unwrap_or_default())?,
                 record_seqs,

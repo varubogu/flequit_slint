@@ -5,6 +5,7 @@ pub mod initialization_service;
 pub mod project_service;
 pub mod project_sharing_service;
 pub mod recurrence_service;
+pub mod server_sync_service;
 pub mod tag_bookmark_service;
 pub mod tag_service;
 pub mod task_assignment_service;

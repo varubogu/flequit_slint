@@ -446,7 +446,7 @@ export struct ProjectItem {
     task-lists: [TaskListItem],
     expanded: bool,
     highlight: FilterHighlight,
-    // Has changes not yet written to a sync or shared folder.
+    // Has changes not yet written to a sync or shared folder, or sent to the server.
     unsent: bool,
 }
 
@@ -583,6 +583,8 @@ export struct PendingDeviceItem {
     device-name: string,
     // Compared with the code on the asking device before approving.
     code: string,
+    // Asked through the sync server instead of the sync folder.
+    on-server: bool,
 }
 
 // One key in the default user's key list.
@@ -653,6 +655,15 @@ export struct CalendarFeedItem {
     file: string,
     event-count: int,
     problem: CalendarFeedProblem,
+}
+
+// An own project and whether the sync server has it.
+export struct ServerProjectItem {
+    project-id: string,
+    name: string,
+    on-server: bool,
+    // Has members, so it cannot be put on the server yet.
+    shared: bool,
 }
 
 // A project and whether it syncs only on "Sync now".

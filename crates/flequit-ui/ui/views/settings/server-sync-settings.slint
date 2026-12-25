@@ -1,0 +1,130 @@
+import { CheckBox, LineEdit } from "std-widgets.slint";
+import { Theme } from "../../globals/theme.slint";
+import { Layout } from "../../globals/layout.slint";
+import { Actions } from "../../globals/actions.slint";
+import { I18n } from "../../globals/i18n.slint";
+import { SettingsState } from "../../globals/settings.slint";
+import { Capabilities } from "../../globals/capabilities.slint";
+import { DialogButton } from "../../components/dialog-button.slint";
+import { FieldLabel } from "settings-controls.slint";
+import { ManualProjects, Note } from "folder-sync-settings.slint";
+
+// Settings > Data sync: the sync server. Logging in happens in the browser;
+// nothing but the profile goes to the server until a project is chosen here.
+export component ServerSyncSection inherits VerticalLayout {
+    property <bool> available: Capabilities.browser-login && Capabilities.credential-store;
+    property <bool> login-lost: SettingsState.server-problem == "server.login-required";
+
+    spacing: Theme.space-sm;
+
+    FieldLabel { text: @tr("Settings" => "Sync server"); }
+    Note {
+        text: @tr("Settings" => "Sync your devices through a Flequit server. The people who run the server can read what is on it, so choose one you trust.");
+    }
+
+    if !root.available: Note {
+        text: @tr("Settings" => "Sync servers are not available on this device yet.");
+    }
+
+    if root.available && SettingsState.server-url == "" && !SettingsState.server-login-open: HorizontalLayout {
+        spacing: Theme.space-sm;
+        address := LineEdit {
+            height: Layout.touch-target;
+            horizontal-stretch: 1;
+            placeholder-text: "https://";
+            accessible-label: @tr("Settings" => "Server address");
+            accepted => {
+                if self.text != "" {
+                    Actions.connect-server(self.text);
+                }
+            }
+        }
+        DialogButton {
+            label: @tr("Settings" => "Log in to a server");
+            primary: true;
+            enabled: address.text != "";
+            clicked => { Actions.connect-server(address.text); }
+        }
+    }
+
+    if SettingsState.server-login-open: HorizontalLayout {
+        spacing: Theme.space-sm;
+        Note {
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            text: @tr("Settings" => "Continue in your browser. Create an account there if you have none.");
+        }
+        DialogButton {
+            label: @tr("Settings" => "Cancel login");
+            clicked => { Actions.cancel-server-login(); }
+        }
+    }
+
+    if SettingsState.server-problem != "": Text {
+        text: I18n.error-message(SettingsState.server-problem);
+        color: Theme.danger;
+        font-size: Theme.font-size-base;
+        wrap: word-wrap;
+    }
+
+    if root.available && SettingsState.server-url != "": VerticalLayout {
+        spacing: Theme.space-sm;
+        Text {
+            text: SettingsState.server-url;
+            color: Theme.text;
+            font-size: Theme.font-size-base;
+            wrap: word-wrap;
+        }
+        Note { text: @tr("Settings" => "Logged in as {0}", SettingsState.server-email); }
+        if SettingsState.server-waiting: Note {
+            text: @tr("Settings" => "This device joins the account's user once it is approved. The code is in Settings > Account.");
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: Theme.space-sm;
+            if root.login-lost: DialogButton {
+                label: @tr("Settings" => "Log in again");
+                primary: true;
+                enabled: !SettingsState.server-login-open;
+                clicked => { Actions.connect-server(SettingsState.server-url); }
+            }
+            if !root.login-lost: DialogButton {
+                label: @tr("Settings" => "Sync with the server now");
+                primary: true;
+                enabled: !SettingsState.server-busy;
+                clicked => { Actions.sync-folder-now(); }
+            }
+            DialogButton {
+                label: SettingsState.server-waiting
+                    ? @tr("Settings" => "Stop joining")
+                    : @tr("Settings" => "Log out of the server");
+                clicked => { Actions.disconnect-server(); }
+            }
+        }
+        if SettingsState.server-ran: Note {
+            text: @tr("Settings" => "Last sync: {0} changes added, {1} held back, {2} records sent.", SettingsState.server-applied, SettingsState.server-held, SettingsState.server-sent);
+        }
+
+        if SettingsState.server-projects.length > 0: VerticalLayout {
+            spacing: Theme.space-xs;
+            FieldLabel { text: @tr("Settings" => "Projects on the server"); }
+            Note {
+                text: @tr("Settings" => "Turning a project off deletes it from the server. Your devices keep their copies.");
+            }
+            for project in SettingsState.server-projects: VerticalLayout {
+                CheckBox {
+                    text: project.name;
+                    accessible-label: @tr("Settings" => "Keep {0} on the server", project.name);
+                    checked: project.on-server;
+                    enabled: project.on-server || !project.shared;
+                    toggled => { Actions.set-project-on-server(project.project-id, self.checked); }
+                }
+                if project.shared: Note {
+                    text: @tr("Settings" => "Projects with members cannot sync through the server yet.");
+                }
+            }
+        }
+        // The folder section shows the same list when a folder is set.
+        if SettingsState.sync-folder == "": ManualProjects { }
+    }
+}

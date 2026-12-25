@@ -34,6 +34,10 @@ impl SecretStore for MemoryStore {
             .insert(name.to_string(), secret.to_vec());
         Ok(())
     }
+    fn delete_secret(&self, name: &str) -> Result<(), String> {
+        self.0.lock().unwrap().remove(name);
+        Ok(())
+    }
 }
 
 struct Person {

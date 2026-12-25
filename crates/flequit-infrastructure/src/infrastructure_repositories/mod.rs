@@ -3,6 +3,7 @@
 //! Service層からアクセスするためのリポジトリ統合管理クラス
 
 mod folder_sync;
+mod server_sync;
 mod signing;
 mod sync_diagnostics;
 mod transaction;
@@ -55,6 +56,9 @@ pub struct InfrastructureRepositories {
 
     // Unified層の設定・管理
     pub(crate) unified_manager: UnifiedManager,
+
+    /// 同期サーバへのログイン
+    server_sessions: server_sync::ServerSessions,
 }
 
 impl InfrastructureRepositories {
@@ -88,6 +92,7 @@ impl InfrastructureRepositories {
                 ))
             },
             unified_manager: UnifiedManager::default(),
+            server_sessions: Default::default(),
         }
     }
 
@@ -147,6 +152,7 @@ impl InfrastructureRepositories {
             task_recurrences,
             tag_bookmarks,
             unified_manager,
+            server_sessions: Default::default(),
         })
     }
 

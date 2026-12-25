@@ -2399,13 +2399,16 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "automerge",
+ "base64 0.22.1",
  "chrono",
  "dirs",
  "flequit-core",
  "flequit-infrastructure-automerge",
+ "flequit-infrastructure-remote",
  "flequit-infrastructure-sqlite",
  "flequit-model",
  "flequit-repository",
+ "flequit-sync",
  "flequit-testing",
  "flequit-types",
  "hex",
@@ -2415,6 +2418,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -2444,6 +2448,27 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "flequit-infrastructure-remote"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "flequit-sync",
+ "getrandom 0.3.4",
+ "http",
+ "httparse",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "ureq",
+ "url",
  "uuid",
 ]
 
@@ -2597,6 +2622,24 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "thiserror 2.0.21",
+ "uuid",
+]
+
+[[package]]
+name = "flequit-sync-tests"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "flequit-core",
+ "flequit-infrastructure",
+ "flequit-model",
+ "flequit-repository",
+ "flequit-server",
+ "tempfile",
+ "tokio",
+ "ureq",
+ "url",
  "uuid",
 ]
 
@@ -6391,6 +6434,7 @@ version = "0.23.46"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "48e13bd8c0e9365c43cfa5c9e8f9ad49d3c8444926c9aac819e0e4dc503c8fdf"
 dependencies = [
+ "log",
  "once_cell",
  "ring",
  "rustls-pki-types",
@@ -8200,6 +8244,34 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6d49784317cd0d1ee7ec5c716dd598ec5b4483ea832a2dced265471cc0f690ae"
 
 [[package]]
+name = "ureq"
+version = "3.5.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3ac5cecf619ca81f66a96482db09687c9f7465af65f4300a8c30cca05bd5a59d"
+dependencies = [
+ "base64 0.23.1",
+ "log",
+ "percent-encoding",
+ "rustls",
+ "rustls-pki-types",
+ "ureq-proto",
+ "utf8-zero",
+ "webpki-roots",
+]
+
+[[package]]
+name = "ureq-proto"
+version = "0.7.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cab9375d563e483ef4fa1268fbd7c0fefc0e39598920872e1e7eff4f05210b57"
+dependencies = [
+ "base64 0.23.1",
+ "http",
+ "httparse",
+ "log",
+]
+
+[[package]]
 name = "url"
 version = "2.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8244,6 +8316,12 @@ dependencies = [
  "unicode-vo",
  "xmlwriter",
 ]
+
+[[package]]
+name = "utf8-zero"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b8c0a043c9540bae7c578c88f91dda8bd82e59ae27c21baca69c8b191aaf5a6e"
 
 [[package]]
 name = "utf8_iter"

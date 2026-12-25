@@ -5,8 +5,8 @@
 [`data-security.md`](./data-security.md)、サーバの API は [`../api/api.md`](../api/api.md) を参照。
 
 - 決定日: 2026-12-19
-- 状態: ①②の登録と署名は実装済み。サーバのログイン（メールアドレス + パスワード）はサーバ側だけ実装済みで、アプリから
-  ログインする部分は未実装（GitHub Issue #49）。サーバでの同期の設計は
+- 状態: ①②の登録と署名は実装済み。サーバのログイン（メールアドレス + パスワード）はデスクトップのアプリから使える。
+  モバイルと Web からのログイン、外部の IdP は未実装（GitHub Issue #49）。サーバでの同期の設計は
   [`server-sync.md`](./server-sync.md)（2026-12-25）
 
 ## 方針
@@ -245,13 +245,13 @@
 
 ## プラットフォームに足すもの
 
-`flequit-platform` に以下を足す（未実装）。
+`flequit-platform` に以下を足す。
 
 | 項目 | Desktop | Android | iOS | Web |
 | --- | --- | --- | --- | --- |
 | 資格情報ストア（`Capability::CredentialStore`。デスクトップは実装済み、Android / iOS はビルドの確認のみ） | Windows 資格情報マネージャー / macOS キーチェーン / Linux Secret Service | Android Keystore で包んだ値 | キーチェーン | なし（クッキー） |
-| OS 認証（`Capability::OsAuthentication`） | Windows Hello / Touch ID。Linux は無し | BiometricPrompt | LocalAuthentication | なし |
-| 認可コードの受け取り | ループバックの待ち受け | App Links / カスタムスキーム | ASWebAuthenticationSession | 同じタブのリダイレクト |
+| OS 認証（`Capability::OsAuthentication`。未実装） | Windows Hello / Touch ID。Linux は無し | BiometricPrompt | LocalAuthentication | なし |
+| 認可コードの受け取り（`Capability::BrowserLogin`。デスクトップだけ実装済み。待ち受けは `flequit-infrastructure-remote`） | ループバックの待ち受け | App Links / カスタムスキーム | ASWebAuthenticationSession | 同じタブのリダイレクト |
 
 ## 決めていないこと
 

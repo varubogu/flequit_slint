@@ -1,0 +1,33 @@
+[package]
+name = "flequit-infrastructure-remote"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "HTTP client for the Flequit sync server."
+
+[lib]
+name = "flequit_infrastructure_remote"
+
+[dependencies]
+flequit-sync.workspace = true
+
+base64 = "0.22"
+getrandom = "0.3"
+# Not used here: they only turn on the features flequit-server uses, so that
+# the app and the workspace build one copy (scripts/check-crate-deps.sh, 4).
+http = "1"
+httparse = "1"
+# `ring` is what sqlx already builds rustls with; ureq's own default would add
+# aws-lc-rs, a second crypto library that needs a C toolchain with CMake.
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+thiserror.workspace = true
+tokio = { workspace = true, features = ["io-util", "net", "rt", "time"] }
+tracing.workspace = true
+# Not reqwest: hyper is shared with flequit-server, which needs its server half,
+# and the two would build it with different features (see that Cargo.toml).
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+url = "2"
+uuid.workspace = true

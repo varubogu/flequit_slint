@@ -8,7 +8,7 @@ import { DeviceKeyItem, FolderUserItem, PendingDeviceItem } from "../../globals/
 import { DialogButton } from "../../components/dialog-button.slint";
 import { FieldLabel } from "settings-controls.slint";
 
-component Note inherits Text {
+export component Note inherits Text {
     color: Theme.text-muted;
     font-size: Theme.font-size-sm;
     wrap: word-wrap;
@@ -23,6 +23,19 @@ component Card inherits Rectangle {
         padding: Theme.space-md;
         spacing: Theme.space-sm;
         @children
+    }
+}
+
+// Projects that sync only on "Sync now", whatever they sync with.
+export component ManualProjects inherits VerticalLayout {
+    if SettingsState.sync-projects.length > 0: VerticalLayout {
+        spacing: Theme.space-xs;
+        FieldLabel { text: @tr("Settings" => "Sync only when I press Sync now"); }
+        for project in SettingsState.sync-projects: CheckBox {
+            text: project.name;
+            checked: project.manual;
+            toggled => { Actions.set-project-manual-sync(project.project-id, self.checked); }
+        }
     }
 }
 
@@ -89,15 +102,7 @@ export component FolderSyncSection inherits VerticalLayout {
                 : @tr("Settings" => "Last sync: {0} changes added, {1} held back.", SettingsState.sync-folder-applied, SettingsState.sync-folder-held);
         }
 
-        if SettingsState.sync-projects.length > 0: VerticalLayout {
-            spacing: Theme.space-xs;
-            FieldLabel { text: @tr("Settings" => "Sync only when I press Sync now"); }
-            for project in SettingsState.sync-projects: CheckBox {
-                text: project.name;
-                checked: project.manual;
-                toggled => { Actions.set-project-manual-sync(project.project-id, self.checked); }
-            }
-        }
+        ManualProjects { }
     }
 
     if Capabilities.arbitrary-file-path && Capabilities.credential-store && SettingsState.sync-folder == "" && SettingsState.folder-choice == "": HorizontalLayout {
@@ -168,11 +173,23 @@ component PendingDeviceRow inherits HorizontalLayout {
     DialogButton {
         label: @tr("Settings" => "Approve {0}", root.device.device-name);
         primary: true;
-        clicked => { Actions.approve-device(root.device.device-id); }
+        clicked => {
+            if root.device.on-server {
+                Actions.approve-server-device(root.device.device-id, root.device.code);
+            } else {
+                Actions.approve-device(root.device.device-id);
+            }
+        }
     }
     DialogButton {
         label: @tr("Settings" => "Reject {0}", root.device.device-name);
-        clicked => { Actions.reject-device(root.device.device-id); }
+        clicked => {
+            if root.device.on-server {
+                Actions.reject-server-device(root.device.device-id);
+            } else {
+                Actions.reject-device(root.device.device-id);
+            }
+        }
     }
 }
 

@@ -1,7 +1,7 @@
 use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use serde::Serialize;
+use flequit_sync::api::Failure;
 
 use crate::store::StoreError;
 
@@ -75,28 +75,8 @@ impl From<StoreError> for ApiError {
     }
 }
 
-#[derive(Serialize)]
-struct Failure {
-    status: &'static str,
-    error: Detail,
-}
-
-#[derive(Serialize)]
-struct Detail {
-    code: &'static str,
-    message: String,
-}
-
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        let error = Detail {
-            code: self.code,
-            message: self.message,
-        };
-        let failure = Failure {
-            status: "error",
-            error,
-        };
-        (self.status, Json(failure)).into_response()
+        (self.status, Json(Failure::new(self.code, self.message))).into_response()
     }
 }

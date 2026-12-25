@@ -1,0 +1,323 @@
+//! ループバックで動く本物のサーバと、本物の保存を持つ端末
+
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use chrono::Utc;
+use flequit_core::facades::server_sync_facades::{
+    self as server_sync, LoginOutcome, ServerLogin, ServerSyncError, ServerSyncReport,
+};
+use flequit_core::facades::{account_facades, initialization_facades};
+use flequit_core::ports::signing::SecretStore;
+use flequit_infrastructure::{InfrastructureRepositories, UnifiedConfig};
+use flequit_model::models::task_projects::project::Project;
+use flequit_model::types::id_types::{ProjectId, UserId};
+use flequit_repository::repositories::base_repository_trait::Repository;
+use flequit_server::config::Registration;
+use flequit_server::http;
+use flequit_server::store::{StorageKey, Store};
+use tempfile::TempDir;
+use tokio::net::TcpListener;
+use tokio::task::JoinHandle;
+use url::Url;
+
+const EMAIL: &str = "person@example.com";
+const PASSWORD: &str = "a long password";
+
+pub struct Server {
+    pub url: String,
+    pub store: Store,
+    task: JoinHandle<()>,
+    port: u16,
+    _dir: TempDir,
+}
+
+impl Server {
+    pub async fn start() -> Self {
+        let dir = TempDir::new().unwrap();
+        let database = format!(
+            "sqlite://{}?mode=rwc",
+            dir.path().join("server.db").display()
+        );
+        let store = Store::connect(&database, StorageKey::from_bytes(&[7; 32]))
+            .await
+            .unwrap();
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let url = format!("http://127.0.0.1:{port}/");
+        let task = serve(listener, store.clone(), &url).await;
+        Self {
+            url,
+            store,
+            task,
+            port,
+            _dir: dir,
+        }
+    }
+
+    pub async fn stop(&mut self) {
+        self.task.abort();
+        let _ = (&mut self.task).await;
+    }
+
+    pub async fn resume(&mut self) {
+        let listener = TcpListener::bind(("127.0.0.1", self.port)).await.unwrap();
+        self.task = serve(listener, self.store.clone(), &self.url).await;
+    }
+}
+
+async fn serve(listener: TcpListener, store: Store, url: &str) -> JoinHandle<()> {
+    let router = http::router(store, Url::parse(url).unwrap(), Registration::Open)
+        .await
+        .unwrap();
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() })
+}
+
+#[derive(Default)]
+pub struct MemoryStore(Mutex<HashMap<String, Vec<u8>>>);
+
+impl SecretStore for MemoryStore {
+    fn read_secret(&self, name: &str) -> Result<Option<Vec<u8>>, String> {
+        Ok(self.0.lock().unwrap().get(name).cloned())
+    }
+
+    fn write_secret(&self, name: &str, secret: &[u8]) -> Result<(), String> {
+        let mut secrets = self.0.lock().unwrap();
+        secrets.insert(name.to_string(), secret.to_vec());
+        Ok(())
+    }
+
+    fn delete_secret(&self, name: &str) -> Result<(), String> {
+        self.0.lock().unwrap().remove(name);
+        Ok(())
+    }
+}
+
+impl MemoryStore {
+    pub fn names(&self) -> Vec<String> {
+        self.0.lock().unwrap().keys().cloned().collect()
+    }
+}
+
+pub struct Device {
+    pub repositories: InfrastructureRepositories,
+    pub store: MemoryStore,
+    name: &'static str,
+    dir: TempDir,
+}
+
+impl Device {
+    pub async fn new(name: &'static str) -> Self {
+        let dir = TempDir::new().unwrap();
+        Self {
+            repositories: open(dir.path()).await,
+            store: MemoryStore::default(),
+            name,
+            dir,
+        }
+    }
+
+    /// アプリを終えて、もう一度開く
+    pub async fn restart(self) -> Self {
+        let Self {
+            repositories,
+            store,
+            name,
+            dir,
+        } = self;
+        let has_saved = tokio::task::spawn_blocking(move || {
+            repositories.stop_automerge_repo(Duration::from_secs(10))
+        });
+        assert!(has_saved.await.unwrap());
+        let repositories = open(dir.path()).await;
+        account_facades::activate_signing(&repositories, &store)
+            .await
+            .unwrap();
+        Self {
+            repositories,
+            store,
+            name,
+            dir,
+        }
+    }
+
+    pub fn automerge_dir(&self) -> std::path::PathBuf {
+        self.dir.path().join("automerge")
+    }
+
+    /// ログイン画面をブラウザで開いて入力するところまで行う。`page` は `authorize` か `register`
+    pub async fn log_in(
+        &self,
+        server: &Server,
+        page: &str,
+    ) -> Result<LoginOutcome, ServerSyncError> {
+        let login = server_sync::begin_login(&self.repositories, &server.url, self.name).await?;
+        let url = login
+            .page()
+            .replace("/auth/authorize", &format!("/auth/{page}"));
+        let browser = tokio::task::spawn_blocking(move || submit(&url));
+        let outcome = server_sync::finish_login(&self.repositories, &self.store, login).await;
+        let shown = browser.await.unwrap();
+        assert!(shown.contains("Flequit"), "{shown}");
+        outcome
+    }
+
+    pub async fn sync(&self) -> Option<ServerSyncReport> {
+        self.try_sync().await.unwrap()
+    }
+
+    pub async fn try_sync(&self) -> Result<Option<ServerSyncReport>, ServerSyncError> {
+        server_sync::sync_now(&self.repositories, &self.store, &HashSet::new(), false).await
+    }
+
+    pub async fn confirmation_code(&self) -> Option<String> {
+        let status = server_sync::status(&self.repositories).await.unwrap();
+        status.confirmation_code
+    }
+
+    pub async fn user(&self) -> UserId {
+        let account = initialization_facades::load_current_account(&self.repositories)
+            .await
+            .unwrap()
+            .unwrap();
+        account.primary_user().unwrap().user_id
+    }
+
+    pub async fn put_on_server(&self, project: &ProjectId, on_server: bool) {
+        server_sync::set_project_on_server(&self.repositories, &self.store, project, on_server)
+            .await
+            .unwrap();
+    }
+
+    /// 既定の②の、最初のプロジェクト
+    pub async fn own_project(&self) -> Project {
+        let user = self.user().await;
+        let projects = self.repositories.projects.find_all().await.unwrap();
+        projects
+            .into_iter()
+            .find(|project| project.owner_id == Some(user))
+            .unwrap()
+    }
+
+    pub async fn project_name(&self, id: &ProjectId) -> Option<String> {
+        let project = self.repositories.projects.find_by_id(id).await.unwrap();
+        project.map(|project| project.name)
+    }
+
+    pub async fn rename(&self, id: &ProjectId, name: &str) {
+        let user = self.user().await;
+        let mut project = self
+            .repositories
+            .projects
+            .find_by_id(id)
+            .await
+            .unwrap()
+            .unwrap();
+        project.name = name.into();
+        project.updated_by = user;
+        project.updated_at = Utc::now();
+        self.repositories
+            .projects
+            .save(&project, &user, &Utc::now())
+            .await
+            .unwrap();
+    }
+
+    pub async fn has_unsent(&self) -> bool {
+        !server_sync::unsent_projects(&self.repositories)
+            .await
+            .unwrap()
+            .is_empty()
+    }
+
+    pub async fn set_up_signing(&self) -> String {
+        account_facades::set_up_signing(&self.repositories, &self.store)
+            .await
+            .unwrap()
+            .recovery_code
+    }
+}
+
+pub async fn open(dir: &Path) -> InfrastructureRepositories {
+    let automerge = dir.join("automerge");
+    std::fs::create_dir_all(&automerge).unwrap();
+    let config = UnifiedConfig::new(true, true, true)
+        .with_storage_paths(dir.join("flequit.sqlite"), automerge);
+    let repositories = InfrastructureRepositories::setup_with_sqlite_and_automerge(config)
+        .await
+        .unwrap();
+    initialization_facades::load_current_account(&repositories)
+        .await
+        .unwrap();
+    repositories
+}
+
+/// ログイン画面に入力して送り、アプリへ戻った後に出た画面を返す
+fn submit(page: &str) -> String {
+    let page = Url::parse(page).unwrap();
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .proxy(None)
+        .max_redirects(0)
+        .build()
+        .into();
+    let mut fields: Vec<(String, String)> = page.query_pairs().into_owned().collect();
+    fields.push(("email".into(), EMAIL.into()));
+    fields.push(("password".into(), PASSWORD.into()));
+    let mut action = page.clone();
+    action.set_query(None);
+    let answer = agent
+        .post(action.as_str())
+        .header("Origin", page.origin().ascii_serialization())
+        .send_form(fields)
+        .unwrap();
+    let back = answer.headers()["location"].to_str().unwrap().to_string();
+    agent
+        .get(&back)
+        .call()
+        .unwrap()
+        .body_mut()
+        .read_to_string()
+        .unwrap()
+}
+
+/// A が登録してプロジェクトを載せ、B が参加して A が承認し、B に届くまで
+pub async fn paired(server: &Server) -> (Device, Device, ProjectId) {
+    let (a, b, project) = waiting(server).await;
+    let code = b.confirmation_code().await.unwrap();
+    let pending = server_sync::pending_devices(&a.repositories, &a.store)
+        .await
+        .unwrap();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].device_name, "B");
+    assert_eq!(
+        pending[0].confirmation_code, code,
+        "both show the same code"
+    );
+    server_sync::approve_device(&a.repositories, &a.store, &pending[0].id, &code)
+        .await
+        .unwrap();
+    a.sync().await;
+    assert!(b.sync().await.is_some(), "B takes part once approved");
+    assert_eq!(b.user().await, a.user().await);
+    (a, b, project)
+}
+
+/// A が登録してプロジェクトを載せ、B が承認を待つところまで
+pub async fn waiting(server: &Server) -> (Device, Device, ProjectId) {
+    let a = Device::new("A").await;
+    let outcome = a.log_in(server, "register").await.unwrap();
+    assert!(
+        matches!(outcome, LoginOutcome::Linked { new_keys: Some(_) }),
+        "the first login makes the keys and shows the recovery key"
+    );
+    let project = a.own_project().await.id;
+    a.put_on_server(&project, true).await;
+    a.sync().await;
+
+    let b = Device::new("B").await;
+    let outcome = b.log_in(server, "authorize").await.unwrap();
+    assert!(matches!(outcome, LoginOutcome::WaitingForApproval));
+    (a, b, project)
+}

@@ -36,6 +36,9 @@ pub enum Capability {
     /// An OS credential store (Keychain, Credential Manager, Secret Service)
     /// for secrets such as signing keys. Never emulated with a plain file.
     CredentialStore,
+    /// Logging in to a sync server in the browser, which comes back to the app
+    /// through a loopback address. Mobile needs an app link instead.
+    BrowserLogin,
 }
 
 /// The set of features available on the current platform and build.

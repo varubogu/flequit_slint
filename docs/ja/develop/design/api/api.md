@@ -1,13 +1,13 @@
 # Web API 設計書
 
-Flequit の同期サーバ（認証、②の結び付け、端末の承認まで実装済み。`/v1/spaces`・`/v1/sync`・予定表は設計のみ）の API の一覧。同期の仕組みは [`../data/server-sync.md`](../data/server-sync.md)。
+Flequit の同期サーバ（認証、②の結び付け、端末の承認、置き場と荷の送受信まで実装済み。`leave`・`member-requests`・`key-wraps`・`mode-change`・予定表は設計のみ）の API の一覧。同期の仕組みは [`../data/server-sync.md`](../data/server-sync.md)。
 
 ## 1. 基本設計
 
 | 項目 | 内容 |
 | --- | --- |
 | 形式 | RESTful API |
-| 通信 | JSON（荷の送受信だけ CBOR） |
+| 通信 | JSON。荷の本体は base64url の文字列にする |
 | プロトコル | HTTPS |
 | 認証 | Bearer (JWT)。取得方法は [`../data/authentication.md`](../data/authentication.md) |
 | ベース URL | サーバごと（セルフホストするため決まった URL は無い） |
@@ -62,17 +62,19 @@ Web ではリフレッシュトークンを `HttpOnly` のクッキーで受け�
 | `GET /v1/server` | サーバの情報（ログイン不要） | - | 対応する同期の形式の版, 新しい置き場の方式, 登録の受け付け, 上限 |
 | `POST /v1/users/challenge` | ②を結び付けるための一度きりの値 | - | `nonce` |
 | `POST /v1/users/link` | ②と端末鍵を結び付ける | `user_id`, `root`, `public_key`, `nonce`, `sig`, `keys`（鍵の一覧の項目） | 次の行と同じ |
-| `GET /v1/users/me` | 自分の結び付き | - | `user_id`, `root`, `is_approved`（この端末が承認済みか） |
+| `GET /v1/users/me` | 自分の結び付き | - | `user_id`, `root`, `is_approved`（この端末が承認済みか）, `email` |
 | `GET /v1/users/{user_id}/{root}/keys` | ②の鍵の一覧（共有相手・参加の依頼の相手だけ） | - | 鍵の項目 |
 | `GET /v1/users/me/keys` | 自分の②の鍵の一覧 | - | `keys` |
 | `POST /v1/users/me/keys` | 鍵の追加・失効の項目を足す。承認した端末の依頼は消える | `keys` | `added`（増えた数） |
 | `GET` `POST /v1/device-requests` | 端末の承認の依頼。公開鍵と端末名は、結び付けとログインのときのものを使う | - | `requests[{ id, public_key, device_name, created_at }]` |
 | `DELETE /v1/device-requests/{id}` | 依頼を断る、取り下げる | - | - |
-| `POST /v1/spaces` | 置き場を作る | 文書 ID, 種類 | `space_id` |
-| `POST /v1/sync/status` | 読める置き場の様子をまとめて聞く | - | 置き場ごとの最後の通し番号, 鍵ごとの最後の連番, 一覧の連番, 方式, 頼まれている準備 |
-| `GET /v1/spaces/{id}/items?after={番号}` | 荷を受け取る | - | 荷の並び, 続きがあるか |
-| `POST /v1/spaces/{id}/items` | 荷を送る | 荷の並び | 荷ごとの結果（通し番号 / 拒んだ理由） |
-| `GET` `POST /v1/spaces/{id}/access` | アクセスの一覧 | 一覧, 新しい世代の鍵の包み | 一覧の履歴 |
+| `POST /v1/spaces` | 置き場を作る | `doc`, `kind` | `space_id` |
+| `DELETE /v1/spaces/{id}` | 置き場を消す（所有者だけ） | - | - |
+| `POST /v1/sync/status` | 読める置き場の様子をまとめて聞く | - | `store_id`, `spaces[{ space_id, doc, kind, mode, role, last_seq, access_seq, record_seqs }]` |
+| `GET /v1/spaces/{id}/items?after={番号}` | 荷を受け取る | - | `items[{ seq, record, mode, epoch, body }]`, `has_more` |
+| `POST /v1/spaces/{id}/items` | 荷を送る | `items`（全体で 64 MiB まで） | `results[]`（`stored`: 通し番号 / `rejected`: 理由） |
+| `GET /v1/spaces/{id}/access?from={連番}` | アクセスの一覧の履歴 | - | `lists` |
+| `POST /v1/spaces/{id}/access` | 新しい一覧 | `list`（段階 5 で、新しい世代の鍵の包み） | - |
 | `POST /v1/spaces/{id}/leave` | 退出 | 退出の変更の荷 | - |
 | `GET` `POST` `DELETE /v1/spaces/{id}/member-requests` | 参加の依頼 | 起点, 表示名 | 依頼の一覧 |
 | `GET` `POST /v1/spaces/{id}/key-wraps` | 自分の端末あての鍵の包み | 受け取り鍵ごとの包み | 包み |

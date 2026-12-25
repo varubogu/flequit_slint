@@ -1,0 +1,29 @@
+[package]
+name = "flequit-sync-tests"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Tests that run the app's storage against a real sync server. Has no code of its own."
+publish = false
+
+[lib]
+name = "flequit_sync_tests"
+test = false
+doctest = false
+
+# Neither the app nor the server may depend on the other, not even for tests, so
+# the tests that need both live here.
+[dev-dependencies]
+flequit-core.workspace = true
+flequit-infrastructure.workspace = true
+flequit-model.workspace = true
+flequit-repository.workspace = true
+flequit-server.workspace = true
+
+axum = { version = "0.8", default-features = false }
+chrono.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread"] }
+ureq = { version = "3", default-features = false }
+url = "2"
+uuid.workspace = true

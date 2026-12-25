@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-12-23 13:31+0000\n"
+"POT-Creation-Date: 2026-12-25 05:46+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -766,6 +766,41 @@ msgstr ""
 #: crates/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
 msgid "The reminder was saved, but the notification could not be scheduled."
+msgstr ""
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "This server address cannot be used. It has to start with https://."
+msgstr ""
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "Could not reach the server. Flequit tries again by itself."
+msgstr ""
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "The login is no longer valid. Log in again."
+msgstr ""
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "This device is not approved for the server, or its key was revoked."
+msgstr ""
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "This account belongs to another user registered on this device."
+msgstr ""
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "Projects with members cannot sync through the server yet."
+msgstr ""
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "The server did not accept the request."
 msgstr ""
 
 #: crates/flequit-ui/ui/globals/i18n.slint
@@ -1698,6 +1733,11 @@ msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
+msgid "Sync only when I press Sync now"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
 msgid "Join as {0}"
 msgstr ""
 
@@ -1740,11 +1780,6 @@ msgstr ""
 #: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Last sync: {0} changes added, {1} held back."
-msgstr ""
-
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
-msgctxt "Settings"
-msgid "Sync only when I press Sync now"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
@@ -2095,6 +2130,102 @@ msgctxt "Settings"
 msgid "Save reminder preset"
 msgstr ""
 
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Sync server"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid ""
+"Sync your devices through a Flequit server. The people who run the server "
+"can read what is on it, so choose one you trust."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Sync servers are not available on this device yet."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Server address"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Log in to a server"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Continue in your browser. Create an account there if you have none."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Cancel login"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Logged in as {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid ""
+"This device joins the account's user once it is approved. The code is in "
+"Settings > Account."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Log in again"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Sync with the server now"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Stop joining"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Log out of the server"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Last sync: {0} changes added, {1} held back, {2} records sent."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Projects on the server"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid ""
+"Turning a project off deletes it from the server. Your devices keep their "
+"copies."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Keep {0} on the server"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Projects with members cannot sync through the server yet."
+msgstr ""
+
 #: crates/flequit-ui/ui/views/settings/settings-categories.slint
 #: crates/flequit-ui/ui/views/settings/settings-categories.slint
 msgctxt "Settings"
@@ -2125,7 +2256,9 @@ msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/settings-categories.slint
 msgctxt "Settings"
-msgid "Data sync Sync history Failed changes Retry Diagnostics Calendar export"
+msgid ""
+"Data sync Sync history Failed changes Retry Diagnostics Calendar export Sync "
+"server"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/settings-categories.slint

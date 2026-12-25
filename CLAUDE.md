@@ -21,7 +21,7 @@ Checked by `./scripts/check-crate-deps.sh`:
   flequit-infrastructure-* → flequit-infrastructure → flequit-ui → flequit-app`
   (`flequit-platform` depends only on `flequit-types`; `flequit-web` only on `slint`)
 - `flequit-sync` (shared by app and sync server) sits on `flequit-infrastructure-automerge`;
-  `flequit-server` sits on `flequit-sync`. Neither touches UI, core or app storage, and the
+  `flequit-server` and `flequit-infrastructure-remote` sit on `flequit-sync`. None touches UI, core or app storage, and the
   app never depends on `flequit-server`.
 - `#[cfg(target_os / target_arch)]` lives **only inside `flequit-platform`**.
   Platform entry points select by Cargo feature instead.

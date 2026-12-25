@@ -2005,10 +2005,6 @@ msgid "Showing the oldest {0} of {1}."
 msgstr "{1} 件のうち古い {0} 件を表示しています。"
 
 msgctxt "Settings"
-msgid "Data sync Sync history Failed changes Retry Diagnostics Calendar export"
-msgstr "データ同期 同期履歴 失敗した変更 再試行 診断 カレンダー 書き出し"
-
-msgctxt "Settings"
 msgid "Sync history status and failed changes"
 msgstr "同期履歴の状態と失敗した変更"
 
@@ -2988,3 +2984,141 @@ msgstr "カレンダーの名前"
 msgctxt "Settings"
 msgid "Choose a folder and export"
 msgstr "フォルダを選んで書き出す"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "This server address cannot be used. It has to start with https://."
+msgstr "このサーバのアドレスは使えません。https:// で始まるアドレスを入力してください。"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "Could not reach the server. Flequit tries again by itself."
+msgstr "サーバに接続できませんでした。自動でもう一度試します。"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "The login is no longer valid. Log in again."
+msgstr "ログインの有効期限が切れました。もう一度ログインしてください。"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "This device is not approved for the server, or its key was revoked."
+msgstr "この端末はサーバで承認されていないか、鍵が失効しています。"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "This account belongs to another user registered on this device."
+msgstr "このアカウントは、この端末に登録された別のユーザーのものです。"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "Projects with members cannot sync through the server yet."
+msgstr "メンバーのいるプロジェクトは、まだサーバで同期できません。"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "The server did not accept the request."
+msgstr "サーバが要求を受け付けませんでした。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Sync server"
+msgstr "同期サーバ"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid ""
+"Sync your devices through a Flequit server. The people who run the server "
+"can read what is on it, so choose one you trust."
+msgstr "Flequit のサーバを通して端末どうしを同期します。サーバの運営者は載せた内容を読めるため、信頼できるサーバを選んでください。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Sync servers are not available on this device yet."
+msgstr "この端末ではまだ同期サーバを使えません。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Server address"
+msgstr "サーバのアドレス"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Log in to a server"
+msgstr "サーバにログイン"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Continue in your browser. Create an account there if you have none."
+msgstr "ブラウザで続けてください。アカウントが無ければ、そこで作れます。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Cancel login"
+msgstr "ログインをやめる"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Logged in as {0}"
+msgstr "{0} でログイン中"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid ""
+"This device joins the account's user once it is approved. The code is in "
+"Settings > Account."
+msgstr "承認されると、この端末はアカウントのユーザーとして参加します。確認コードは「設定 > アカウント」にあります。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Log in again"
+msgstr "もう一度ログイン"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Sync with the server now"
+msgstr "サーバと今すぐ同期"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Stop joining"
+msgstr "参加をやめる"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Log out of the server"
+msgstr "サーバからログアウト"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Last sync: {0} changes added, {1} held back, {2} records sent."
+msgstr "前回の同期: {0} 件を取り込み、{1} 件を保留し、{2} 件を送りました。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Projects on the server"
+msgstr "サーバに載せるプロジェクト"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid ""
+"Turning a project off deletes it from the server. Your devices keep their "
+"copies."
+msgstr "オフにすると、サーバからプロジェクトを削除します。端末にある分は残ります。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Keep {0} on the server"
+msgstr "{0} をサーバに載せる"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Projects with members cannot sync through the server yet."
+msgstr "メンバーのいるプロジェクトは、まだサーバで同期できません。"
+
+#: crates/flequit-ui/ui/views/settings/settings-categories.slint
+msgctxt "Settings"
+msgid ""
+"Data sync Sync history Failed changes Retry Diagnostics Calendar export Sync "
+"server"
+msgstr "データ同期 同期履歴 失敗した変更 再試行 診断 カレンダー 書き出し 同期サーバ"

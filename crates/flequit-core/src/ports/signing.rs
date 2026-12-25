@@ -13,6 +13,8 @@ use flequit_types::errors::repository_error::RepositoryError;
 pub trait SecretStore: Send + Sync {
     fn read_secret(&self, name: &str) -> Result<Option<Vec<u8>>, String>;
     fn write_secret(&self, name: &str, secret: &[u8]) -> Result<(), String>;
+    /// 無ければ何もせず成功する
+    fn delete_secret(&self, name: &str) -> Result<(), String>;
 }
 
 /// ②の署名の鍵を作った結果

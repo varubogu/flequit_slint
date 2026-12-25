@@ -31,15 +31,32 @@ use flequit_types::errors::repository_error::RepositoryError;
 use super::InfrastructureRepositories;
 use crate::automerge_sync::change::project_document_key;
 use crate::folder_sync::{
-    DeviceRequest, MemberRequestFile, Quarantine, Rebuild, Rebuilder, SyncFolder,
+    DeviceRequest, MemberRequestFile, Quarantine, Rebuild, RebuildMark, Rebuilder, SyncFolder,
     evaluate_key_list, export_document, exported_heads, import_document, members_dir,
     peer_projects, users_in_folder, users_in_profile,
 };
 
-fn not_configured() -> RepositoryError {
-    RepositoryError::ConfigurationError(
-        "folder sync needs both SQLite and Automerge storage".to_string(),
-    )
+pub(super) fn not_configured() -> RepositoryError {
+    RepositoryError::ConfigurationError("sync needs both SQLite and Automerge storage".to_string())
+}
+
+/// 取り込む文書と変更
+pub(super) struct Incoming<'a> {
+    pub user_id: UserId,
+    /// 相手の端末のディレクトリと同じ形のもの
+    pub peers: &'a [PathBuf],
+    /// `peers` の文書に足して確かめる、単独で届いた変更
+    pub loose: &'a HashMap<DocumentType, Vec<Vec<u8>>>,
+    pub include_preferences: bool,
+    pub member_profiles: &'a [UserId],
+    pub skip_projects: &'a HashSet<ProjectId>,
+    pub receive_only: Option<&'a HashSet<ProjectId>>,
+}
+
+impl Incoming<'_> {
+    fn loose(&self, doc_type: &DocumentType) -> &[Vec<u8>] {
+        self.loose.get(doc_type).map_or(&[], Vec::as_slice)
+    }
 }
 
 impl InfrastructureRepositories {
@@ -63,7 +80,9 @@ impl InfrastructureRepositories {
     }
 
     /// 手元の②すべての鍵の一覧と起点
-    async fn key_lists(&self) -> Result<(Vec<KeyList>, HashMap<UserId, String>), RepositoryError> {
+    pub(super) async fn key_lists(
+        &self,
+    ) -> Result<(Vec<KeyList>, HashMap<UserId, String>), RepositoryError> {
         let mut lists = Vec::new();
         let mut roots = HashMap::new();
         for user in self.users.find_all().await? {
@@ -77,7 +96,10 @@ impl InfrastructureRepositories {
         Ok((lists, roots))
     }
 
-    async fn document(&self, doc_type: &DocumentType) -> Result<Document, RepositoryError> {
+    pub(super) async fn document(
+        &self,
+        doc_type: &DocumentType,
+    ) -> Result<Document, RepositoryError> {
         let documents = self
             .unified_manager
             .document_manager()
@@ -147,9 +169,10 @@ impl InfrastructureRepositories {
     }
 
     /// 起点を知らない②のプロフィールを、`folders` から `root` で確かめて取り込む
-    async fn import_profile(
+    pub(super) async fn import_profile(
         &self,
         folders: &[PathBuf],
+        loose: &[Vec<u8>],
         user_id: &UserId,
         root: &str,
     ) -> Result<bool, RepositoryError> {
@@ -167,11 +190,9 @@ impl InfrastructureRepositories {
             return Ok(false);
         }
         let roots = HashMap::from([(*user_id, root.to_string())]);
-        import_document(&documents, &profile, folders, &[], &roots).await?;
-        Ok(matches!(
-            self.rebuilder()?.profile(user_id).await?,
-            Rebuild::Done
-        ))
+        import_document(&documents, &profile, folders, loose, &[], &roots).await?;
+        let rebuild = self.rebuilder()?.profile(user_id).await?;
+        self.note(&mut FolderSyncReport::default(), &profile, rebuild)
     }
 
     /// 確かめ終えた文書にある起点のうち、手元で知らない②のものを取り込む。取り込めた人数を返す。
@@ -192,7 +213,7 @@ impl InfrastructureRepositories {
             if entry.user_id != *me
                 && !known.contains_key(&entry.user_id)
                 && self
-                    .import_profile(folders, &entry.user_id, &entry.root)
+                    .import_profile(folders, &[], &entry.user_id, &entry.root)
                     .await?
             {
                 learned += 1;
@@ -200,22 +221,179 @@ impl InfrastructureRepositories {
         }
         Ok(learned)
     }
+
+    /// 届いた文書と変更を、プロフィール → 個人設定 → メンバーのプロフィール → プロジェクトの順に
+    /// 確かめて取り込み、SQLite を作り直す
+    pub(super) async fn import_peers(
+        &self,
+        incoming: &Incoming<'_>,
+        report: &mut FolderSyncReport,
+    ) -> Result<(), RepositoryError> {
+        let documents = self
+            .unified_manager
+            .document_manager()
+            .ok_or_else(not_configured)?
+            .clone();
+        let peers = incoming.peers;
+        let rebuilder = self.rebuilder()?;
+
+        // プロフィールを先に取り込む（承認された鍵を、続く文書の確認に使うため）
+        let (lists, roots) = self.key_lists().await?;
+        let profile = DocumentType::Profile(incoming.user_id);
+        let (applied, quarantined) = import_document(
+            &documents,
+            &profile,
+            peers,
+            incoming.loose(&profile),
+            &lists,
+            &roots,
+        )
+        .await?;
+        report.applied_changes += applied;
+        report.quarantined_changes += quarantined;
+        if self.is_stale(&profile)
+            && self.note(
+                report,
+                &profile,
+                rebuilder.profile(&incoming.user_id).await?,
+            )?
+        {
+            report.user_rebuilt = true;
+        }
+
+        // 個人設定。自分の他の端末が知っている起点を、メンバーのプロフィールより先に受け取る
+        let preferences = DocumentType::Preferences(incoming.user_id);
+        let profile_folders: Vec<PathBuf> = peers
+            .iter()
+            .flat_map(|peer| [peer.clone(), members_dir(peer)])
+            .collect();
+        if incoming.include_preferences {
+            let (lists, roots) = self.key_lists().await?;
+            let (applied, quarantined) = import_document(
+                &documents,
+                &preferences,
+                peers,
+                incoming.loose(&preferences),
+                &lists,
+                &roots,
+            )
+            .await?;
+            report.applied_changes += applied;
+            report.quarantined_changes += quarantined;
+            let document = self.document(&preferences).await?;
+            self.learn_roots(&document, &profile_folders, &incoming.user_id)
+                .await?;
+        }
+
+        // メンバーのプロフィール（鍵の一覧）。起点は承認・参加のときに手元へ入れたもの
+        for member in incoming.member_profiles {
+            if *member == incoming.user_id {
+                continue;
+            }
+            let (lists, roots) = self.key_lists().await?;
+            if !roots.contains_key(member) {
+                continue;
+            }
+            let doc_type = DocumentType::Profile(*member);
+            let (applied, quarantined) = import_document(
+                &documents,
+                &doc_type,
+                &profile_folders,
+                incoming.loose(&doc_type),
+                &lists,
+                &roots,
+            )
+            .await?;
+            report.applied_changes += applied;
+            report.quarantined_changes += quarantined;
+            if self.is_stale(&doc_type) {
+                self.note(report, &doc_type, rebuilder.profile(member).await?)?;
+            }
+        }
+
+        let mut found = peer_projects(peers)?;
+        found.extend(RebuildMark::projects(
+            self.automerge_dir().ok_or_else(not_configured)?,
+        )?);
+        let mut projects: Vec<_> = found
+            .into_iter()
+            .filter(|id| !incoming.skip_projects.contains(id))
+            .filter(|id| incoming.receive_only.is_none_or(|only| only.contains(id)))
+            .collect();
+        projects.sort();
+        for project_id in projects {
+            let doc_type = DocumentType::Project(project_id);
+            let mut total = 0;
+            // 取り込んだ文書で新しいメンバーの起点を知ったら、その人の変更を確かめ直す。
+            // 1 回ごとに知っている②が増えるので、いつか止まる
+            let held = loop {
+                let (lists, roots) = self.key_lists().await?;
+                let (applied, quarantined) = import_document(
+                    &documents,
+                    &doc_type,
+                    peers,
+                    incoming.loose(&doc_type),
+                    &lists,
+                    &roots,
+                )
+                .await?;
+                total += applied;
+                let document = self.document(&doc_type).await?;
+                let learned = self
+                    .learn_roots(&document, &profile_folders, &incoming.user_id)
+                    .await?;
+                if learned == 0 {
+                    break quarantined;
+                }
+            };
+            report.applied_changes += total;
+            report.quarantined_changes += held;
+            if self.is_stale(&doc_type)
+                && self.note(report, &doc_type, rebuilder.project(&project_id).await?)?
+            {
+                report.rebuilt_projects.push(project_id);
+            }
+        }
+
+        // タグのピン留めはタグが要るので、プロジェクトの後に作り直す
+        if incoming.include_preferences
+            && self.is_stale(&preferences)
+            && self.note(
+                report,
+                &preferences,
+                rebuilder.preferences(&incoming.user_id).await?,
+            )?
+        {
+            report.user_rebuilt = true;
+        }
+        Ok(())
+    }
+
+    /// 取り込んだ内容で、まだ SQLite を作り直していない文書か
+    fn is_stale(&self, doc_type: &DocumentType) -> bool {
+        self.automerge_dir()
+            .is_some_and(|dir| RebuildMark::new(dir, doc_type).is_set())
+    }
+
+    /// 作り直しの結果を記録する。作り直せたら `true`
+    fn note(
+        &self,
+        report: &mut FolderSyncReport,
+        doc_type: &DocumentType,
+        rebuild: Rebuild,
+    ) -> Result<bool, RepositoryError> {
+        if rebuild == Rebuild::Interrupted {
+            report.interrupted = true;
+            return Ok(false);
+        }
+        RebuildMark::new(self.automerge_dir().ok_or_else(not_configured)?, doc_type).clear()?;
+        Ok(rebuild == Rebuild::Done)
+    }
 }
 
 async fn project_owner(document: &Document) -> Result<Option<UserId>, RepositoryError> {
     let owner: Option<Option<UserId>> = document.load_data("owner_id").await?;
     Ok(owner.flatten())
-}
-
-fn note(report: &mut FolderSyncReport, rebuild: Rebuild) -> bool {
-    match rebuild {
-        Rebuild::Done => true,
-        Rebuild::Interrupted => {
-            report.interrupted = true;
-            false
-        }
-        Rebuild::Missing => false,
-    }
 }
 
 #[async_trait]
@@ -301,99 +479,19 @@ impl FolderSyncPort for InfrastructureRepositories {
         if peers.is_empty() {
             return Ok(report);
         }
-        let rebuilder = self.rebuilder()?;
-
-        // プロフィールを先に取り込む（承認された鍵を、続く文書の確認に使うため）
-        let (lists, roots) = self.key_lists().await?;
-        let profile = DocumentType::Profile(request.user_id);
-        let (applied, quarantined) =
-            import_document(&documents, &profile, &peers, &lists, &roots).await?;
-        report.applied_changes += applied;
-        report.quarantined_changes += quarantined;
-        if applied > 0 && note(&mut report, rebuilder.profile(&request.user_id).await?) {
-            report.user_rebuilt = true;
-        }
-
-        // 個人設定。自分の他の端末が知っている起点を、メンバーのプロフィールより先に受け取る
-        let preferences = DocumentType::Preferences(request.user_id);
-        let mut preferences_applied = 0;
-        let profile_folders: Vec<PathBuf> = peers
-            .iter()
-            .flat_map(|peer| [peer.clone(), members_dir(peer)])
-            .collect();
-        if request.include_preferences {
-            let (lists, roots) = self.key_lists().await?;
-            let (applied, quarantined) =
-                import_document(&documents, &preferences, &peers, &lists, &roots).await?;
-            preferences_applied = applied;
-            report.applied_changes += applied;
-            report.quarantined_changes += quarantined;
-            let document = self.document(&preferences).await?;
-            self.learn_roots(&document, &profile_folders, &request.user_id)
-                .await?;
-        }
-
-        // メンバーのプロフィール（鍵の一覧）。起点は承認・参加のときに手元へ入れたもの
-        for member in &request.member_profiles {
-            if *member == request.user_id {
-                continue;
-            }
-            let (lists, roots) = self.key_lists().await?;
-            if !roots.contains_key(member) {
-                continue;
-            }
-            let doc_type = DocumentType::Profile(*member);
-            let (applied, quarantined) =
-                import_document(&documents, &doc_type, &profile_folders, &lists, &roots).await?;
-            report.applied_changes += applied;
-            report.quarantined_changes += quarantined;
-            if applied > 0 {
-                note(&mut report, rebuilder.profile(member).await?);
-            }
-        }
-
-        let mut projects: Vec<_> = peer_projects(&peers)?
-            .into_iter()
-            .filter(|id| !request.skip_projects.contains(id))
-            .filter(|id| {
-                request
-                    .receive_only
-                    .as_ref()
-                    .is_none_or(|only| only.contains(id))
-            })
-            .collect();
-        projects.sort();
-        for project_id in projects {
-            let doc_type = DocumentType::Project(project_id);
-            let mut total = 0;
-            // 取り込んだ文書で新しいメンバーの起点を知ったら、その人の変更を確かめ直す。
-            // 1 回ごとに知っている②が増えるので、いつか止まる
-            let held = loop {
-                let (lists, roots) = self.key_lists().await?;
-                let (applied, quarantined) =
-                    import_document(&documents, &doc_type, &peers, &lists, &roots).await?;
-                total += applied;
-                let document = self.document(&doc_type).await?;
-                let learned = self
-                    .learn_roots(&document, &profile_folders, &request.user_id)
-                    .await?;
-                if learned == 0 {
-                    break quarantined;
-                }
-            };
-            report.applied_changes += total;
-            report.quarantined_changes += held;
-            if total > 0 && note(&mut report, rebuilder.project(&project_id).await?) {
-                report.rebuilt_projects.push(project_id);
-            }
-        }
-
-        // タグのピン留めはタグが要るので、プロジェクトの後に作り直す
-        if preferences_applied > 0
-            && note(&mut report, rebuilder.preferences(&request.user_id).await?)
-        {
-            report.user_rebuilt = true;
-        }
+        self.import_peers(
+            &Incoming {
+                user_id: request.user_id,
+                peers: &peers,
+                loose: &HashMap::new(),
+                include_preferences: request.include_preferences,
+                member_profiles: &request.member_profiles,
+                skip_projects: &request.skip_projects,
+                receive_only: request.receive_only.as_ref(),
+            },
+            &mut report,
+        )
+        .await?;
         Ok(report)
     }
 
@@ -439,7 +537,7 @@ impl FolderSyncPort for InfrastructureRepositories {
             // フォルダの起点が、招待や依頼で知らされた起点と違う（なりすまし）
             return Ok(false);
         }
-        self.import_profile(&peers, user_id, &root).await
+        self.import_profile(&peers, &[], user_id, &root).await
     }
 
     fn write_device_request(
@@ -692,7 +790,15 @@ impl FolderSyncPort for InfrastructureRepositories {
 
     fn discard_quarantined(&self) -> Result<(), RepositoryError> {
         match self.unified_manager.automerge_dir() {
-            Some(dir) => Quarantine::discard_all(dir),
+            Some(dir) => {
+                // サーバの荷は 1 度しか受け取らないので、破棄した文書の分をもう一度受け取らせる
+                let documents = Quarantine::list_all(dir)?
+                    .into_iter()
+                    .map(|entry| entry.document)
+                    .collect();
+                super::server_sync::forget_received(dir, &documents)?;
+                Quarantine::discard_all(dir)
+            }
             None => Ok(()),
         }
     }

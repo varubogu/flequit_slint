@@ -35,8 +35,9 @@ flequit-platform (横断: flequit-types のみに依存)
 | --- | --- |
 | `flequit-app` | `flequit-ui`, `flequit-infrastructure`, `flequit-settings`, `flequit-platform` |
 | `flequit-ui` | `flequit-core`, `flequit-infrastructure`, `flequit-platform`, `flequit-model`, `flequit-types` |
-| `flequit-infrastructure` | `flequit-infrastructure-*`, `flequit-core`, `flequit-repository`, `flequit-model`, `flequit-types` |
+| `flequit-infrastructure` | `flequit-infrastructure-*`, `flequit-sync`, `flequit-core`, `flequit-repository`, `flequit-model`, `flequit-types` |
 | `flequit-infrastructure-*` | `flequit-repository`, `flequit-model`, `flequit-types`, `flequit-platform` |
+| `flequit-infrastructure-remote` | `flequit-sync` |
 | `flequit-sync` | `flequit-infrastructure-automerge`, `flequit-model`, `flequit-types` |
 | `flequit-server` | `flequit-sync`, `flequit-infrastructure-automerge`, `flequit-model`, `flequit-types` |
 | `flequit-core` | `flequit-repository`, `flequit-model`, `flequit-types` |

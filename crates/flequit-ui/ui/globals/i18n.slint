@@ -178,6 +178,13 @@ export global I18n {
             : code == "notification.permission-denied" ? @tr("Error" => "Notification permission is required for reminders.")
             : code == "notification.permission-failed" ? @tr("Error" => "Could not request notification permission.")
             : code == "notification.schedule-failed" ? @tr("Error" => "The reminder was saved, but the notification could not be scheduled.")
+            : code == "server.bad-address" ? @tr("Error" => "This server address cannot be used. It has to start with https://.")
+            : code == "server.unreachable" ? @tr("Error" => "Could not reach the server. Flequit tries again by itself.")
+            : code == "server.login-required" ? @tr("Error" => "The login is no longer valid. Log in again.")
+            : code == "server.not-approved" ? @tr("Error" => "This device is not approved for the server, or its key was revoked.")
+            : code == "server.other-user" ? @tr("Error" => "This account belongs to another user registered on this device.")
+            : code == "server.shared-project" ? @tr("Error" => "Projects with members cannot sync through the server yet.")
+            : code == "server.refused" ? @tr("Error" => "The server did not accept the request.")
             : code == "" ? ""
             : @tr("Error" => "Something went wrong.");
     }

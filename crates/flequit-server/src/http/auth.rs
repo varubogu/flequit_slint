@@ -3,12 +3,29 @@
 use axum::extract::{FromRequestParts, Path, State};
 use axum::http::header;
 use axum::http::request::Parts;
-use serde::{Deserialize, Serialize};
+use flequit_sync::Principal;
+use flequit_sync::api::{Done, RevokeRequest, TokenRequest, Tokens};
+use serde::Serialize;
 use uuid::Uuid;
 
 use super::error::ApiError;
-use super::{App, Body, Done, Reply, reply, token};
-use crate::store::{IssuedTokens, Session};
+use super::{App, Body, Reply, reply, token};
+use crate::store::{IssuedTokens, Session, StoreError};
+
+/// ログインしていて、②の鍵の一覧で認められている端末。置き場を読み書きできるのはこれだけ
+pub struct Approved(pub Principal);
+
+impl FromRequestParts<App> for Approved {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &App) -> Result<Self, ApiError> {
+        let LoggedIn(session) = LoggedIn::from_request_parts(parts, state).await?;
+        match session.principal {
+            Some(principal) if session.is_approved => Ok(Self(principal)),
+            _ => Err(StoreError::DeviceNotApproved.into()),
+        }
+    }
+}
 
 /// ログインしている端末。アクセストークンが正しく、セッションが続いていることを要求ごとに確かめる
 ///
@@ -50,21 +67,6 @@ pub async fn methods() -> Reply<Methods> {
     })
 }
 
-#[derive(Deserialize)]
-#[serde(tag = "grant_type", rename_all = "snake_case")]
-pub enum TokenRequest {
-    AuthorizationCode { code: String, code_verifier: String },
-    RefreshToken { refresh_token: String },
-}
-
-#[derive(Serialize)]
-pub struct Tokens {
-    access_token: String,
-    refresh_token: String,
-    expires_in: u64,
-    user_id: Option<String>,
-}
-
 pub async fn token(
     State(App(app)): State<App>,
     Body(request): Body<TokenRequest>,
@@ -89,11 +91,6 @@ pub async fn token(
         expires_in: token::LIFETIME,
         user_id: session.principal.map(|principal| principal.user.as_str()),
     })
-}
-
-#[derive(Deserialize)]
-pub struct RevokeRequest {
-    refresh_token: String,
 }
 
 pub async fn revoke(

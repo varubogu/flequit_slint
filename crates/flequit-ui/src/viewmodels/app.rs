@@ -546,6 +546,7 @@ where
         ui.set_self_update(caps.has(Capability::SelfUpdate));
         ui.set_font_enumeration(caps.has(Capability::FontEnumeration));
         ui.set_credential_store(caps.has(Capability::CredentialStore));
+        ui.set_browser_login(caps.has(Capability::BrowserLogin));
     }
 
     /// Publishes the settings-backed due-date filter buttons.
