@@ -36,6 +36,14 @@
 
 ## 暗号化
 
+サーバの中身の扱い（2026-12-25 ユーザー決定）:
+
+- サーバが中身を読める方式と読めない方式の両方を用意し、サーバの設定ファイルで選べる
+- 途中で変えたときの変換は裏で行い、新旧に差が無いことと、移行中に登録されたデータも反映されることを自動で確かめる
+- 準備が終わった後、運営者の命令で切り替える。停止時間は極力無くす
+
+設計は [`server-content-modes.md`](../design/data/server-content-modes.md)。
+
 全 Automerge ドキュメントを暗号化状態で保存する。
 鍵管理・アクセス制御・失効の設計は
 [`../design/data/data-security.md`](../design/data/data-security.md) を参照。
@@ -47,5 +55,5 @@
   扱い、保存形式は Automerge のままとする。
   タスク 1 件につき 1 JSON ファイルを置く旧設計（Svelte 版）は採用しない。
   `architecture.md` に将来の選択肢として記載があるのみで、着手予定はない
-- 同期の粒度・起動契機、複数同期先の失敗時の扱いは未設計。認証方式は
-  [`authentication.md`](../design/data/authentication.md) で決めた
+- 同期の粒度・起動契機、複数同期先の失敗時の扱いは [`server-sync.md`](../design/data/server-sync.md)、
+  認証方式は [`authentication.md`](../design/data/authentication.md) で決めた

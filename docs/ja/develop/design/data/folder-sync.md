@@ -220,7 +220,6 @@
 - 前の所有者や外されたメンバーが、古い時点に依存する変更をわざと作ったとき。判定は依存先の時点で行うため、
   認められてしまう（端末ごとに結果が食い違わないよう、手元の時点では拒まない）
 - 所有者が、メンバーの偽の起点を伝えたとき。その人をまだ知らない端末は、最初に知った起点として信用する
-- サーバとの同期
 
 ## 関連
 
@@ -228,3 +227,4 @@
 - [`authentication.md`](./authentication.md): アカウントと鍵の考え方
 - [`automerge-sync-queue.md`](./automerge-sync-queue.md): SQLite から Automerge への反映
 - [`storage-targets.md`](./storage-targets.md): 保存先の構成
+- [`server-sync.md`](./server-sync.md): サーバによる同期

@@ -1,16 +1,16 @@
 # Web API 設計書
 
-Flequit の同期サーバ (将来実装) の API 設計。現状はローカル完結 (SQLite + Automerge) で動作しており、本書は将来 Web 同期を実装する際の指針。
+Flequit の同期サーバ（設計のみ / 実装未着手）の API の一覧。同期の仕組みは [`../data/server-sync.md`](../data/server-sync.md)。
 
 ## 1. 基本設計
 
 | 項目 | 内容 |
 | --- | --- |
 | 形式 | RESTful API |
-| 通信 | JSON |
+| 通信 | JSON（荷の送受信だけ CBOR） |
 | プロトコル | HTTPS |
 | 認証 | Bearer (JWT)。取得方法は [`../data/authentication.md`](../data/authentication.md) |
-| ベース URL | `https://api.flequit.com` |
+| ベース URL | サーバごと（セルフホストするため決まった URL は無い） |
 | バージョニング | パスプレフィックス `/v1` |
 | リソースパス | `/{resource}` |
 
@@ -52,10 +52,30 @@ Web ではリフレッシュトークンを `HttpOnly` のクッキーで受け�
 
 ## 3. 同期 API
 
+送受信の単位（荷）、置き場、アクセスの一覧、判定の決まりは [`../data/server-sync.md`](../data/server-sync.md) を参照。
+同期の本体はバイナリの荷を含むため、`items` の送受信だけは JSON ではなく CBOR（`application/cbor`）にする。
+
 | エンドポイント | 説明 | 主リクエスト | 主レスポンス |
 | --- | --- | --- | --- |
-| `POST /v1/sync/tasks` | タスク同期 (差分送受信) | `last_sync_timestamp`, `changes[{ id, type, timestamp, data }]` (type は create/update/delete) | `sync_timestamp`, `changes[]`, `conflicts[{ id, server_version, client_version }]` |
-| `GET /v1/sync/status` | 同期状態確認 | - | `last_sync_timestamp`, `pending_changes` |
+| `GET /v1/server` | サーバの情報（ログイン不要） | - | 対応する同期の形式の版, 新しい置き場の方式, 登録の受け付け, 上限 |
+| `POST /v1/users/challenge` | ②を結び付けるための一度きりの値 | - | `nonce` |
+| `POST /v1/users/link` | ②と端末鍵を結び付ける | 鍵の一覧, `nonce` への署名 | `user_id`, 承認済みか |
+| `GET /v1/users/{user_id}/{root}/keys` | ②の鍵の一覧（共有相手・参加の依頼の相手だけ） | - | 鍵の項目 |
+| `POST /v1/users/me/keys` | 鍵の追加・失効の項目を足す | 鍵の項目 | - |
+| `GET` `POST` `DELETE /v1/device-requests` | 端末の承認の依頼 | 公開鍵, 端末名 | 依頼の一覧 |
+| `POST /v1/spaces` | 置き場を作る | 文書 ID, 種類 | `space_id` |
+| `POST /v1/sync/status` | 読める置き場の様子をまとめて聞く | - | 置き場ごとの最後の通し番号, 鍵ごとの最後の連番, 一覧の連番, 方式, 頼まれている準備 |
+| `GET /v1/spaces/{id}/items?after={番号}` | 荷を受け取る | - | 荷の並び, 続きがあるか |
+| `POST /v1/spaces/{id}/items` | 荷を送る | 荷の並び | 荷ごとの結果（通し番号 / 拒んだ理由） |
+| `GET` `POST /v1/spaces/{id}/access` | アクセスの一覧 | 一覧, 新しい世代の鍵の包み | 一覧の履歴 |
+| `POST /v1/spaces/{id}/leave` | 退出 | 退出の変更の荷 | - |
+| `GET` `POST` `DELETE /v1/spaces/{id}/member-requests` | 参加の依頼 | 起点, 表示名 | 依頼の一覧 |
+| `GET` `POST /v1/spaces/{id}/key-wraps` | 自分の端末あての鍵の包み | 受け取り鍵ごとの包み | 包み |
+| `POST /v1/spaces/{id}/mode-change` | 方式の変更のための所有者の準備と、開けたことの報告 | 鍵, 新しい一覧 / 署名付きの報告 | - |
+
+- 荷を送る要求は、一部だけ受け付けることがある。拒んだ荷より後の、同じ鍵の荷も拒む（連番が続かないため）
+- 読めない置き場と存在しない置き場は区別せず、どちらも 404 を返す
+- 承認されていない端末が使えるのは、認証、②の結び付け、自分の鍵の一覧、端末の承認の依頼だけ
 
 ## 4. エラー処理
 
@@ -66,8 +86,16 @@ Web ではリフレッシュトークンを `HttpOnly` のクッキーで受け�
 | 認証 | `AUTH_001` | 認証情報が無効 |
 | 認証 | `AUTH_002` | トークンの有効期限切れ |
 | 認証 | `AUTH_003` | リフレッシュトークンの再使用を検知（セッションを失効） |
-| 同期 | `SYNC_001` | 同期の競合 |
-| 同期 | `SYNC_002` | 無効なタイムスタンプ |
+| 認証 | `AUTH_004` | 端末が承認されていない |
+| 同期 | `SYNC_001` | 記録の連番が続かない（足りない荷から送り直す） |
+| 同期 | `SYNC_002` | 同じ連番に違う記録がある |
+| 同期 | `SYNC_003` | 署名か鍵が無効 |
+| 同期 | `SYNC_004` | 書ける役割でない |
+| 同期 | `SYNC_005` | 置き場の方式が変わった（封を付け外しして送り直す） |
+| 同期 | `SYNC_006` | 鍵の世代が古い（新しい鍵で封じ直す） |
+| 同期 | `SYNC_007` | アクセスの一覧が古い（取り込んで作り直す） |
+| 同期 | `SYNC_008` | 同期の形式の版が合わない |
+| 同期 | `SYNC_009` | 保存量の上限を超えた |
 | 一般 | `GENERAL_001` | サーバーエラー |
 | 一般 | `GENERAL_002` | 無効なリクエスト |
 
