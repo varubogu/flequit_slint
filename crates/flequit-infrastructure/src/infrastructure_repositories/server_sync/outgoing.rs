@@ -8,8 +8,8 @@ use flequit_infrastructure_automerge::signatures::{
     ChangeHash, KeyList, RecordKind, SignatureLog, SignatureRecord, signatures_dir, valid_prefix,
 };
 use flequit_model::types::id_types::UserId;
-use flequit_sync::Item;
 use flequit_sync::api::WireItem;
+use flequit_sync::{Item, KeyRing};
 use flequit_types::errors::repository_error::RepositoryError;
 
 /// 1 度の要求で送る本体の量の目安と、荷の数の上限
@@ -19,7 +19,7 @@ const BATCH_ITEMS: usize = 200;
 /// サーバに送る荷
 #[derive(Default)]
 pub(super) struct Missing {
-    pub items: Vec<WireItem>,
+    pub items: Vec<Item>,
     /// 荷に署名した鍵の持ち主
     pub signers: HashSet<UserId>,
 }
@@ -81,9 +81,9 @@ pub(super) fn missing_items(
                 break;
             };
             missing.signers.insert(user);
-            missing.items.push(WireItem::new(
-                &Item::readable(record, &changes).map_err(failed)?,
-            ));
+            missing
+                .items
+                .push(Item::readable(record, &changes).map_err(failed)?);
         }
     }
     Ok(missing)
@@ -104,6 +104,19 @@ fn adopted(
         .changes_after(&[])
         .into_iter()
         .filter(|hash| !later.contains(hash) && !carried.contains(hash))
+        .collect()
+}
+
+/// 送る形にする。`ring` があれば、今の世代の鍵で封をする
+pub(super) fn to_wire(items: Vec<Item>, ring: Option<&KeyRing>) -> Vec<WireItem> {
+    items
+        .into_iter()
+        .map(|item| {
+            WireItem::new(&match ring {
+                Some(ring) => ring.seal(item),
+                None => item,
+            })
+        })
         .collect()
 }
 

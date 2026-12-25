@@ -155,6 +155,7 @@ entity!(refresh_token, "refresh_tokens", {
 entity!(device_request, "device_requests", {
     #[sea_orm(primary_key, auto_increment = false)]
     session_id: Uuid,
+    receive_key: String,
     created_at: i64,
 });
 
@@ -162,6 +163,22 @@ entity!(server_secret, "server_secrets", {
     #[sea_orm(primary_key, auto_increment = false)]
     name: String,
     value: Vec<u8>,
+});
+
+entity!(key_wrap, "key_wraps", {
+    #[sea_orm(primary_key, auto_increment = false)]
+    space_id: Uuid,
+    #[sea_orm(primary_key, auto_increment = false)]
+    recipient: Vec<u8>,
+    wrap: Vec<u8>,
+});
+
+entity!(previous_key, "previous_keys", {
+    #[sea_orm(primary_key, auto_increment = false)]
+    space_id: Uuid,
+    #[sea_orm(primary_key, auto_increment = false)]
+    epoch: i64,
+    sealed: Vec<u8>,
 });
 
 entity!(member_request, "member_requests", {

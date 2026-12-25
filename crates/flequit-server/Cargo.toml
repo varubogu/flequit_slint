@@ -30,7 +30,7 @@ flequit-sync.workspace = true
 # picked so that they switch nothing on there: otherwise `cargo test --workspace`
 # and `cargo run -p flequit-app` build the shared crates, and all above, twice.
 # `./scripts/check-crate-deps.sh` compares the two.
-aes-gcm = { version = "0.10", default-features = false, features = ["aes", "alloc"] }
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
 argon2 = { version = "0.5", default-features = false, features = ["alloc", "password-hash"] }
 async-trait.workspace = true
 axum = { version = "0.8", default-features = false, features = ["form", "http1", "json", "query", "tokio", "tracing"] }

@@ -13,6 +13,7 @@ mod members;
 mod migration;
 mod principals;
 mod sessions;
+mod space_keys;
 mod spaces;
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -32,6 +33,7 @@ pub use error::StoreError;
 pub use items::{ItemPage, PageLimit, PushOutcome, RejectReason, StoredItem};
 pub use members::MemberRequest;
 pub use sessions::{IssuedTokens, REFRESH_TOKEN_LIFETIME, Session, SessionSummary};
+pub use space_keys::{NewKeys, SpaceKeys};
 pub use spaces::SpaceStatus;
 
 use flequit_infrastructure_automerge::signatures::SecretKey;

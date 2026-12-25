@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use flequit_sync::api::Tokens;
+use flequit_sync::api::{ServerInfo, Tokens};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -23,6 +23,7 @@ const HEAD_LIMIT: usize = 16 * 1024;
 #[derive(Debug)]
 pub struct LoginAttempt {
     client: Client,
+    info: ServerInfo,
     listener: TcpListener,
     verifier: String,
     state: String,
@@ -36,7 +37,7 @@ impl LoginAttempt {
         device_id: Uuid,
         device_name: &str,
     ) -> Result<Self, RemoteError> {
-        client.check_server().await?;
+        let info = client.check_server().await?;
         let listener = TcpListener::bind(("127.0.0.1", 0))
             .await
             .map_err(|e| RemoteError::Unreachable(format!("login callback: {e}")))?;
@@ -59,11 +60,17 @@ impl LoginAttempt {
             .append_pair("device_name", device_name);
         Ok(Self {
             client,
+            info,
             listener,
             verifier,
             state,
             page,
         })
+    }
+
+    /// ログインする先のサーバ
+    pub fn server_info(&self) -> &ServerInfo {
+        &self.info
     }
 
     /// ブラウザで開く URL

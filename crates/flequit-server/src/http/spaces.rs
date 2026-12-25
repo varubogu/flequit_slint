@@ -3,17 +3,18 @@
 use axum::extract::{Path, Query, State};
 use flequit_infrastructure_automerge::signatures::SignedDocumentId;
 use flequit_sync::api::{
-    AccessLists, CreateSpace, CreatedSpace, Done, PushItems, PushResult, PushResults, PutAccess,
-    ReceivedItem, ReceivedItems, SpaceSummary, SyncStatus, WireItem,
+    AccessLists, AddKeyWraps, CreateSpace, CreatedSpace, Done, PushItems, PushResult, PushResults,
+    PutAccess, ReceivedItem, ReceivedItems, SpaceKeys, SpaceSummary, SyncStatus, WireItem,
+    WireKeyWrap, WirePreviousKey,
 };
-use flequit_sync::{AccessList, Item, SpaceId, SyncError};
+use flequit_sync::{AccessList, Item, KeyWrap, SpaceId, SyncError};
 use serde::Deserialize;
 use uuid::Uuid;
 
 use super::auth::Approved;
 use super::error::ApiError;
 use super::{App, Body, Reply, reply};
-use crate::store::{PageLimit, PushOutcome, RejectReason, SpaceStatus, StoreError};
+use crate::store::{NewKeys, PageLimit, PushOutcome, RejectReason, SpaceStatus, StoreError};
 
 pub async fn status(State(App(app)): State<App>, Approved(actor): Approved) -> Reply<SyncStatus> {
     let spaces = app.store.status(&actor).await?;
@@ -38,6 +39,7 @@ fn summary(space: SpaceStatus) -> SpaceSummary {
             .map(|(key, seq)| (key.to_hex(), seq))
             .collect(),
         member_requests: space.member_requests,
+        are_keys_due: space.are_keys_due,
     }
 }
 
@@ -48,8 +50,14 @@ pub async fn create(
 ) -> Reply<CreatedSpace> {
     let doc = SignedDocumentId::from_hex(&request.doc)
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    if request.mode != app.content {
+        return Err(StoreError::OtherMode.into());
+    }
     reply(CreatedSpace {
-        space_id: app.store.create_space(&actor, doc, request.kind).await?,
+        space_id: app
+            .store
+            .create_space(&actor, doc, request.kind, request.mode)
+            .await?,
     })
 }
 
@@ -141,6 +149,7 @@ fn name(reason: &RejectReason) -> &'static str {
         RejectReason::BadSignature => "bad_signature",
         RejectReason::NotAWriter => "not_a_writer",
         RejectReason::WrongMode => "wrong_mode",
+        RejectReason::OldKey => "old_key",
         RejectReason::Malformed(_) => "malformed",
     }
 }
@@ -180,6 +189,50 @@ pub async fn put_access(
             "the access list is for another space",
         ));
     }
-    app.store.put_access(&actor, &list).await?;
+    let keys = request
+        .keys
+        .map(|keys| {
+            Ok(NewKeys {
+                previous: keys
+                    .previous
+                    .as_ref()
+                    .map(WirePreviousKey::parse)
+                    .transpose()?,
+                wraps: parse_wraps(&keys.wraps)?,
+            })
+        })
+        .transpose()
+        .map_err(|e: SyncError| ApiError::bad_request(e.to_string()))?;
+    app.store.put_access(&actor, &list, keys.as_ref()).await?;
+    reply(Done {})
+}
+
+fn parse_wraps(wraps: &[WireKeyWrap]) -> Result<Vec<KeyWrap>, SyncError> {
+    wraps.iter().map(WireKeyWrap::parse).collect()
+}
+
+pub async fn key_wraps(
+    State(App(app)): State<App>,
+    Approved(actor): Approved,
+    Path(id): Path<Uuid>,
+) -> Reply<SpaceKeys> {
+    let keys = app.store.space_keys(&actor, SpaceId(id)).await?;
+    reply(SpaceKeys {
+        epoch: keys.epoch,
+        previous: keys.previous.iter().map(WirePreviousKey::new).collect(),
+        wraps: keys.wraps.iter().map(WireKeyWrap::new).collect(),
+    })
+}
+
+pub async fn add_key_wraps(
+    State(App(app)): State<App>,
+    Approved(actor): Approved,
+    Path(id): Path<Uuid>,
+    Body(request): Body<AddKeyWraps>,
+) -> Reply<Done> {
+    let wraps = parse_wraps(&request.wraps).map_err(|e| ApiError::bad_request(e.to_string()))?;
+    app.store
+        .add_key_wraps(&actor, SpaceId(id), request.epoch, &wraps)
+        .await?;
     reply(Done {})
 }

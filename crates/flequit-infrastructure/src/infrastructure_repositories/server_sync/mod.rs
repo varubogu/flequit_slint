@@ -6,6 +6,7 @@
 //! 設計: `docs/ja/develop/design/data/server-sync.md`
 
 mod incoming;
+mod keys;
 mod outgoing;
 mod run;
 mod session;
@@ -22,16 +23,17 @@ use flequit_core::ports::server_sync::{
     PendingJoin, ServerAccount, ServerConnection, ServerDeviceRequest, ServerIdentity,
     ServerSyncError, ServerSyncPort, ServerSyncReport,
 };
-use flequit_core::ports::signing::{SecretStore, device_key_secret_name};
+use flequit_core::ports::signing::SecretStore;
 use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
-use flequit_infrastructure_automerge::signatures::{
-    KeyEntry, KeyEntryOp, KeyId, SecretKey, SignedDocumentId,
-};
+use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyEntryOp, KeyId, SignedDocumentId};
 use flequit_model::types::id_types::{DeviceId, ProjectId, UserId};
 use flequit_model::types::project_types::MemberRole;
-use flequit_sync::api::{CreateSpace, Keys, LinkRequest, Me, PutAccess, SpaceSummary, SyncStatus};
+use flequit_sync::api::{
+    AskForApproval, CreateSpace, Keys, LinkRequest, Me, SpaceSummary, SyncStatus,
+};
 use flequit_sync::{
-    AccessList, AccessListDraft, ContentMode, DocumentKind, LinkProof, Principal, SpaceId,
+    AccessListDraft, ContentMode, DocumentKind, KeyRing, LinkProof, Principal, ReceiveSecret,
+    SpaceId,
 };
 use flequit_types::errors::repository_error::RepositoryError;
 use serde_json::Value;
@@ -39,10 +41,12 @@ use uuid::Uuid;
 
 use super::InfrastructureRepositories;
 use super::folder_sync::not_configured;
+use super::signing::{device_key, receive_key_entry, recovery_key};
 use crate::automerge_sync::change::project_document_key;
 use crate::folder_sync::evaluate_key_list;
 
 use incoming::Received;
+use keys::is_trusted;
 use run::{MAX_ROUNDS, Run};
 use session::RemoteLogin;
 use state::{ServerState, SpaceState};
@@ -116,41 +120,40 @@ impl InfrastructureRepositories {
         kind: DocumentKind,
         store: &S,
     ) -> Result<SpaceId, ServerSyncError> {
-        let key = self
-            .signing_state()
-            .and_then(|signing| signing.key())
-            .ok_or_else(|| invalid("this device has no signing key yet"))?;
+        let mode = self.content_of(&identity.connection).await?;
         let doc = signed_id(doc_type);
         let hex = doc.to_hex();
         let space = self
             .server_sessions
             .call(&identity.connection, store, |client, token| {
                 let doc = hex.clone();
-                async move { client.create_space(&token, CreateSpace { doc, kind }).await }
+                async move {
+                    let request = CreateSpace { doc, kind, mode };
+                    client.create_space(&token, request).await
+                }
             })
             .await?
             .space_id;
-        let list = AccessList::sign(
-            &key,
-            None,
-            AccessListDraft {
-                space,
-                doc,
-                owner: principal(identity)?,
-                members: Vec::new(),
-                content: ContentMode::Readable,
-                key_epoch: None,
-            },
-        )
-        .map_err(|e| invalid(e.to_string()))?;
-        let list: Value =
-            serde_json::from_str(&list.to_json()).map_err(|e| invalid(e.to_string()))?;
-        self.server_sessions
-            .call(&identity.connection, store, |client, token| {
-                let list = list.clone();
-                async move { client.put_access(&token, space, PutAccess { list }).await }
-            })
+        let (ring, keys) = match mode {
+            ContentMode::Readable => (None, None),
+            ContentMode::Sealed => {
+                let (ring, keys) = self.first_keys(identity, space, store).await?;
+                (Some(ring), Some(keys))
+            }
+        };
+        let draft = AccessListDraft {
+            space,
+            doc,
+            owner: principal(identity)?,
+            members: Vec::new(),
+            content: mode,
+            key_epoch: ring.as_ref().map(KeyRing::epoch),
+        };
+        self.sign_and_send(identity, None, draft, keys, store)
             .await?;
+        if let Some(ring) = &ring {
+            self.server_sessions.key_rings.keep(space, ring);
+        }
         Ok(space)
     }
 
@@ -161,6 +164,7 @@ impl InfrastructureRepositories {
         space: &SpaceSummary,
         doc: SignedDocumentId,
         after: u64,
+        ring: Option<&KeyRing>,
         store: &S,
     ) -> Result<Received, ServerSyncError> {
         let id = space.space_id;
@@ -174,7 +178,7 @@ impl InfrastructureRepositories {
                 })
                 .await?;
             for item in &page.items {
-                received.add(doc, item);
+                received.add(doc, item, ring);
             }
             if !page.has_more || received.last <= after {
                 return Ok(received);
@@ -192,8 +196,44 @@ impl InfrastructureRepositories {
         store: &S,
     ) -> Result<bool, ServerSyncError> {
         let profile = DocumentType::Profile(*user);
+        let owner = Principal {
+            user: *user,
+            root: KeyId::from_hex(root).map_err(|e| invalid(e.to_string()))?,
+        };
+        let connection = &identity.connection;
+        let Some(list) = self.current_list(connection, space, store).await? else {
+            return Ok(false);
+        };
+        if list.access.owner != owner {
+            return Ok(false);
+        }
+        let ring = match &list.access.key_epoch {
+            None => None,
+            Some(epoch) => {
+                let keys = self.key_list_of(identity, &owner, store).await?;
+                let ring = match is_trusted(&list, &keys) {
+                    true => {
+                        self.open_keys(identity, space.space_id, epoch, store)
+                            .await?
+                    }
+                    false => None,
+                };
+                // まだこの端末に鍵が届いていない
+                let Some(ring) = ring else {
+                    return Ok(false);
+                };
+                Some(ring)
+            }
+        };
         let received = self
-            .receive(&identity.connection, space, signed_id(&profile), 0, store)
+            .receive(
+                connection,
+                space,
+                signed_id(&profile),
+                0,
+                ring.as_ref(),
+                store,
+            )
             .await?;
         let dir = self.server_dir()?;
         let peer = state::incoming_dir(&dir, &identity.connection.device_id);
@@ -209,7 +249,7 @@ impl InfrastructureRepositories {
 }
 
 fn is_owned(space: &SpaceSummary) -> bool {
-    space.role == MemberRole::Owner.as_str() && space.mode == ContentMode::Readable
+    space.role == MemberRole::Owner.as_str()
 }
 
 fn clear_dir(dir: &Path) -> Result<(), RepositoryError> {
@@ -239,7 +279,12 @@ impl ServerSyncPort for InfrastructureRepositories {
         login: Self::Login,
         store: &S,
     ) -> Result<(ServerConnection, ServerAccount), ServerSyncError> {
+        let content = login.content();
         let connection = self.server_sessions.finish(login, store).await?;
+        let dir = self.server_dir()?;
+        let mut state = ServerState::load(&dir, &connection.device_id)?;
+        state.content = Some(content);
+        state.save(&dir, &connection.device_id)?;
         let account = self.server_account(&connection, store).await?;
         Ok((connection, account))
     }
@@ -270,16 +315,11 @@ impl ServerSyncPort for InfrastructureRepositories {
     async fn link_user<S: SecretStore>(
         &self,
         identity: &ServerIdentity,
-        key_device_id: &DeviceId,
         entries: &[String],
         store: &S,
     ) -> Result<ServerAccount, ServerSyncError> {
-        let secret: [u8; 32] = store
-            .read_secret(&device_key_secret_name(key_device_id))
-            .map_err(|e| RepositoryError::IOError(format!("could not read the device key: {e}")))?
-            .and_then(|bytes| bytes.try_into().ok())
+        let key = device_key(&identity.key_device_id, store)?
             .ok_or_else(|| invalid("this device has no signing key"))?;
-        let key = SecretKey::from_bytes(&secret);
         let principal = principal(identity)?;
         let connection = &identity.connection;
         let challenge = self
@@ -313,14 +353,50 @@ impl ServerSyncPort for InfrastructureRepositories {
 
     async fn request_approval<S: SecretStore>(
         &self,
-        connection: &ServerConnection,
+        identity: &ServerIdentity,
         store: &S,
     ) -> Result<(), ServerSyncError> {
+        let entry = receive_key_entry(&identity.user_id, &identity.key_device_id, store)?
+            .ok_or_else(|| invalid("this device has no signing key"))?;
+        let receive_key: Value =
+            serde_json::from_str(&entry).map_err(|e| invalid(e.to_string()))?;
         self.server_sessions
-            .call(connection, store, |client, token| async move {
-                client.request_approval(&token).await
+            .call(&identity.connection, store, |client, token| {
+                let receive_key = receive_key.clone();
+                async move {
+                    client
+                        .request_approval(&token, AskForApproval { receive_key })
+                        .await
+                }
             })
             .await
+    }
+
+    fn server_hides_content(
+        &self,
+        connection: &ServerConnection,
+    ) -> Result<Option<bool>, RepositoryError> {
+        let state = ServerState::load(&self.server_dir()?, &connection.device_id)?;
+        Ok(state.content.map(|content| content == ContentMode::Sealed))
+    }
+
+    async fn share_server_keys<S: SecretStore>(
+        &self,
+        identity: &ServerIdentity,
+        store: &S,
+    ) -> Result<(), ServerSyncError> {
+        self.share_all_keys(identity, store).await
+    }
+
+    async fn recover_server_keys<S: SecretStore>(
+        &self,
+        identity: &ServerIdentity,
+        recovery_code: &str,
+        store: &S,
+    ) -> Result<(), ServerSyncError> {
+        let recovery = recovery_key(&identity.root, recovery_code)?;
+        let secret = ReceiveSecret::from_recovery(&recovery.to_bytes());
+        self.recover_keys(identity, &secret, store).await
     }
 
     async fn device_requests<S: SecretStore>(
@@ -340,6 +416,7 @@ impl ServerSyncPort for InfrastructureRepositories {
             .map(|request| ServerDeviceRequest {
                 id: request.id.to_string(),
                 public_key: request.public_key,
+                receive_key: request.receive_key.to_string(),
                 device_name: request.device_name,
             })
             .collect())
@@ -381,6 +458,7 @@ impl ServerSyncPort for InfrastructureRepositories {
                 let is_known = match &entry.op {
                     KeyEntryOp::Add { public_key, .. } => list.key(&public_key.key_id()).is_some(),
                     KeyEntryOp::Revoke { key, .. } => list.key(key).is_some(),
+                    KeyEntryOp::Receive { .. } => true,
                 };
                 entry.user == identity.user_id
                     && is_known
@@ -618,7 +696,6 @@ mod mock {
         async fn link_user<S: SecretStore>(
             &self,
             _: &ServerIdentity,
-            _: &DeviceId,
             _: &[String],
             _: &S,
         ) -> Result<ServerAccount, ServerSyncError> {
@@ -627,7 +704,31 @@ mod mock {
 
         async fn request_approval<S: SecretStore>(
             &self,
+            _: &ServerIdentity,
+            _: &S,
+        ) -> Result<(), ServerSyncError> {
+            offline()
+        }
+
+        fn server_hides_content(
+            &self,
             _: &ServerConnection,
+        ) -> Result<Option<bool>, RepositoryError> {
+            Ok(None)
+        }
+
+        async fn share_server_keys<S: SecretStore>(
+            &self,
+            _: &ServerIdentity,
+            _: &S,
+        ) -> Result<(), ServerSyncError> {
+            offline()
+        }
+
+        async fn recover_server_keys<S: SecretStore>(
+            &self,
+            _: &ServerIdentity,
+            _: &str,
             _: &S,
         ) -> Result<(), ServerSyncError> {
             offline()

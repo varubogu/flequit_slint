@@ -14,11 +14,26 @@ use flequit_infrastructure_automerge::signatures::{
 use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_model::types::project_types::MemberRole;
 use flequit_repository::repositories::base_repository_trait::Repository;
+use flequit_server::store::NewKeys;
 use flequit_sync::{
-    AccessList, AccessListDraft, AccessMember, ContentMode, DocumentKind, Principal,
+    AccessList, AccessListDraft, AccessMember, DocumentKind, ItemBody, KeyRing, Principal,
+    ReceiveSecret,
 };
 
-use support::{Device, Server};
+use support::{ContentMode, Device, Server};
+
+in_both_modes! {
+    three_people_share_a_project
+    nothing_is_readable_before_the_approval
+    a_removed_member_stops_receiving
+    a_member_leaves_and_comes_back
+    the_owner_hands_the_project_over
+    an_interrupted_change_is_finished_later
+    every_device_of_a_person_takes_part
+    a_wrong_invite_is_turned_down
+    a_project_shared_through_a_folder_moves_to_the_server
+    a_space_made_by_a_stranger_gets_nothing
+}
 
 /// この人の端末から見た共有
 trait Sharing {
@@ -125,9 +140,8 @@ async fn name_of(device: &Device, project: &ProjectId) -> String {
     device.project_name(project).await.unwrap()
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn three_people_share_a_project() {
-    let server = Server::start().await;
+async fn three_people_share_a_project(content: ContentMode) {
+    let server = Server::start(content).await;
     let (ann, bob, cid, project) = three_people(&server).await;
     let everyone = [
         ("Ann".to_string(), MemberRole::Owner),
@@ -165,9 +179,8 @@ async fn three_people_share_a_project() {
     }
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn nothing_is_readable_before_the_approval() {
-    let server = Server::start().await;
+async fn nothing_is_readable_before_the_approval(content: ContentMode) {
+    let server = Server::start(content).await;
     let ann = registered(&server, "Ann", "ann@example.com").await;
     let bob = registered(&server, "Bob", "bob@example.com").await;
     let project = ann.own_project().await.id;
@@ -214,9 +227,8 @@ async fn nothing_is_readable_before_the_approval() {
     assert!(!bob.shared(&project).await.unwrap().is_waiting);
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_removed_member_stops_receiving() {
-    let server = Server::start().await;
+async fn a_removed_member_stops_receiving(content: ContentMode) {
+    let server = Server::start(content).await;
     let (ann, bob, cid, project) = three_people(&server).await;
     ann.set_role(&project, &bob, None).await;
     ann.sync().await;
@@ -239,9 +251,75 @@ async fn a_removed_member_stops_receiving() {
     assert_eq!(bob.members(&project).await.len(), 3);
 }
 
+/// 読めない方式で、`project` を閉じている鍵の世代と、サーバにある荷の世代
+async fn epochs(server: &Server, owner: &Device, project: &ProjectId) -> (u32, Vec<u32>) {
+    let users = &owner.repositories.users;
+    let id = owner.user().await;
+    let user = users.find_by_id(&id).await.unwrap().unwrap();
+    let owner = Principal {
+        user: id,
+        root: KeyId::from_hex(&user.signing_root.unwrap()).unwrap(),
+    };
+    let doc = SignedDocumentId::for_filename(&DocumentType::Project(*project).filename());
+    let store = &server.store;
+    let spaces = store.status(&owner).await.unwrap();
+    let space = spaces.iter().find(|space| space.doc == doc).unwrap().space;
+    let items = store
+        .items_after(&owner, space, 0, Default::default())
+        .await
+        .unwrap()
+        .items;
+    let items = items.iter().map(|stored| match stored.item.body {
+        ItemBody::Sealed { epoch, .. } => epoch,
+        ItemBody::Readable(_) => panic!("the server can read an item"),
+    });
+    let keys = store.space_keys(&owner, space).await.unwrap();
+    (keys.epoch, items.collect())
+}
+
 #[tokio::test(flavor = "multi_thread")]
-async fn a_member_leaves_and_comes_back() {
-    let server = Server::start().await;
+async fn whoever_goes_does_not_get_the_next_key() {
+    let server = Server::start(ContentMode::Sealed).await;
+    let (ann, bob, cid, project) = three_people(&server).await;
+    let (first, items) = epochs(&server, &ann, &project).await;
+    assert!(!items.is_empty());
+
+    ann.set_role(&project, &bob, None).await;
+    ann.sync().await;
+    ann.rename(&project, "Without Bob").await;
+    ann.sync().await;
+    let (second, items) = epochs(&server, &ann, &project).await;
+    assert_eq!(second, first + 1);
+    assert_eq!(items.last(), Some(&second), "sealed with the new key");
+
+    // 自分から退出したときは、所有者の次の同期で変わる
+    server_sharing::leave_project(&cid.repositories, &cid.store, &project)
+        .await
+        .unwrap();
+    ann.sync().await;
+    let (third, _) = epochs(&server, &ann, &project).await;
+    assert_eq!(third, second + 1);
+    // 何も無ければ変わらない
+    ann.sync().await;
+    assert_eq!(epochs(&server, &ann, &project).await.0, third);
+}
+
+/// 方式を偽るサーバには、読める中身を送らない
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_that_turns_readable_gets_nothing() {
+    let mut server = Server::start(ContentMode::Sealed).await;
+    let ann = registered(&server, "Ann", "ann@example.com").await;
+    let project = ann.own_project().await.id;
+    server.stop().await;
+    server.content = ContentMode::Readable;
+    server.resume().await;
+    let put = server_sync::set_project_on_server(&ann.repositories, &ann.store, &project, true);
+    assert!(matches!(put.await, Err(ServerSyncError::ContentChanged)));
+    assert_eq!(ann.shared(&project).await, None);
+}
+
+async fn a_member_leaves_and_comes_back(content: ContentMode) {
+    let server = Server::start(content).await;
     let (ann, bob, cid, project) = three_people(&server).await;
     // 閲覧者も退出できる
     server_sharing::leave_project(&cid.repositories, &cid.store, &project)
@@ -272,9 +350,8 @@ async fn a_member_leaves_and_comes_back() {
     assert_eq!(name_of(&ann, &project).await, "Bob is back");
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn the_owner_hands_the_project_over() {
-    let server = Server::start().await;
+async fn the_owner_hands_the_project_over(content: ContentMode) {
+    let server = Server::start(content).await;
     let (ann, bob, cid, project) = three_people(&server).await;
     let leave = server_sharing::leave_project(&ann.repositories, &ann.store, &project).await;
     assert!(leave.is_err(), "the owner hands over first");
@@ -316,9 +393,8 @@ async fn the_owner_hands_the_project_over() {
     assert_eq!(name_of(&ann, &project).await, "Dan edits");
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn an_interrupted_change_is_finished_later() {
-    let mut server = Server::start().await;
+async fn an_interrupted_change_is_finished_later(content: ContentMode) {
+    let mut server = Server::start(content).await;
     let (ann, bob, cid, project) = three_people(&server).await;
     server.stop().await;
     ann.set_role(&project, &cid, None).await;
@@ -340,9 +416,8 @@ async fn an_interrupted_change_is_finished_later() {
     }
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn every_device_of_a_person_takes_part() {
-    let server = Server::start().await;
+async fn every_device_of_a_person_takes_part(content: ContentMode) {
+    let server = Server::start(content).await;
     let (ann, bob, _cid, project) = three_people(&server).await;
     let mut seconds = Vec::new();
     for (first, email) in [(&ann, "ann@example.com"), (&bob, "bob@example.com")] {
@@ -384,10 +459,9 @@ async fn every_device_of_a_person_takes_part() {
     }
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_wrong_invite_is_turned_down() {
-    let server = Server::start().await;
-    let elsewhere = Server::start().await;
+async fn a_wrong_invite_is_turned_down(content: ContentMode) {
+    let server = Server::start(content).await;
+    let elsewhere = Server::start(content).await;
     let ann = registered(&server, "Ann", "ann@example.com").await;
     let bob = registered(&elsewhere, "Bob", "bob@example.com").await;
     let project = ann.own_project().await.id;
@@ -412,9 +486,8 @@ async fn a_wrong_invite_is_turned_down() {
 }
 
 /// 共有フォルダで共有していたプロジェクトを、所有者がサーバへも載せる
-#[tokio::test(flavor = "multi_thread")]
-async fn a_project_shared_through_a_folder_moves_to_the_server() {
-    let server = Server::start().await;
+async fn a_project_shared_through_a_folder_moves_to_the_server(content: ContentMode) {
+    let server = Server::start(content).await;
     let ann = registered(&server, "Ann", "ann@example.com").await;
     let bob = registered(&server, "Bob", "bob@example.com").await;
     let project = ann.own_project().await.id;
@@ -456,9 +529,8 @@ async fn a_project_shared_through_a_folder_moves_to_the_server() {
 }
 
 /// ほかの人が勝手に作った置き場には、何も送らない
-#[tokio::test(flavor = "multi_thread")]
-async fn a_space_made_by_a_stranger_gets_nothing() {
-    let server = Server::start().await;
+async fn a_space_made_by_a_stranger_gets_nothing(content: ContentMode) {
+    let server = Server::start(content).await;
     let ann = registered(&server, "Ann", "ann@example.com").await;
     let project = ann.own_project().await.id;
     let users = &ann.repositories.users;
@@ -473,9 +545,11 @@ async fn a_space_made_by_a_stranger_gets_nothing() {
         user: UserId::new(),
         root: recovery.key_id(),
     };
+    let receive = ReceiveSecret::generate();
     let entries = [
         KeyEntry::root(mallory.user, &recovery),
         KeyEntry::add(mallory.user, KeyRole::Device, key.public_key(), &recovery),
+        KeyEntry::receive(mallory.user, receive.public_key(), &key),
     ];
     let store = &server.store;
     store.add_key_entries(&mallory, &entries).await.unwrap();
@@ -489,29 +563,42 @@ async fn a_space_made_by_a_stranger_gets_nothing() {
         (DocumentType::Profile(user.id), DocumentKind::Profile),
     ] {
         let doc = SignedDocumentId::for_filename(&doc_type.filename());
+        let space = store
+            .create_space(&mallory, doc, kind, content)
+            .await
+            .unwrap();
+        spaces.push(space);
+        // Mallory だけが知っている鍵
+        let keys = (content == ContentMode::Sealed).then(|| {
+            let ring = KeyRing::create(space);
+            let wraps = vec![ring.wrap_for(&receive.public_key()).unwrap()];
+            let previous = None;
+            (ring.epoch(), NewKeys { previous, wraps })
+        });
+        let draft = |owner, member| AccessListDraft {
+            space,
+            doc,
+            owner,
+            members: vec![as_editor(member)],
+            content,
+            key_epoch: keys.as_ref().map(|(epoch, _)| *epoch),
+        };
+        let first = AccessList::sign(&key, None, draft(mallory, ann_principal)).unwrap();
+        store
+            .put_access(&mallory, &first, keys.as_ref().map(|(_, keys)| keys))
+            .await
+            .unwrap();
         for is_given in [false, true] {
-            // 作った人の置き場が 1 つに決まるので、2 つ目の前に手放しておく
-            let space = store.create_space(&mallory, doc, kind).await.unwrap();
-            let draft = |owner, member| AccessListDraft {
-                space,
-                doc,
-                owner,
-                members: vec![as_editor(member)],
-                content: ContentMode::Readable,
-                key_epoch: None,
-            };
-            let first = AccessList::sign(&key, None, draft(mallory, ann_principal)).unwrap();
-            let put = store.put_access(&mallory, &first).await;
             if is_given {
                 let next = AccessList::sign(&key, Some(&first), draft(ann_principal, mallory));
-                // 1 つ目と同じ置き場が返るので、続きとして所有者にする
-                assert!(put.is_ok());
-                store.put_access(&mallory, &next.unwrap()).await.unwrap();
+                store
+                    .put_access(&mallory, &next.unwrap(), None)
+                    .await
+                    .unwrap();
             }
             ann.sync().await;
             ann.rename(&project, "Private").await;
             ann.sync().await;
-            spaces.push(space);
         }
     }
     assert_eq!(ann.shared(&project).await, None, "not put on the server");

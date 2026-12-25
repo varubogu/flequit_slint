@@ -1,6 +1,6 @@
 //! 置き場と、アクセスの一覧
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use flequit_infrastructure_automerge::signatures::{KeyId, KeyRole, SignedDocumentId};
 use flequit_model::types::id_types::UserId;
@@ -15,6 +15,7 @@ use uuid::Uuid;
 use super::entities::{access_list, item, member_request, space, space_member};
 use super::members::delete_request;
 use super::principals::{key_list, lock_principal};
+use super::space_keys::{NewKeys, are_keys_due, replace_keys};
 use super::{Store, StoreError, fixed, from_db, lock_space, now_ms, to_db};
 
 /// 読める置き場 1 つの様子。端末はこれを見て、受け取る荷と送る荷を決める
@@ -34,6 +35,8 @@ pub struct SpaceStatus {
     pub record_seqs: BTreeMap<KeyId, u64>,
     /// 参加の依頼の数。所有者でなければ 0
     pub member_requests: u64,
+    /// 鍵を配り直す必要がある。`sealed` の置き場だけ
+    pub are_keys_due: bool,
 }
 
 impl Store {
@@ -46,6 +49,7 @@ impl Store {
         creator: &Principal,
         doc: SignedDocumentId,
         kind: DocumentKind,
+        mode: ContentMode,
     ) -> Result<SpaceId, StoreError> {
         let txn = self.db.begin().await?;
         if !lock_principal(&txn, creator).await? {
@@ -63,7 +67,7 @@ impl Store {
             .await?;
         for row in made {
             let id = SpaceId(row.id);
-            if row.access_seq.is_none()
+            if (row.access_seq.is_none() && row.mode == mode.as_str())
                 || role_in(&txn, id, creator).await? == Some(MemberRole::Owner)
             {
                 return Ok(id);
@@ -74,7 +78,7 @@ impl Store {
             id: Set(id.0),
             doc: Set(doc.0.to_vec()),
             kind: Set(kind.as_str().into()),
-            mode: Set(ContentMode::Readable.as_str().into()),
+            mode: Set(mode.as_str().into()),
             creator_user_id: Set(creator.user.0),
             creator_root: Set(creator.root.0.to_vec()),
             last_seq: Set(0),
@@ -91,7 +95,14 @@ impl Store {
     ///
     /// 同じ一覧をもう一度送っても成功する。退出した人を載せたままの一覧は拒む。所有者が退出に気付かずに
     /// 作った一覧で、読めるように戻ってしまうため（もう一度招くときは、1 度外してから足す）。
-    pub async fn put_access(&self, actor: &Principal, list: &AccessList) -> Result<(), StoreError> {
+    ///
+    /// `sealed` の置き場で鍵の世代が変わるときは、`keys` に新しい鍵の包みが要る。
+    pub async fn put_access(
+        &self,
+        actor: &Principal,
+        list: &AccessList,
+        keys: Option<&NewKeys>,
+    ) -> Result<(), StoreError> {
         let txn = self.db.begin().await?;
         let row = lock_space(&txn, list.access.space).await?;
         let current = current_access(&txn, &row).await?;
@@ -129,6 +140,7 @@ impl Store {
                 "the access list has another content mode than the space".into(),
             ));
         }
+        let has_new_key = changes_key(current.as_ref(), list, keys)?;
         let signed = key_list(&txn, &owner)
             .await?
             .key(&list.key)
@@ -178,12 +190,31 @@ impl Store {
             // 載せた人の依頼は済んだ
             delete_request(&txn, list.access.space, &principal).await?;
         }
+        if has_new_key && let Some(keys) = keys {
+            replace_keys(&txn, list.access.space, &list.access.owner, keys).await?;
+        }
         space::Entity::update_many()
             .col_expr(space::Column::AccessSeq, seq.into())
             .filter(space::Column::Id.eq(row.id))
             .exec(&txn)
             .await?;
         txn.commit().await?;
+        Ok(())
+    }
+
+    /// 預かっている置き場がどれも `mode` のものか。方式の変換はまだ無いので、違えばサーバを始めない
+    pub async fn check_content(&self, mode: ContentMode) -> Result<(), StoreError> {
+        let others = space::Entity::find()
+            .filter(space::Column::Mode.ne(mode.as_str()))
+            .count(&self.db)
+            .await?;
+        if others > 0 {
+            return Err(StoreError::Configuration(format!(
+                "{others} spaces are not {}, and converting them is not available yet; \
+                 set `content` back",
+                mode.as_str()
+            )));
+        }
         Ok(())
     }
 
@@ -218,6 +249,7 @@ impl Store {
             .all(&self.db)
             .await?;
         let mut result = Vec::with_capacity(members.len());
+        let mut receive_keys = HashMap::new();
         for member in members {
             let id = member.space_id;
             // 数える間に消された置き場は飛ばす
@@ -259,6 +291,7 @@ impl Store {
                 access_seq: from_db(row.access_seq.unwrap_or_default())?,
                 record_seqs,
                 member_requests,
+                are_keys_due: are_keys_due(&self.db, &row, role, actor, &mut receive_keys).await?,
             });
         }
         Ok(result)
@@ -296,7 +329,7 @@ pub(super) async fn role_in(
     }
 }
 
-async fn current_access(
+pub(super) async fn current_access(
     db: &impl ConnectionTrait,
     row: &space::Model,
 ) -> Result<Option<AccessList>, StoreError> {
@@ -308,6 +341,31 @@ async fn current_access(
         .await?
         .ok_or_else(|| StoreError::Corrupt("the current access list is missing".into()))?;
     parse_access(&list.list).map(Some)
+}
+
+/// `list` が新しい世代の鍵を示すか。示すなら、1 つ後の世代で、鍵が一緒に届いていなければならない
+fn changes_key(
+    current: Option<&AccessList>,
+    list: &AccessList,
+    keys: Option<&NewKeys>,
+) -> Result<bool, StoreError> {
+    let before = current.and_then(|list| list.access.key_epoch);
+    let after = list.access.key_epoch;
+    if before == after {
+        return Ok(false);
+    }
+    let invalid = |what: &str| Err(StoreError::Invalid(what.into()));
+    let Some(after) = after else {
+        return invalid("a sealed space keeps its key");
+    };
+    if after.epoch != before.map_or(1, |key| key.epoch.saturating_add(1)) {
+        return invalid("a new key takes the next epoch");
+    }
+    let sealed = keys.map(|keys| keys.previous.as_ref().map(|key| key.epoch));
+    if sealed != Some(before.map(|key| key.epoch)) {
+        return invalid("a new key comes with its wraps and the previous key");
+    }
+    Ok(true)
 }
 
 fn parse_access(json: &str) -> Result<AccessList, StoreError> {

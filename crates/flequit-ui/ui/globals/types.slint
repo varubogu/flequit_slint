@@ -666,6 +666,9 @@ export struct CalendarFeedItem {
     problem: CalendarFeedProblem,
 }
 
+// Whether the people who run a sync server can read what is on it.
+export enum ServerContent { unknown, readable, sealed }
+
 // An own project and whether the sync server has it.
 export struct ServerProjectItem {
     project-id: string,

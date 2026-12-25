@@ -12,6 +12,7 @@ impl MigratorTrait for Migrator {
             Box::new(InitialSchema),
             Box::new(LoginSchema),
             Box::new(SharingSchema),
+            Box::new(SealedSchema),
         ]
     }
 }
@@ -394,5 +395,75 @@ impl MigrationTrait for SharingSchema {
         manager
             .drop_table(Table::drop().table("member_requests").take())
             .await
+    }
+}
+
+/// `sealed` の置き場の鍵と、承認を待つ端末の受け取り鍵
+struct SealedSchema;
+
+impl MigrationName for SealedSchema {
+    fn name(&self) -> &str {
+        "m20261225_000004_sealed"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for SealedSchema {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        // 今の世代の鍵を、受け取り鍵ごとに包んだもの。世代が変わると入れ替わる
+        manager
+            .create_table(
+                Table::create()
+                    .table("key_wraps")
+                    .col(uuid("space_id"))
+                    .col(blob("recipient"))
+                    .col(blob("wrap"))
+                    .primary_key(Index::create().col("space_id").col("recipient"))
+                    .foreign_key(&mut of_space("key_wraps"))
+                    .take(),
+            )
+            .await?;
+        // `epoch` の世代の鍵を、1 つ後の世代の鍵で封じたもの
+        manager
+            .create_table(
+                Table::create()
+                    .table("previous_keys")
+                    .col(uuid("space_id"))
+                    .col(integer("epoch"))
+                    .col(blob("sealed"))
+                    .primary_key(Index::create().col("space_id").col("epoch"))
+                    .foreign_key(&mut of_space("previous_keys"))
+                    .take(),
+            )
+            .await?;
+        // 受け取り鍵の無い依頼は承認できない。端末は次のログインで頼み直す
+        manager
+            .exec_stmt(Query::delete().from_table("device_requests").take())
+            .await?;
+        manager
+            .alter_table(
+                Table::alter()
+                    .table("device_requests")
+                    .add_column(text("receive_key").default(""))
+                    .take(),
+            )
+            .await
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .alter_table(
+                Table::alter()
+                    .table("device_requests")
+                    .drop_column("receive_key")
+                    .take(),
+            )
+            .await?;
+        for table in ["previous_keys", "key_wraps"] {
+            manager
+                .drop_table(Table::drop().table(table).take())
+                .await?;
+        }
+        Ok(())
     }
 }

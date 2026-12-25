@@ -55,6 +55,8 @@ impl From<StoreError> for ApiError {
             StoreError::NotAllowed(_) => Self::new(StatusCode::FORBIDDEN, "GENERAL_004", message),
             StoreError::Invalid(_) => Self::bad_request(message),
             StoreError::StaleAccess => Self::new(StatusCode::CONFLICT, "SYNC_007", message),
+            StoreError::OtherMode => Self::new(StatusCode::CONFLICT, "SYNC_005", message),
+            StoreError::OldKey => Self::new(StatusCode::CONFLICT, "SYNC_006", message),
             StoreError::BadCredentials => Self::unauthorized(),
             StoreError::TokenReused => Self::new(StatusCode::UNAUTHORIZED, "AUTH_003", message),
             StoreError::DeviceNotApproved => Self::new(StatusCode::FORBIDDEN, "AUTH_004", message),

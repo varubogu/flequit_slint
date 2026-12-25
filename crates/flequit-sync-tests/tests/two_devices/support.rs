@@ -18,6 +18,7 @@ use flequit_repository::repositories::base_repository_trait::Repository;
 use flequit_server::config::Registration;
 use flequit_server::http;
 use flequit_server::store::{StorageKey, Store};
+pub use flequit_sync::ContentMode;
 use tempfile::TempDir;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
@@ -29,13 +30,14 @@ const PASSWORD: &str = "a long password";
 pub struct Server {
     pub url: String,
     pub store: Store,
+    pub content: ContentMode,
     task: JoinHandle<()>,
     port: u16,
     _dir: TempDir,
 }
 
 impl Server {
-    pub async fn start() -> Self {
+    pub async fn start(content: ContentMode) -> Self {
         let dir = TempDir::new().unwrap();
         let database = format!(
             "sqlite://{}?mode=rwc",
@@ -47,10 +49,11 @@ impl Server {
         let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let url = format!("http://127.0.0.1:{port}/");
-        let task = serve(listener, store.clone(), &url).await;
+        let task = serve(listener, store.clone(), &url, content).await;
         Self {
             url,
             store,
+            content,
             task,
             port,
             _dir: dir,
@@ -64,15 +67,45 @@ impl Server {
 
     pub async fn resume(&mut self) {
         let listener = TcpListener::bind(("127.0.0.1", self.port)).await.unwrap();
-        self.task = serve(listener, self.store.clone(), &self.url).await;
+        self.task = serve(listener, self.store.clone(), &self.url, self.content).await;
     }
 }
 
-async fn serve(listener: TcpListener, store: Store, url: &str) -> JoinHandle<()> {
-    let router = http::router(store, Url::parse(url).unwrap(), Registration::Open)
+async fn serve(
+    listener: TcpListener,
+    store: Store,
+    url: &str,
+    content: ContentMode,
+) -> JoinHandle<()> {
+    let url = Url::parse(url).unwrap();
+    let router = http::router(store, url, Registration::Open, content)
         .await
         .unwrap();
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() })
+}
+
+/// 同じテストを、サーバの両方の方式で走らせる
+#[macro_export]
+macro_rules! in_both_modes {
+    ($($name:ident)*) => {
+        mod readable {
+            $(
+                #[tokio::test(flavor = "multi_thread")]
+                async fn $name() {
+                    super::$name($crate::support::ContentMode::Readable).await;
+                }
+            )*
+        }
+
+        mod sealed {
+            $(
+                #[tokio::test(flavor = "multi_thread")]
+                async fn $name() {
+                    super::$name($crate::support::ContentMode::Sealed).await;
+                }
+            )*
+        }
+    };
 }
 
 #[derive(Default)]
