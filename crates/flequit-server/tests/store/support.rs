@@ -14,6 +14,33 @@ use sea_orm::{ConnectionTrait, Database};
 use tempfile::TempDir;
 use uuid::Uuid;
 
+/// 同じテストを、SQLite と PostgreSQL のそれぞれで走らせる
+macro_rules! on_both_databases {
+    ($($name:ident),* $(,)?) => {
+        mod sqlite {
+            $(#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            async fn $name() {
+                let database = super::TestDatabase::sqlite().await;
+                super::$name(&database).await;
+                database.remove().await;
+            })*
+        }
+
+        mod postgres {
+            $(#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            #[cfg_attr(
+                not(feature = "postgres"),
+                ignore = "needs a PostgreSQL server: ./scripts/test-server-postgres.sh"
+            )]
+            async fn $name() {
+                let database = super::TestDatabase::postgres().await;
+                super::$name(&database).await;
+                database.remove().await;
+            })*
+        }
+    };
+}
+
 pub const DOC: SignedDocumentId = SignedDocumentId([5; 16]);
 
 /// テスト 1 つのためのデータベース

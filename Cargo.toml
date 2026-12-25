@@ -118,6 +118,14 @@ debug-assertions = false
 opt-level = 3
 debug-assertions = false
 
+# Hashing one password takes over a second unoptimised, and the flequit-server
+# tests log in many times.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
+
 # `yansi` is a dependency of a proc macro (ouroboros, under sea-orm) and, in
 # test builds only, also of `pretty_assertions`. A crate built for both sides
 # gets the regular dev profile, one built for proc macros alone gets the

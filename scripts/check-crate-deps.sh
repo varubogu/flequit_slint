@@ -6,6 +6,7 @@
 # 1. Crate dependency direction (no crate depends on a later layer).
 # 2. Platform conditional compilation is confined to flequit-platform.
 # 3. The UI does not reach past flequit-infrastructure into concrete storage.
+# 4. No other crate changes the features of what the app is built from.
 #
 # See docs/ja/develop/design/ui/layers.md and
 #     docs/ja/develop/design/backend/rust-guidelines.md
@@ -126,6 +127,28 @@ if [[ -n "$path_hits" ]]; then
   echo "$path_hits" >&2
 else
   pass "no hardcoded user paths outside flequit-platform"
+fi
+
+# --- 4. One dependency tree -------------------------------------------------
+#
+# Cargo unifies features over the crates it is asked to build. When a crate the
+# app does not use (the sync server, say) turns on a feature of a shared
+# dependency, `cargo run -p flequit-app` and `cargo test --workspace` each build
+# their own copy of it and of everything above it: minutes and gigabytes.
+
+resolved() {
+  cargo tree --locked "$@" --prefix none -f '{p} {f}' | sed 's/ (\*)$//' | sort -u
+}
+
+app_tree="$(resolved -p flequit-app -e normal,build)"
+workspace_tree="$(resolved --workspace -e normal,build,dev)"
+extra="$(comm -23 <(echo "$app_tree") <(echo "$workspace_tree"))"
+
+if [[ -n "$extra" ]]; then
+  fail "built with other features by \`cargo test --workspace\` than for the app:"
+  echo "$extra" >&2
+else
+  pass "the app and the workspace share one dependency tree"
 fi
 
 # --- Result ----------------------------------------------------------------

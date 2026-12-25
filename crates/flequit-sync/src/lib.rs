@@ -1,6 +1,7 @@
 //! 端末と同期サーバの共通部分
 //!
 //! - [`Item`]（荷）: 送受信と保存の単位。署名の記録 1 件と、その変更
+//! - [`LinkProof`][]: サーバのアカウントに②を結び付けるときの、鍵を持つことの証明
 //! - [`AccessList`]（アクセスの一覧）: 置き場を読み書きできる人を、所有者が署名したもの
 //!
 //! 設計: `docs/ja/develop/design/data/server-sync.md`
@@ -8,10 +9,12 @@
 mod access;
 mod error;
 mod item;
+mod link;
 
 pub use access::{AccessList, AccessListDraft, AccessMember, KeyEpoch, Principal};
 pub use error::SyncError;
 pub use item::{Item, ItemBody, decode_changes, encode_changes};
+pub use link::LinkProof;
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;

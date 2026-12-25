@@ -3,6 +3,7 @@
 //! PostgreSQL の分は、feature `postgres` を付けて `FLEQUIT_TEST_POSTGRES_URL` を渡したときだけ走る
 //! （`./scripts/test-server-postgres.sh`）。それ以外では「ignored」と表示される。
 
+#[macro_use]
 mod support;
 
 use std::collections::BTreeMap;
@@ -16,32 +17,6 @@ use flequit_sync::{AccessList, ContentMode, DocumentKind, Item, KeyEpoch};
 use sea_orm::{ConnectionTrait, Database, Statement};
 
 use support::{DOC, Person, TestDatabase, Writer, all_items, push, shared_space};
-
-macro_rules! on_both_databases {
-    ($($name:ident),* $(,)?) => {
-        mod sqlite {
-            $(#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-            async fn $name() {
-                let database = super::TestDatabase::sqlite().await;
-                super::$name(&database).await;
-                database.remove().await;
-            })*
-        }
-
-        mod postgres {
-            $(#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-            #[cfg_attr(
-                not(feature = "postgres"),
-                ignore = "needs a PostgreSQL server: ./scripts/test-server-postgres.sh"
-            )]
-            async fn $name() {
-                let database = super::TestDatabase::postgres().await;
-                super::$name(&database).await;
-                database.remove().await;
-            })*
-        }
-    };
-}
 
 on_both_databases!(
     items_come_back_in_order_and_unchanged,
@@ -64,6 +39,7 @@ on_both_databases!(
     deleting_a_space_removes_everything,
     readers_never_miss_an_item_while_others_write,
     the_store_opens_only_with_its_key,
+    a_restored_store_gets_a_new_identity,
 );
 
 async fn items_come_back_in_order_and_unchanged(database: &TestDatabase) {
@@ -895,6 +871,44 @@ async fn the_store_opens_only_with_its_key(database: &TestDatabase) {
         Err(StoreError::Configuration(_))
     ));
     database.store().await.close().await.unwrap();
+}
+
+async fn a_restored_store_gets_a_new_identity(database: &TestDatabase) {
+    let mut store = database.store().await;
+    let before = store.id();
+    let owner = Person::registered(&store).await;
+    let token_key = store.token_key().await.unwrap().key_id();
+
+    let after = store.renew_id().await.unwrap();
+    store.close().await.unwrap();
+
+    assert_ne!(after, before);
+    let store = database.store().await;
+    assert_eq!(store.id(), after);
+    assert_eq!(
+        store.key_entries(&owner.principal).await.unwrap(),
+        owner.entries
+    );
+    assert_eq!(store.token_key().await.unwrap().key_id(), token_key);
+    store.close().await.unwrap();
+}
+
+/// 複数台で動かすのは PostgreSQL だけなので、同時の初回起動もそこでだけ確かめる
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[cfg_attr(
+    not(feature = "postgres"),
+    ignore = "needs a PostgreSQL server: ./scripts/test-server-postgres.sh"
+)]
+async fn servers_can_start_together_on_an_empty_database() {
+    let database = TestDatabase::postgres().await;
+    let (a, b, c) = tokio::join!(database.store(), database.store(), database.store());
+    assert_eq!([a.id(), b.id()], [c.id(); 2]);
+    let (key_a, key_b) = tokio::join!(a.token_key(), b.token_key());
+    assert_eq!(key_a.unwrap().key_id(), key_b.unwrap().key_id());
+    for store in [a, b, c] {
+        store.close().await.unwrap();
+    }
+    database.remove().await;
 }
 
 /// 引き受けの記録も、変更の記録と同じ鎖に続けて預かれる

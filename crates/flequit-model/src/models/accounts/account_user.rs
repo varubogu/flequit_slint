@@ -21,6 +21,21 @@ pub enum AuthMethod {
     Server,
 }
 
+/// ②とサーバのつながり。同じ②を複数のサーバに登録できる
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ServerLink {
+    /// サーバの公開 URL
+    pub url: String,
+    /// このサーバへ名乗る端末の ID。サーバごとに別の乱数にする。
+    /// リフレッシュトークンは、これをキーにして資格情報ストアに置く
+    pub device_id: DeviceId,
+    /// ログイン方法（`password` 等）。表示用
+    pub provider: Option<String>,
+    /// 表示用のメールアドレス
+    pub email: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
+
 /// ①に②を登録した記録
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AccountUser {
@@ -42,6 +57,9 @@ pub struct AccountUser {
     /// この登録の端末鍵の公開鍵（16 進）。署名の鍵を作るまでは無い
     #[serde(default)]
     pub public_key: Option<String>,
+    /// 登録しているサーバ
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub servers: Vec<ServerLink>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -58,6 +76,7 @@ impl AccountUser {
             device_id: DeviceId::new(),
             order_index,
             public_key: None,
+            servers: Vec::new(),
             created_at: now,
             updated_at: now,
         }
@@ -74,6 +93,14 @@ mod tests {
             serde_json::to_string(&AuthMethod::CloudStorage).unwrap(),
             "\"cloud_storage\""
         );
+    }
+
+    #[test]
+    fn registrations_saved_before_servers_existed_still_load() {
+        let user = AccountUser::local(UserId::new(), 0, Utc::now());
+        let saved = serde_json::to_value(&user).unwrap();
+        assert!(saved.get("servers").is_none());
+        assert_eq!(serde_json::from_value::<AccountUser>(saved).unwrap(), user);
     }
 
     #[test]

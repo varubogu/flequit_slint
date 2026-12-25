@@ -1,6 +1,6 @@
 # Web API 設計書
 
-Flequit の同期サーバ（API は設計のみ。保存だけ実装済み）の API の一覧。同期の仕組みは [`../data/server-sync.md`](../data/server-sync.md)。
+Flequit の同期サーバ（認証、②の結び付け、端末の承認まで実装済み。`/v1/spaces`・`/v1/sync`・予定表は設計のみ）の API の一覧。同期の仕組みは [`../data/server-sync.md`](../data/server-sync.md)。
 
 ## 1. 基本設計
 
@@ -32,10 +32,12 @@ Flequit の同期サーバ（API は設計のみ。保存だけ実装済み）�
 | エンドポイント | 説明 | 主リクエスト | 主レスポンス |
 | --- | --- | --- | --- |
 | `GET /v1/auth/methods` | 使えるログイン方法 | - | `password`（bool）, `providers[]`（`google` / `github` / `apple`） |
-| `GET /v1/auth/authorize` | ログイン画面（ブラウザで開く） | `redirect_uri`, `state`, `code_challenge`, `code_challenge_method=S256`, `device_id`（①に②を登録した記録ごとの ID） | `redirect_uri?code=…&state=…` へリダイレクト |
-| `POST /v1/auth/token` | トークンの発行・更新 | `grant_type`（`authorization_code` / `refresh_token`）, `code` + `code_verifier` または `refresh_token` | `access_token`, `refresh_token`, `expires_in`, `user_id` |
+| `GET /v1/auth/authorize` | ログイン画面（ブラウザで開く） | `redirect_uri`, `state`, `code_challenge`, `code_challenge_method=S256`, `device_id`（サーバとのつながりごとの ID）, `device_name` | `redirect_uri?code=…&state=…` へリダイレクト |
+| `GET /v1/auth/register` | アカウントを作る画面（ログイン画面から移る） | `authorize` と同じ | 同上 |
+| `GET /v1/auth/reset-password` | パスワードの再設定の画面（管理者が URL を出す） | `token` | - |
+| `POST /v1/auth/token` | トークンの発行・更新 | `grant_type`（`authorization_code` / `refresh_token`）, `code` + `code_verifier` または `refresh_token` | `access_token`, `refresh_token`, `expires_in`, `user_id`（②を結び付けるまでは null） |
 | `POST /v1/auth/revoke` | サインアウト | `refresh_token` | - |
-| `GET /v1/auth/sessions` | ログイン中の端末の一覧 | - | `sessions[{ id, device_id, device_name, last_used_at }]` |
+| `GET /v1/auth/sessions` | ログイン中の端末の一覧 | - | `sessions[{ id, device_id, device_name, last_used_at, is_current }]` |
 | `DELETE /v1/auth/sessions/{id}` | 端末ごとのサインアウト | - | - |
 
 Web ではリフレッシュトークンを `HttpOnly` のクッキーで受け渡すため、`/v1/auth/token` と
@@ -59,10 +61,13 @@ Web ではリフレッシュトークンを `HttpOnly` のクッキーで受け�
 | --- | --- | --- | --- |
 | `GET /v1/server` | サーバの情報（ログイン不要） | - | 対応する同期の形式の版, 新しい置き場の方式, 登録の受け付け, 上限 |
 | `POST /v1/users/challenge` | ②を結び付けるための一度きりの値 | - | `nonce` |
-| `POST /v1/users/link` | ②と端末鍵を結び付ける | 鍵の一覧, `nonce` への署名 | `user_id`, 承認済みか |
+| `POST /v1/users/link` | ②と端末鍵を結び付ける | `user_id`, `root`, `public_key`, `nonce`, `sig`, `keys`（鍵の一覧の項目） | 次の行と同じ |
+| `GET /v1/users/me` | 自分の結び付き | - | `user_id`, `root`, `is_approved`（この端末が承認済みか） |
 | `GET /v1/users/{user_id}/{root}/keys` | ②の鍵の一覧（共有相手・参加の依頼の相手だけ） | - | 鍵の項目 |
-| `POST /v1/users/me/keys` | 鍵の追加・失効の項目を足す | 鍵の項目 | - |
-| `GET` `POST` `DELETE /v1/device-requests` | 端末の承認の依頼 | 公開鍵, 端末名 | 依頼の一覧 |
+| `GET /v1/users/me/keys` | 自分の②の鍵の一覧 | - | `keys` |
+| `POST /v1/users/me/keys` | 鍵の追加・失効の項目を足す。承認した端末の依頼は消える | `keys` | `added`（増えた数） |
+| `GET` `POST /v1/device-requests` | 端末の承認の依頼。公開鍵と端末名は、結び付けとログインのときのものを使う | - | `requests[{ id, public_key, device_name, created_at }]` |
+| `DELETE /v1/device-requests/{id}` | 依頼を断る、取り下げる | - | - |
 | `POST /v1/spaces` | 置き場を作る | 文書 ID, 種類 | `space_id` |
 | `POST /v1/sync/status` | 読める置き場の様子をまとめて聞く | - | 置き場ごとの最後の通し番号, 鍵ごとの最後の連番, 一覧の連番, 方式, 頼まれている準備 |
 | `GET /v1/spaces/{id}/items?after={番号}` | 荷を受け取る | - | 荷の並び, 続きがあるか |
@@ -87,6 +92,7 @@ Web ではリフレッシュトークンを `HttpOnly` のクッキーで受け�
 | 認証 | `AUTH_002` | トークンの有効期限切れ |
 | 認証 | `AUTH_003` | リフレッシュトークンの再使用を検知（セッションを失効） |
 | 認証 | `AUTH_004` | 端末が承認されていない |
+| 認証 | `AUTH_005` | メールアドレス・アカウント・②が、すでに別のものと結び付いている |
 | 同期 | `SYNC_001` | 記録の連番が続かない（足りない荷から送り直す） |
 | 同期 | `SYNC_002` | 同じ連番に違う記録がある |
 | 同期 | `SYNC_003` | 署名か鍵が無効 |
@@ -98,6 +104,9 @@ Web ではリフレッシュトークンを `HttpOnly` のクッキーで受け�
 | 同期 | `SYNC_009` | 保存量の上限を超えた |
 | 一般 | `GENERAL_001` | サーバーエラー |
 | 一般 | `GENERAL_002` | 無効なリクエスト |
+| 一般 | `GENERAL_003` | 無いか、読む権限が無い |
+| 一般 | `GENERAL_004` | その操作はできない |
+| 一般 | `GENERAL_005` | 失敗が続いたので受け付けない |
 
 ### エラーレスポンス
 

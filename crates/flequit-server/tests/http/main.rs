@@ -1,0 +1,735 @@
+//! ログイン、②の登録、端末の承認のテスト。HTTP の要求から、両方のデータベースで確かめる
+//! （走らせ方は `tests/store/main.rs` を参照）
+
+mod client;
+#[path = "../store/support.rs"]
+#[macro_use]
+#[allow(dead_code)]
+mod support;
+
+use std::collections::BTreeMap;
+
+use axum::http::{Method, StatusCode};
+use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyRole, SecretKey};
+use flequit_server::config::Registration;
+use flequit_sync::LinkProof;
+use sea_orm::{ConnectionTrait, Database};
+use serde_json::json;
+
+use client::{Device, PASSWORD, REDIRECT, SERVER, Server, code_from, to_values};
+use support::{Person, TestDatabase};
+
+on_both_databases!(
+    two_devices_register_as_the_same_user,
+    a_lone_device_comes_back_with_the_recovery_key,
+    an_unapproved_device_reaches_only_its_own_things,
+    a_request_can_be_turned_down,
+    linking_takes_a_key_of_the_user,
+    a_proof_works_once_for_one_session_and_one_server,
+    an_account_and_a_user_belong_together,
+    a_revoked_device_cannot_let_itself_back_in,
+    refresh_tokens_are_used_once,
+    a_code_is_used_once_and_only_with_its_verifier,
+    signing_out_works_at_once,
+    logging_in_again_replaces_the_session,
+    expired_sessions_and_codes_do_not_work,
+    guessing_passwords_is_slowed_down,
+    invitations_create_one_account_each,
+    a_closed_server_takes_no_accounts,
+    a_password_reset_signs_every_device_out,
+    pages_refuse_what_the_app_did_not_send,
+    the_server_introduces_itself,
+);
+
+const EMAIL: &str = "ann@example.com";
+
+async fn open_server(database: &TestDatabase) -> Server {
+    Server::new(database.store().await, Registration::Open).await
+}
+
+/// 登録し、②を結び付けた最初の端末
+async fn first_device(server: &Server, person: &Person) -> Device {
+    let mut device = Device::new(server, "desktop");
+    device.register(EMAIL).await;
+    let linked = device
+        .link(&person.device, person.principal, &person.entries)
+        .await
+        .data();
+    assert_eq!(linked["is_approved"], true);
+    device
+}
+
+/// 同じアカウントにログインし、まだ承認されていない 2 台目
+async fn second_device(server: &Server, person: &Person) -> (Device, SecretKey) {
+    let mut device = Device::new(server, "laptop");
+    device.log_in(EMAIL, PASSWORD).await;
+    let key = SecretKey::generate();
+    let linked = device.link(&key, person.principal, &[]).await.data();
+    assert_eq!(linked["is_approved"], false);
+    (device, key)
+}
+
+async fn close(server: Server) {
+    server.store.close().await.unwrap();
+}
+
+async fn two_devices_register_as_the_same_user(database: &TestDatabase) {
+    let server = open_server(database).await;
+    let person = Person::new();
+    let first = first_device(&server, &person).await;
+
+    // 2 台目は、だれとして参加するかをサーバから知る
+    let mut second = Device::new(&server, "laptop");
+    second.log_in(EMAIL, PASSWORD).await;
+    let me = second.get("/v1/users/me").await.data();
+    assert_eq!(me["user_id"], person.principal.user.to_string());
+    assert_eq!(me["root"], person.principal.root.to_hex());
+    let key = SecretKey::generate();
+    second.link(&key, person.principal, &[]).await.data();
+    for _ in 0..2 {
+        second.post("/v1/device-requests", json!({})).await.data();
+    }
+    assert!(!second.is_approved().await);
+
+    // 1 台目が依頼を見て、公開鍵に署名する
+    let requests = first.get("/v1/device-requests").await.data();
+    let requests = requests["requests"].as_array().unwrap().clone();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0]["device_name"], "laptop");
+    assert_eq!(
+        requests[0]["public_key"],
+        hex::encode(key.public_key().as_bytes())
+    );
+    let approval = KeyEntry::add(
+        person.principal.user,
+        KeyRole::Device,
+        key.public_key(),
+        &person.device,
+    );
+    let added = first.add_keys(std::slice::from_ref(&approval)).await.data();
+    assert_eq!(added["added"], 1);
+
+    // ログインし直さずに承認が効き、依頼は片付く
+    assert!(second.is_approved().await);
+    let requests = first.get("/v1/device-requests").await.data();
+    assert_eq!(requests["requests"], json!([]));
+    let mut expected = person.entries.clone();
+    expected.push(approval);
+    assert_eq!(
+        second.get("/v1/users/me/keys").await.data()["keys"],
+        json!(to_values(&expected))
+    );
+    let sessions = second.get("/v1/auth/sessions").await.data();
+    let mut names: Vec<_> = sessions["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|session| {
+            (
+                session["device_name"].as_str().unwrap(),
+                session["is_current"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    names.sort_unstable();
+    assert_eq!(names, [("desktop", false), ("laptop", true)]);
+    close(server).await;
+}
+
+async fn a_lone_device_comes_back_with_the_recovery_key(database: &TestDatabase) {
+    let server = open_server(database).await;
+    let person = Person::new();
+    first_device(&server, &person).await;
+    let (second, key) = second_device(&server, &person).await;
+
+    let approval = KeyEntry::add(
+        person.principal.user,
+        KeyRole::Device,
+        key.public_key(),
+        &person.recovery,
+    );
+    second.add_keys(&[approval]).await.data();
+
+    assert!(second.is_approved().await);
+    close(server).await;
+}
+
+async fn an_unapproved_device_reaches_only_its_own_things(database: &TestDatabase) {
+    let server = open_server(database).await;
+    let person = Person::new();
+    first_device(&server, &person).await;
+    let (second, key) = second_device(&server, &person).await;
+    let (third, _) = {
+        let mut device = Device::new(&server, "phone");
+        device.log_in(EMAIL, PASSWORD).await;
+        let key = SecretKey::generate();
+        device.link(&key, person.principal, &[]).await.data();
+        (device, key)
+    };
+    for device in [&second, &third] {
+        device.post("/v1/device-requests", json!({})).await.data();
+    }
+
+    let seen = second.get("/v1/device-requests").await.data();
+    let seen = seen["requests"].as_array().unwrap().clone();
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0]["device_name"], "laptop");
+    let others = third.get("/v1/device-requests").await.data();
+    let other = others["requests"][0]["id"].as_str().unwrap().to_string();
+    assert_eq!(
+        second
+            .delete(&format!("/v1/device-requests/{other}"))
+            .await
+            .error(),
+        (403, "AUTH_004".into())
+    );
+    // 自分の鍵で自分を承認することはできない
+    let own = KeyEntry::add(
+        person.principal.user,
+        KeyRole::Device,
+        key.public_key(),
+        &key,
+    );
+    assert_eq!(
+        second.add_keys(&[own]).await.error(),
+        (400, "GENERAL_002".into())
+    );
+    assert!(!second.is_approved().await);
+    // 自分の依頼は取り下げられる
+    let own = seen[0]["id"].as_str().unwrap();
+    second
+        .delete(&format!("/v1/device-requests/{own}"))
+        .await
+        .data();
+    close(server).await;
+}
+
+async fn a_request_can_be_turned_down(database: &TestDatabase) {
+    let server = open_server(database).await;
+    let person = Person::new();
+    let first = first_device(&server, &person).await;
+    let (second, _) = second_device(&server, &person).await;
+    second.post("/v1/device-requests", json!({})).await.data();
+    let requests = first.get("/v1/device-requests").await.data();
+    let id = requests["requests"][0]["id"].as_str().unwrap().to_string();
+    let path = format!("/v1/device-requests/{id}");
+
+    first.delete(&path).await.data();
+
+    let requests = second.get("/v1/device-requests").await.data();
+    assert_eq!(requests["requests"], json!([]));
+    assert_eq!(
+        first.delete(&path).await.error(),
+        (404, "GENERAL_003".into())
+    );
+    close(server).await;
+}
+
+async fn linking_takes_a_key_of_the_user(database: &TestDatabase) {
+    let server = open_server(database).await;
+    let person = Person::new();
+    let mut thief = Device::new(&server, "thief");
+    thief.register("thief@example.com").await;
+
+    // 鍵の一覧はだれでも見られるが、その鍵を持っていなければ先に結び付けることはできない
+    let own = SecretKey::generate();
+    assert_eq!(
+        thief
+            .link(&own, person.principal, &person.entries)
+            .await
+            .error(),
+        (403, "AUTH_004".into())
+    );
+    // 復旧鍵は端末の鍵にならない
+    assert_eq!(
+        thief
+            .link(&person.recovery, person.principal, &person.entries)
+            .await
+            .error(),
+        (403, "AUTH_004".into())
+    );
+    // 本人の鍵を名乗って、自分の鍵で署名する
+    let nonce = thief.nonce().await;
+    let mut forged = LinkProof::sign(&own, SERVER, &nonce, person.principal);
+    forged.public_key = person.device.public_key();
+    assert_eq!(
+        thief
+            .send_proof(&nonce, &forged, &person.entries)
+            .await
+            .error(),
+        (400, "GENERAL_002".into())
+    );
+    assert_eq!(
+        thief.get("/v1/users/me").await.data(),
+        json!({ "user_id": null, "root": null, "is_approved": false })
+    );
+    assert_eq!(
+        thief.post("/v1/device-requests", json!({})).await.error(),
+        (403, "GENERAL_004".into())
+    );
+    // 本人の登録は妨げられない
+    first_device(&server, &person).await;
+    close(server).await;
+}
+
+async fn a_proof_works_once_for_one_session_and_one_server(database: &TestDatabase) {
+    let server = open_server(database).await;
+    let person = Person::new();
+    let mut device = Device::new(&server, "desktop");
+    device.register(EMAIL).await;
+    let mut other = Device::new(&server, "other");
+    other.register("bob@example.com").await;
+    let refused = (400, "GENERAL_002".to_string());
+
+    let nonce = device.nonce().await;
+    let elsewhere = LinkProof::sign(
+        &person.device,
+        "https://evil.example",
+        &nonce,
+        person.principal,
+    );
+    let proof = LinkProof::sign(&person.device, SERVER, &nonce, person.principal);
+    let send = async |device: &Device, proof: &LinkProof| {
+        device.send_proof(&nonce, proof, &person.entries).await
+    };
+    assert_eq!(send(&device, &elsewhere).await.error(), refused);
+    assert_eq!(send(&other, &proof).await.error(), refused);
+    send(&device, &proof).await.data();
+    assert_eq!(send(&device, &proof).await.error(), refused);
+    close(server).await;
+}
+
+async fn an_account_and_a_user_belong_together(database: &TestDatabase) {
+    let server = open_server(database).await;
+    let person = Person::new();
+    let first = first_device(&server, &person).await;
+    let taken = (409, "AUTH_005".to_string());
+
+    // アカウントに別の②は結び付けられない
+    let another = Person::new();
+    assert_eq!(
+        first
+            .link(&another.device, another.principal, &another.entries)
+            .await
+            .error(),
+        taken
+    );
+    // 同じ②を別のアカウントにも結び付けられない
+    let mut second_account = Device::new(&server, "desktop");
+    second_account.register("ann2@example.com").await;
+    assert_eq!(
+        second_account
+            .link(&person.device, person.principal, &person.entries)
+            .await
+            .error(),
+        taken
+    );
+    // 同じ `UserId` でも起点が違えば別の人で、本人の結び付きに影響しない
+    let impostor = Person::with_user(person.principal.user);
+    second_account
+        .link(&impostor.device, impostor.principal, &impostor.entries)
+        .await
+        .data();
+    assert!(first.is_approved().await);
+    assert_eq!(
+        first.get("/v1/users/me/keys").await.data()["keys"],
+        json!(to_values(&person.entries))
+    );
+    close(server).await;
+}
+
+/// 端末とパスワードの両方を盗まれても、失効させた後は戻れない
+async fn a_revoked_device_cannot_let_itself_back_in(database: &TestDatabase) {
+    let server = open_server(database).await;
+    let person = Person::new();
+    let user = person.principal.user;
+    let first = first_device(&server, &person).await;
+    let (stolen, stolen_key) = second_device(&server, &person).await;
+    let approval = KeyEntry::add(
+        user,
+        KeyRole::Device,
+        stolen_key.public_key(),
+        &person.device,
+    );
+    first.add_keys(&[approval]).await.data();
+    assert!(stolen.is_approved().await);
+
+    let revocation = KeyEntry::revoke(user, stolen_key.key_id(), BTreeMap::new(), &person.device);
+    first.add_keys(&[revocation]).await.data();
+    assert!(!stolen.is_approved().await);
+
+    let refused = (400, "GENERAL_002".to_string());
+    let fresh = SecretKey::generate();
+    let approve_fresh = KeyEntry::add(user, KeyRole::Device, fresh.public_key(), &stolen_key);
+    let revoke_owner = KeyEntry::revoke(user, person.device.key_id(), BTreeMap::new(), &stolen_key);
+    for entry in [&approve_fresh, &revoke_owner] {
+        assert_eq!(
+            stolen.add_keys(std::slice::from_ref(entry)).await.error(),
+            refused
+        );
+        assert_eq!(
+            stolen
+                .link(&fresh, person.principal, std::slice::from_ref(entry))
+                .await
+                .error(),
+            refused
+        );
+    }
+    assert_eq!(
+        stolen
+            .link(&stolen_key, person.principal, &[])
+            .await
+            .error(),
+        refused
+    );
+    assert!(first.is_approved().await);
+    close(server).await;
+}
+
+async fn refresh_tokens_are_used_once(database: &TestDatabase) {
+    let server = open_server(database).await;
+    let mut device = Device::new(&server, "desktop");
+    device.register(EMAIL).await;
+    let first = device.refresh.clone();
+    let answer = device.refresh_with(&first).await;
+    device.keep(&answer.data());
+    assert_ne!(device.refresh, first);
+    device.get("/v1/users/me").await.data();
+
+    // 盗んだ人が古いものを使うと、盗まれた側も含めてセッションが終わる
+    assert_eq!(
+        device.refresh_with(&first).await.error(),
+        (401, "AUTH_003".into())
+    );
+    let ended = (401, "AUTH_001".to_string());
+    assert_eq!(device.refresh_with(&device.refresh).await.error(), ended);
+    assert_eq!(device.get("/v1/users/me").await.error(), ended);
+    assert_eq!(device.refresh_with("unknown").await.error(), ended);
+    close(server).await;
+}
+
+async fn a_code_is_used_once_and_only_with_its_verifier(database: &TestDatabase) {
+    let server = open_server(database).await;
+    let mut device = Device::new(&server, "desktop");
+    device.register(EMAIL).await;
+    let input = [("email", EMAIL), ("password", PASSWORD)];
+    let refused = (401, "AUTH_001".to_string());
+
+    // 横取りした別のアプリは、検証値を知らない
+    let code = code_from(&device.submit("/v1/auth/authorize", &input).await);
+    let eavesdropper = Device::new(&server, "eavesdropper");
+    assert_eq!(eavesdropper.try_redeem(&code).await.error(), refused);
+    assert_eq!(device.try_redeem(&code).await.error(), refused);
+
+    // 同時に使っても、通るのは 1 つだけ
+    let code = code_from(&device.submit("/v1/auth/authorize", &input).await);
+    let (left, right) = tokio::join!(device.try_redeem(&code), device.try_redeem(&code));
+    let mut statuses = [left.status, right.status];
+    statuses.sort();
+    assert_eq!(statuses, [StatusCode::OK, StatusCode::UNAUTHORIZED]);
+    close(server).await;
+}
+
+async fn signing_out_works_at_once(database: &TestDatabase) {
+    let server = open_server(database).await;
+    let person = Person::new();
+    let first = first_device(&server, &person).await;
+    let (second, _) = second_device(&server, &person).await;
+    let ended = (401, "AUTH_001".to_string());
+
+    // ほかの人の端末には届かない
+    let mut stranger = Device::new(&server, "stranger");
+    stranger.register("bob@example.com").await;
+    let sessions = first.get("/v1/auth/sessions").await.data();
+    let laptop = sessions["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|session| session["device_name"] == "laptop")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let path = format!("/v1/auth/sessions/{laptop}");
+    assert_eq!(
+        stranger.delete(&path).await.error(),
+        (404, "GENERAL_003".into())
+    );
+    second.get("/v1/users/me").await.data();
+
+    first.delete(&path).await.data();
+    assert_eq!(second.get("/v1/users/me").await.error(), ended);
+    assert_eq!(second.refresh_with(&second.refresh).await.error(), ended);
+
+    let body = json!({ "refresh_token": first.refresh });
+    let revoke = async || {
+        server
+            .call(Method::POST, "/v1/auth/revoke", None, Some(body.clone()))
+            .await
+            .data()
+    };
+    revoke().await;
+    revoke().await;
+    assert_eq!(first.get("/v1/users/me").await.error(), ended);
+    close(server).await;
+}
+
+async fn logging_in_again_replaces_the_session(database: &TestDatabase) {
+    let server = open_server(database).await;
+    let person = Person::new();
+    let mut device = first_device(&server, &person).await;
+    let old = device.access.clone();
+
+    // メールアドレスの大文字と小文字、前後の空白は区別しない
+    device.log_in(" Ann@Example.com ", PASSWORD).await;
+
+    let answer = server
+        .call(Method::GET, "/v1/users/me", Some(&old), None)
+        .await;
+    assert_eq!(answer.error(), (401, "AUTH_001".into()));
+    // 端末鍵を持っていることは、もう一度確かめる
+    assert!(!device.is_approved().await);
+    device
+        .link(&person.device, person.principal, &[])
+        .await
+        .data();
+    assert!(device.is_approved().await);
+    let sessions = device.get("/v1/auth/sessions").await.data();
+    assert_eq!(sessions["sessions"].as_array().unwrap().len(), 1);
+    close(server).await;
+}
+
+async fn expired_sessions_and_codes_do_not_work(database: &TestDatabase) {
+    let server = open_server(database).await;
+    let mut device = Device::new(&server, "desktop");
+    device.register(EMAIL).await;
+    let input = [("email", EMAIL), ("password", PASSWORD)];
+    let code = code_from(&device.submit("/v1/auth/authorize", &input).await);
+    let db = Database::connect(&database.url).await.unwrap();
+    for table in ["sessions", "one_time_tokens"] {
+        db.execute_unprepared(&format!("UPDATE {table} SET expires_at = 1"))
+            .await
+            .unwrap();
+    }
+    db.close().await.unwrap();
+    let expired = (401, "AUTH_001".to_string());
+
+    // 片付ける前も後も使えない
+    for _ in 0..2 {
+        assert_eq!(device.get("/v1/users/me").await.error(), expired);
+        assert_eq!(device.refresh_with(&device.refresh).await.error(), expired);
+        assert_eq!(device.try_redeem(&code).await.error(), expired);
+        server.store.purge_expired().await.unwrap();
+    }
+    device.log_in(EMAIL, PASSWORD).await;
+    server.store.purge_expired().await.unwrap();
+    device.get("/v1/users/me").await.data();
+    close(server).await;
+}
+
+async fn guessing_passwords_is_slowed_down(database: &TestDatabase) {
+    let server = open_server(database).await;
+    let mut device = Device::new(&server, "desktop");
+    device.register(EMAIL).await;
+    let attempt = async |email: &str, password: &str| {
+        device
+            .submit(
+                "/v1/auth/authorize",
+                &[("email", email), ("password", password)],
+            )
+            .await
+            .status
+    };
+    // 途中で正しく入れれば、数え直しになる
+    for _ in 0..4 {
+        assert_eq!(attempt(EMAIL, "wrong").await, StatusCode::UNAUTHORIZED);
+    }
+    assert_eq!(attempt(EMAIL, PASSWORD).await, StatusCode::SEE_OTHER);
+
+    // 登録の無いアドレスも同じに見える
+    for email in [EMAIL, "nobody@example.com"] {
+        for _ in 0..5 {
+            assert_eq!(attempt(email, "wrong").await, StatusCode::UNAUTHORIZED);
+        }
+        assert_eq!(
+            attempt(email, PASSWORD).await,
+            StatusCode::TOO_MANY_REQUESTS
+        );
+    }
+    // ログイン済みの端末と、ほかの人には響かない
+    device.get("/v1/users/me").await.data();
+    device.register("bob@example.com").await;
+    close(server).await;
+}
+
+async fn invitations_create_one_account_each(database: &TestDatabase) {
+    let server = Server::new(database.store().await, Registration::Invite).await;
+    let invite = server.store.create_invite().await.unwrap();
+    let device = Device::new(&server, "desktop");
+    let register = async |email: &str, password: &str, invite: &str| {
+        device
+            .submit(
+                "/v1/auth/register",
+                &[("email", email), ("password", password), ("invite", invite)],
+            )
+            .await
+            .status
+    };
+    assert_eq!(
+        register(EMAIL, PASSWORD, "").await,
+        StatusCode::UNAUTHORIZED
+    );
+    // 入力を直してやり直しても、招待は残っている
+    assert_eq!(
+        register(EMAIL, "short", &invite).await,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        register("no address", PASSWORD, &invite).await,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        register(EMAIL, PASSWORD, &invite).await,
+        StatusCode::SEE_OTHER
+    );
+    assert_eq!(
+        register("bob@example.com", PASSWORD, &invite).await,
+        StatusCode::UNAUTHORIZED
+    );
+    // 登録済みのアドレスで失敗したときも、招待は減らない
+    let invite = server.store.create_invite().await.unwrap();
+    assert_eq!(
+        register("ANN@example.com", PASSWORD, &invite).await,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        register("bob@example.com", PASSWORD, &invite).await,
+        StatusCode::SEE_OTHER
+    );
+    close(server).await;
+}
+
+async fn a_closed_server_takes_no_accounts(database: &TestDatabase) {
+    let server = Server::new(database.store().await, Registration::Closed).await;
+    let device = Device::new(&server, "desktop");
+    let invite = server.store.create_invite().await.unwrap();
+    let answer = device
+        .submit(
+            "/v1/auth/register",
+            &[
+                ("email", EMAIL),
+                ("password", PASSWORD),
+                ("invite", &invite),
+            ],
+        )
+        .await;
+    assert_eq!(answer.status, StatusCode::BAD_REQUEST);
+    assert!(server.store.login_account(EMAIL).await.unwrap().is_none());
+    close(server).await;
+}
+
+async fn a_password_reset_signs_every_device_out(database: &TestDatabase) {
+    const NEW_PASSWORD: &str = "another password";
+    let server = open_server(database).await;
+    let mut device = Device::new(&server, "desktop");
+    device.register(EMAIL).await;
+    let token = server.store.create_password_reset(EMAIL).await.unwrap();
+    let page = server
+        .get_page("/v1/auth/reset-password", &[("token", &token)])
+        .await;
+    assert!(page.text.contains(&token));
+    let reset = async |password: &str| {
+        server
+            .submit(
+                "/v1/auth/reset-password",
+                "https://sync.example",
+                &[("token", &token), ("password", password)],
+            )
+            .await
+            .status
+    };
+
+    assert_eq!(reset("short").await, StatusCode::BAD_REQUEST);
+    assert_eq!(reset(NEW_PASSWORD).await, StatusCode::OK);
+    assert_eq!(reset("a third password").await, StatusCode::UNAUTHORIZED);
+
+    assert_eq!(
+        device.get("/v1/users/me").await.error(),
+        (401, "AUTH_001".into())
+    );
+    let old = device
+        .submit(
+            "/v1/auth/authorize",
+            &[("email", EMAIL), ("password", PASSWORD)],
+        )
+        .await;
+    assert_eq!(old.status, StatusCode::UNAUTHORIZED);
+    device.log_in(EMAIL, NEW_PASSWORD).await;
+    close(server).await;
+}
+
+async fn pages_refuse_what_the_app_did_not_send(database: &TestDatabase) {
+    let server = open_server(database).await;
+    let device = Device::new(&server, "<b>desktop</b>");
+    let good = device.authorization();
+    fn borrow<'a>(fields: &'a [(&'static str, String)]) -> Vec<(&'a str, &'a str)> {
+        fields
+            .iter()
+            .map(|(name, value)| (*name, &**value))
+            .collect()
+    }
+    let page = server.get_page("/v1/auth/authorize", &borrow(&good)).await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert!(!page.text.contains("<b>"), "{}", page.text);
+
+    // 別のサイトへは、正しいパスワードでもコードを渡さない
+    let mut elsewhere = good.clone();
+    elsewhere[0].1 = "https://evil.example/callback".into();
+    let mut fields = borrow(&elsewhere);
+    fields.extend([("email", EMAIL), ("password", PASSWORD)]);
+    let register = "/v1/auth/register";
+    let answer = server
+        .submit(register, "https://sync.example", &fields)
+        .await;
+    assert_eq!(
+        (answer.status, answer.location),
+        (StatusCode::BAD_REQUEST, None)
+    );
+
+    // 別のサイトから送られたフォーム
+    let mut fields = borrow(&good);
+    fields.extend([("email", EMAIL), ("password", PASSWORD)]);
+    for origin in ["https://evil.example", "null"] {
+        let answer = server.submit(register, origin, &fields).await;
+        assert_eq!(answer.status, StatusCode::BAD_REQUEST, "{origin}");
+    }
+    let answer = server
+        .submit(register, "https://sync.example", &fields)
+        .await;
+    assert!(answer.location.unwrap().as_str().starts_with(REDIRECT));
+    close(server).await;
+}
+
+async fn the_server_introduces_itself(database: &TestDatabase) {
+    let server = Server::new(database.store().await, Registration::Invite).await;
+    let get = async |path: &str| server.call(Method::GET, path, None, None).await;
+    assert_eq!(
+        get("/v1/server").await.data(),
+        json!({ "sync_format": 1, "content": "readable", "registration": "invite" })
+    );
+    assert_eq!(
+        get("/v1/auth/methods").await.data(),
+        json!({ "password": true, "providers": [] })
+    );
+    // 失敗はどれも同じ形
+    assert_eq!(
+        get("/v1/nothing").await.error(),
+        (404, "GENERAL_003".into())
+    );
+    assert_eq!(get("/v1/users/me").await.error(), (401, "AUTH_001".into()));
+    let answer = server
+        .call(Method::POST, "/v1/auth/token", None, Some(json!({})))
+        .await;
+    assert_eq!(answer.error(), (422, "GENERAL_002".into()));
+    close(server).await;
+}

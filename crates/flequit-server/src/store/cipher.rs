@@ -2,10 +2,11 @@
 
 use std::fmt;
 
-use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng, Payload};
+use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
 
 use super::StoreError;
+use crate::secret::random_bytes;
 
 const NONCE_LEN: usize = 12;
 
@@ -21,11 +22,11 @@ impl StorageKey {
     /// 暗号化したものの前に、毎回新しく作る 12 バイトの値を付けて返す。
     /// `context` は置き場所を表し、同じものを渡さないと復号できない（別の行への差し替えを見つける）
     pub(super) fn encrypt(&self, context: &[u8], plain: &[u8]) -> Result<Vec<u8>, StoreError> {
-        let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
+        let nonce: [u8; NONCE_LEN] = random_bytes();
         let sealed = self
             .0
             .encrypt(
-                &nonce,
+                Nonce::from_slice(&nonce),
                 Payload {
                     msg: plain,
                     aad: context,

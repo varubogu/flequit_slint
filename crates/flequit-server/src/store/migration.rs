@@ -8,7 +8,7 @@ pub struct Migrator;
 impl MigratorTrait for Migrator {
     // dyn justified: `MigratorTrait` の戻り値の型で決まっている
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        vec![Box::new(InitialSchema)]
+        vec![Box::new(InitialSchema), Box::new(LoginSchema)]
     }
 }
 
@@ -207,6 +207,148 @@ impl MigrationTrait for InitialSchema {
             "key_entries",
             "principals",
             "store_meta",
+        ] {
+            manager
+                .drop_table(Table::drop().table(table).take())
+                .await?;
+        }
+        Ok(())
+    }
+}
+
+/// ログイン、端末のセッション、端末の承認の依頼
+struct LoginSchema;
+
+impl MigrationName for LoginSchema {
+    fn name(&self) -> &str {
+        "m20261225_000002_login"
+    }
+}
+
+/// セッションを消すと一緒に消える
+fn of_session(table: &'static str) -> ForeignKeyCreateStatement {
+    ForeignKey::create()
+        .from(table, "session_id")
+        .to("sessions", "id")
+        .on_delete(ForeignKeyAction::Cascade)
+        .take()
+}
+
+fn login_tables() -> Vec<TableCreateStatement> {
+    vec![
+        // ログイン手段と、結び付けた②（1 つまで）
+        Table::create()
+            .table("login_accounts")
+            .col(uuid("id").primary_key().take())
+            // 前後の空白を除いて小文字にしたもの
+            .col(text("email").unique_key().take())
+            .col(text("password_hash"))
+            .col(ColumnDef::new("user_id").uuid())
+            .col(ColumnDef::new("root").blob())
+            .col(integer("created_at"))
+            .take(),
+        // 続けて失敗した回数。登録の無いメールアドレスにも作るので、アドレスはハッシュにする
+        Table::create()
+            .table("login_attempts")
+            .col(blob("email_hash").primary_key().take())
+            .col(integer("failures"))
+            .col(integer("blocked_until"))
+            .take(),
+        // 1 度だけ使える値（招待、パスワードの再設定、認可コード、②の結び付け）。値はハッシュだけを持つ
+        Table::create()
+            .table("one_time_tokens")
+            .col(blob("hash").primary_key().take())
+            .col(text("purpose"))
+            .col(text("payload"))
+            .col(integer("expires_at"))
+            .take(),
+        // ログイン中の端末。端末鍵は②を結び付けたときに入る
+        Table::create()
+            .table("sessions")
+            .col(uuid("id").primary_key().take())
+            .col(uuid("account_id"))
+            .col(uuid("device_id"))
+            .col(text("device_name"))
+            .col(ColumnDef::new("device_key").blob())
+            .col(integer("created_at"))
+            .col(integer("last_used_at"))
+            .col(integer("expires_at"))
+            .foreign_key(
+                ForeignKey::create()
+                    .from("sessions", "account_id")
+                    .to("login_accounts", "id")
+                    .on_delete(ForeignKeyAction::Cascade),
+            )
+            .take(),
+        // 交換済みのものも、再使用に気付けるよう期限まで残す
+        Table::create()
+            .table("refresh_tokens")
+            .col(blob("hash").primary_key().take())
+            .col(uuid("session_id"))
+            .col(ColumnDef::new("is_used").boolean().not_null())
+            .col(integer("created_at"))
+            .foreign_key(&mut of_session("refresh_tokens"))
+            .take(),
+        Table::create()
+            .table("device_requests")
+            .col(uuid("session_id").primary_key().take())
+            .col(integer("created_at"))
+            .foreign_key(&mut of_session("device_requests"))
+            .take(),
+        // サーバどうしで共有する秘密。保存時の鍵で暗号化する
+        Table::create()
+            .table("server_secrets")
+            .col(text("name").primary_key().take())
+            .col(blob("value"))
+            .take(),
+    ]
+}
+
+fn login_indexes() -> Vec<IndexCreateStatement> {
+    vec![
+        Index::create()
+            .name("login_accounts_by_person")
+            .table("login_accounts")
+            .col("user_id")
+            .col("root")
+            .unique()
+            .take(),
+        Index::create()
+            .name("sessions_by_device")
+            .table("sessions")
+            .col("account_id")
+            .col("device_id")
+            .unique()
+            .take(),
+        Index::create()
+            .name("refresh_tokens_by_session")
+            .table("refresh_tokens")
+            .col("session_id")
+            .take(),
+    ]
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for LoginSchema {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        for table in login_tables() {
+            manager.create_table(table).await?;
+        }
+        for index in login_indexes() {
+            manager.create_index(index).await?;
+        }
+        Ok(())
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        for table in [
+            "server_secrets",
+            "device_requests",
+            "refresh_tokens",
+            "sessions",
+            "one_time_tokens",
+            "login_attempts",
+            "login_accounts",
         ] {
             manager
                 .drop_table(Table::drop().table(table).take())

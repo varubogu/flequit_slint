@@ -3,29 +3,36 @@
 //! SQLite と PostgreSQL で同じコードが動く。書き込みは置き場ごとに直列化する（[`lock_space`]）。
 //! ログインしているか、端末が承認済みかは、呼び出す側が確かめてから [`Principal`] を渡す。
 
+mod accounts;
 mod cipher;
+mod devices;
 mod entities;
 mod error;
 mod items;
 mod migration;
 mod principals;
+mod sessions;
 mod spaces;
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sea_orm::sea_query::Expr;
 use sea_orm::{
-    ColumnTrait, ConnectOptions, ConnectionTrait, Database, DatabaseConnection, EntityTrait,
-    QueryFilter, Set,
+    ColumnTrait, ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend,
+    EntityTrait, QueryFilter, Set, TransactionTrait,
 };
 use sea_orm_migration::MigratorTrait;
 use uuid::Uuid;
 
+pub use accounts::{AuthorizationGrant, LoginAccount, normalize_email};
 pub use cipher::StorageKey;
+pub use devices::PendingDevice;
 pub use error::StoreError;
 pub use items::{ItemPage, PageLimit, PushOutcome, RejectReason, StoredItem};
+pub use sessions::{IssuedTokens, REFRESH_TOKEN_LIFETIME, Session, SessionSummary};
 pub use spaces::SpaceStatus;
 
+use flequit_infrastructure_automerge::signatures::SecretKey;
 use flequit_sync::SpaceId;
 
 /// SQLite で、別の書き込みが終わるのを待つ上限
@@ -58,7 +65,7 @@ impl Store {
                 .busy_timeout(SQLITE_BUSY_TIMEOUT)
         });
         let db = Database::connect(options).await?;
-        migration::Migrator::up(&db, None).await?;
+        migrate(&db).await?;
         let id = store_identity(&db, &key).await?;
         Ok(Self { db, key, id })
     }
@@ -68,9 +75,69 @@ impl Store {
         self.id
     }
 
+    /// 識別子を新しくする。バックアップから戻した後に使い、端末に初めから受け取り直させる
+    pub async fn renew_id(&mut self) -> Result<Uuid, StoreError> {
+        use entities::meta;
+
+        let id = Uuid::new_v4();
+        meta::Entity::update_many()
+            .col_expr(meta::Column::StoreId, id.into())
+            .col_expr(
+                meta::Column::KeyCheck,
+                self.key.encrypt(IDENTITY_CONTEXT, id.as_bytes())?.into(),
+            )
+            .exec(&self.db)
+            .await?;
+        self.id = id;
+        Ok(id)
+    }
+
+    /// アクセストークンに署名する鍵。初めて呼ばれたときに作り、同じデータベースを使うサーバで共有する
+    pub async fn token_key(&self) -> Result<SecretKey, StoreError> {
+        use entities::server_secret;
+
+        const NAME: &str = "access_token_key";
+        const CONTEXT: &[u8] = b"flequit/access-token-key/v1";
+
+        let made = SecretKey::generate();
+        server_secret::Entity::insert(server_secret::ActiveModel {
+            name: Set(NAME.into()),
+            value: Set(self.key.encrypt(CONTEXT, &made.to_bytes())?),
+        })
+        .on_conflict_do_nothing_on([server_secret::Column::Name])
+        .exec_without_returning(&self.db)
+        .await?;
+        let row = server_secret::Entity::find_by_id(NAME.to_string())
+            .one(&self.db)
+            .await?
+            .ok_or_else(|| StoreError::Corrupt("the token key is missing".into()))?;
+        Ok(SecretKey::from_bytes(&fixed(
+            &self.key.decrypt(CONTEXT, &row.value)?,
+        )?))
+    }
+
     pub async fn close(self) -> Result<(), StoreError> {
         Ok(self.db.close().await?)
     }
+}
+
+/// 識別子の見本を暗号化するときの、置き場所の印
+const IDENTITY_CONTEXT: &[u8] = b"flequit/store-id/v1";
+
+/// 表を最新の形にする。PostgreSQL では、同時に起動したほかのサーバが作り終えるのを待つ
+async fn migrate(db: &DatabaseConnection) -> Result<(), StoreError> {
+    /// このアプリの移行であることを示す番号（値に意味は無い）
+    const LOCK: i64 = 0x666c_6571_7569_7401;
+
+    if db.get_database_backend() != DbBackend::Postgres {
+        return Ok(migration::Migrator::up(db, None).await?);
+    }
+    let lock = db.begin().await?;
+    lock.execute_unprepared(&format!("SELECT pg_advisory_xact_lock({LOCK})"))
+        .await?;
+    migration::Migrator::up(db, None).await?;
+    lock.commit().await?;
+    Ok(())
 }
 
 /// 識別子を読む。無ければ作り、保存時の鍵で暗号化した見本と一緒に書く
@@ -78,14 +145,13 @@ async fn store_identity(db: &DatabaseConnection, key: &StorageKey) -> Result<Uui
     use entities::meta;
 
     const ROW: i32 = 1;
-    const AAD: &[u8] = b"flequit/store-id/v1";
 
     let id = Uuid::new_v4();
     // 複数台が同時に初めて起動しても、残るのは先に書いた 1 行だけ
     meta::Entity::insert(meta::ActiveModel {
         id: Set(ROW),
         store_id: Set(id),
-        key_check: Set(key.encrypt(AAD, id.as_bytes())?),
+        key_check: Set(key.encrypt(IDENTITY_CONTEXT, id.as_bytes())?),
     })
     .on_conflict_do_nothing_on([meta::Column::Id])
     .exec_without_returning(db)
@@ -94,7 +160,7 @@ async fn store_identity(db: &DatabaseConnection, key: &StorageKey) -> Result<Uui
         .one(db)
         .await?
         .ok_or_else(|| StoreError::Corrupt("the store has no identity".into()))?;
-    match key.decrypt(AAD, &row.key_check) {
+    match key.decrypt(IDENTITY_CONTEXT, &row.key_check) {
         Ok(check) if check == row.store_id.as_bytes() => Ok(row.store_id),
         _ => Err(StoreError::Configuration(
             "the storage key is not the one this database was created with".into(),
