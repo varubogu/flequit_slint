@@ -48,7 +48,7 @@
 │   ├── flequit-infrastructure/      # 複数インフラを合成する統合 Facade
 │   ├── flequit-settings/            # 設定ファイルの読み書き
 │   │   └── tests/
-│   ├── flequit-sync/                # アプリと同期サーバの共通部分（荷、アクセスの一覧）
+│   ├── flequit-sync/                # アプリと同期サーバの共通部分（荷、アクセスの一覧、封）
 │   ├── flequit-server/              # 同期サーバ
 │   │   ├── src/store/               # 保存と読み書きの判定（SQLite / PostgreSQL）
 │   │   ├── src/http/                # API とログイン画面

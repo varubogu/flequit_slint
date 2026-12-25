@@ -32,6 +32,9 @@ pub enum ServerSyncError {
     /// サーバのアカウントに、この端末に登録済みの別の②が結び付いている
     #[error("the account on the server belongs to another user of this device")]
     OtherUser,
+    /// サーバの方式（中身を読めるか）が、ログインしたときに見せたものと違う
+    #[error("the server keeps content in another way than at the login")]
+    ContentChanged,
     /// サーバに無いか、見せてもらえない
     #[error("the server does not have it: {0}")]
     NotThere(String),
@@ -93,6 +96,8 @@ pub struct PendingJoin {
 pub struct ServerDeviceRequest {
     pub id: String,
     pub public_key: String,
+    /// その端末の受け取り鍵を公開する、鍵の一覧の項目
+    pub receive_key: String,
     pub device_name: String,
 }
 
@@ -100,6 +105,8 @@ pub struct ServerDeviceRequest {
 #[derive(Debug, Clone)]
 pub struct ServerIdentity {
     pub connection: ServerConnection,
+    /// ②の登録の端末 ID。端末鍵と受け取り鍵はこの名前で置く
+    pub key_device_id: DeviceId,
     pub user_id: UserId,
     /// 指紋の起点（16 進）
     pub root: String,
@@ -111,12 +118,17 @@ pub struct ServerSyncReport {
     pub sent_items: usize,
     /// サーバが預からなかった荷があれば、最初の理由
     pub refused: Option<String>,
+    /// 中身を開ける鍵が、まだこの端末に届いていない置き場がある
+    pub is_waiting_for_keys: bool,
 }
 
 /// ブラウザでのログインの途中
 pub trait ServerLogin: Send {
     /// ブラウザで開く URL
     fn page(&self) -> &str;
+
+    /// サーバの運営者には中身が読めないか
+    fn hides_content(&self) -> bool;
 }
 
 #[async_trait]
@@ -151,18 +163,24 @@ pub trait ServerSyncPort: Send + Sync {
         store: &S,
     ) -> Result<ServerAccount, ServerSyncError>;
 
-    /// `key_device_id` の端末鍵を持つことを示して、アカウントと端末に②を結び付ける
+    /// ログインしたサーバの運営者には中身が読めないか。まだ知らなければ `None`
+    fn server_hides_content(
+        &self,
+        connection: &ServerConnection,
+    ) -> Result<Option<bool>, RepositoryError>;
+
+    /// 端末鍵を持つことを示して、アカウントと端末に②を結び付ける
     async fn link_user<S: SecretStore>(
         &self,
         identity: &ServerIdentity,
-        key_device_id: &DeviceId,
         entries: &[String],
         store: &S,
     ) -> Result<ServerAccount, ServerSyncError>;
 
+    /// この端末の承認を頼む。受け取り鍵も一緒に見せる
     async fn request_approval<S: SecretStore>(
         &self,
-        connection: &ServerConnection,
+        identity: &ServerIdentity,
         store: &S,
     ) -> Result<(), ServerSyncError>;
 
@@ -190,6 +208,21 @@ pub trait ServerSyncPort: Send + Sync {
         &self,
         connection: &ServerConnection,
         entries: &[String],
+        store: &S,
+    ) -> Result<(), ServerSyncError>;
+
+    /// 自分のほかの端末に、自分が読める置き場の鍵を配る
+    async fn share_server_keys<S: SecretStore>(
+        &self,
+        identity: &ServerIdentity,
+        store: &S,
+    ) -> Result<(), ServerSyncError>;
+
+    /// 復旧鍵で置き場の鍵を開け、自分の端末に配る
+    async fn recover_server_keys<S: SecretStore>(
+        &self,
+        identity: &ServerIdentity,
+        recovery_code: &str,
         store: &S,
     ) -> Result<(), ServerSyncError>;
 

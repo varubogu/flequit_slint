@@ -102,10 +102,12 @@ async fn run(config: &Path, command: Command) -> Result<(), Failure> {
 }
 
 async fn serve(config: Config, store: Store) -> Result<(), Failure> {
+    store.check_content(config.content).await?;
     let router = http::router(
         store.clone(),
         config.public_url.clone(),
         config.registration,
+        config.content,
     )
     .await?;
     let listener = TcpListener::bind(config.listen).await?;

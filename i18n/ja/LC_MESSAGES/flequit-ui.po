@@ -3005,13 +3005,6 @@ msgstr "同期サーバ"
 
 #: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
-msgid ""
-"Sync your devices through a Flequit server. The people who run the server "
-"can read what is on it, so choose one you trust."
-msgstr "Flequit のサーバを通して端末どうしを同期します。サーバの運営者は載せた内容を読めるため、信頼できるサーバを選んでください。"
-
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
-msgctxt "Settings"
 msgid "Sync servers are not available on this device yet."
 msgstr "この端末ではまだ同期サーバを使えません。"
 
@@ -3185,3 +3178,43 @@ msgstr "メンバーにはサーバから {0} が届かなくなります。メ�
 msgctxt "Settings"
 msgid "Delete {0} from the server"
 msgstr "{0} をサーバから削除"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "The server changed who can read what is on it. Log out of the server and log in again."
+msgstr "サーバの中身を読める人の範囲が変わりました。サーバからログアウトして、もう一度ログインしてください。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Sync your devices through a Flequit server. Depending on the server, the people who run it can read what is on it. You see which before you finish logging in."
+msgstr "Flequit のサーバを通して端末どうしを同期します。運営者が載せた内容を読めるかどうかはサーバによって違い、ログインを終える前に表示します。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "The people who run this server cannot read what is on it. If you lose all your devices, only the recovery key brings it back."
+msgstr "このサーバの運営者は、載せた内容を読めません。端末をすべて失ったとき、取り戻せるのは復旧鍵だけです。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "The people who run this server can read what is on it."
+msgstr "このサーバの運営者は、載せた内容を読めます。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Some projects cannot be opened yet. They appear once one of your devices, or the owner's, has synced."
+msgstr "まだ開けないプロジェクトがあります。自分のほかの端末か、所有者の端末が同期すると表示されます。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "The recovery key cannot bring back what is on this server yet. Enter it once to change that."
+msgstr "このサーバの内容は、まだ復旧鍵では取り戻せません。復旧鍵を 1 度入力すると、取り戻せるようになります。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Recovery key for the server"
+msgstr "サーバ用に入力する復旧鍵"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Use the recovery key for the server"
+msgstr "復旧鍵で取り戻せるようにする"

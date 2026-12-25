@@ -13,9 +13,12 @@ use flequit_infrastructure_automerge::signatures::{
 };
 use flequit_model::types::project_types::MemberRole;
 use flequit_server::store::{
-    MemberRequest, PageLimit, PushOutcome, RejectReason, StorageKey, StoreError,
+    MemberRequest, NewKeys, PageLimit, PushOutcome, RejectReason, StorageKey, Store, StoreError,
 };
-use flequit_sync::{AccessList, ContentMode, DocumentKind, Item, KeyEpoch, SpaceId};
+use flequit_sync::{
+    AccessList, AccessListDraft, AccessMember, ContentMode, DocumentKind, Item, KeyEpoch, KeyRing,
+    KeyWrap, ReceiveSecret, SpaceId,
+};
 use sea_orm::{ConnectionTrait, Database, Statement};
 
 use support::{DOC, Person, TestDatabase, Writer, all_items, push, shared_space};
@@ -40,6 +43,8 @@ on_both_databases!(
     key_entries_are_taken_together_or_not_at_all,
     a_space_is_made_once_per_owner,
     status_tells_what_is_missing,
+    sealed_spaces_keep_only_the_newest_key,
+    a_space_does_not_change_its_mode,
     deleting_a_space_removes_everything,
     readers_never_miss_an_item_while_others_write,
     the_store_opens_only_with_its_key,
@@ -312,7 +317,7 @@ async fn strangers_see_nothing(database: &TestDatabase) {
         ));
         let takeover = person.access(space, Some(&access), person, vec![]);
         assert!(matches!(
-            store.put_access(actor, &takeover).await,
+            store.put_access(actor, &takeover, None).await,
             Err(StoreError::NotFound)
         ));
         assert!(matches!(
@@ -361,7 +366,10 @@ async fn only_writers_write(database: &TestDatabase) {
         &owner,
         vec![viewer.as_member(MemberRole::Editor)],
     );
-    store.put_access(&owner.principal, &promoted).await.unwrap();
+    store
+        .put_access(&owner.principal, &promoted, None)
+        .await
+        .unwrap();
     assert_eq!(
         push(&store, &viewer, space, &by_viewer).await,
         PushOutcome::Stored(2)
@@ -464,7 +472,10 @@ async fn a_removed_member_loses_access(database: &TestDatabase) {
     push(&store, &editor, space, &writer.write("before")).await;
 
     let without = owner.access(space, Some(&access), &owner, vec![]);
-    store.put_access(&owner.principal, &without).await.unwrap();
+    store
+        .put_access(&owner.principal, &without, None)
+        .await
+        .unwrap();
 
     let actor = &editor.principal;
     assert!(store.status(actor).await.unwrap().is_empty());
@@ -519,13 +530,19 @@ async fn a_member_leaves_whatever_the_role(database: &TestDatabase) {
     // 退出に気付いていない一覧では戻れない。1 度外してからなら招き直せる
     let unaware = owner.access(space, Some(&access), &owner, member.clone());
     assert!(matches!(
-        store.put_access(&owner.principal, &unaware).await,
+        store.put_access(&owner.principal, &unaware, None).await,
         Err(StoreError::StaleAccess)
     ));
     let without = owner.access(space, Some(&access), &owner, vec![]);
-    store.put_access(&owner.principal, &without).await.unwrap();
+    store
+        .put_access(&owner.principal, &without, None)
+        .await
+        .unwrap();
     let again = owner.access(space, Some(&without), &owner, member);
-    store.put_access(&owner.principal, &again).await.unwrap();
+    store
+        .put_access(&owner.principal, &again, None)
+        .await
+        .unwrap();
     assert_eq!(all_items(&store, &viewer, space).await.len(), 2);
 
     // 所有者は、引き継がずには抜けられない
@@ -597,7 +614,10 @@ async fn people_ask_to_join(database: &TestDatabase) {
     // 一覧に載せると、依頼は片付く
     let members = vec![guest.as_member(MemberRole::Viewer)];
     let list = owner.access(space, Some(&access), &owner, members);
-    store.put_access(&owner.principal, &list).await.unwrap();
+    store
+        .put_access(&owner.principal, &list, None)
+        .await
+        .unwrap();
     let seen = store.member_requests(&owner.principal, space).await;
     assert!(seen.unwrap().is_empty());
     store.close().await.unwrap();
@@ -645,17 +665,20 @@ async fn ownership_moves_with_the_access_list(database: &TestDatabase) {
     // メンバーが自分を所有者にすることはできない
     let grab = second.access(space, Some(&access), &second, vec![]);
     assert!(matches!(
-        store.put_access(&second.principal, &grab).await,
+        store.put_access(&second.principal, &grab, None).await,
         Err(StoreError::NotAllowed(_))
     ));
 
     let members = vec![first.as_member(MemberRole::Editor)];
     let handed = first.access(space, Some(&access), &second, members);
-    store.put_access(&first.principal, &handed).await.unwrap();
+    store
+        .put_access(&first.principal, &handed, None)
+        .await
+        .unwrap();
 
     let back = first.access(space, Some(&handed), &first, vec![]);
     assert!(matches!(
-        store.put_access(&first.principal, &back).await,
+        store.put_access(&first.principal, &back, None).await,
         Err(StoreError::NotAllowed(_))
     ));
     assert!(matches!(
@@ -663,7 +686,10 @@ async fn ownership_moves_with_the_access_list(database: &TestDatabase) {
         Err(StoreError::NotAllowed(_))
     ));
     let next = second.access(space, Some(&handed), &second, vec![]);
-    store.put_access(&second.principal, &next).await.unwrap();
+    store
+        .put_access(&second.principal, &next, None)
+        .await
+        .unwrap();
     assert_eq!(
         store
             .access_lists(&second.principal, space, 1)
@@ -679,7 +705,12 @@ async fn access_lists_are_checked_before_they_apply(database: &TestDatabase) {
     let owner = Person::registered(&store).await;
     let other = Person::registered(&store).await;
     let space = store
-        .create_space(&owner.principal, DOC, DocumentKind::Project)
+        .create_space(
+            &owner.principal,
+            DOC,
+            DocumentKind::Project,
+            ContentMode::Readable,
+        )
         .await
         .unwrap();
     let actor = &owner.principal;
@@ -704,16 +735,16 @@ async fn access_lists_are_checked_before_they_apply(database: &TestDatabase) {
     let for_other = owner.access(space, None, &other, vec![]);
     for wrong in [by_recovery, by_other, tampered, sealed, for_other] {
         assert!(matches!(
-            store.put_access(actor, &wrong).await,
+            store.put_access(actor, &wrong, None).await,
             Err(StoreError::Invalid(_))
         ));
     }
 
-    store.put_access(actor, &first).await.unwrap();
+    store.put_access(actor, &first, None).await.unwrap();
     // 返事が届かずに送り直しても成功する
-    store.put_access(actor, &first).await.unwrap();
+    store.put_access(actor, &first, None).await.unwrap();
     let second = owner.access(space, Some(&first), &owner, vec![]);
-    store.put_access(actor, &second).await.unwrap();
+    store.put_access(actor, &second, None).await.unwrap();
     // もう 1 台の端末が、古い一覧の続きを送ってきた
     let late = owner.access(
         space,
@@ -723,7 +754,7 @@ async fn access_lists_are_checked_before_they_apply(database: &TestDatabase) {
     );
     for stale in [&late, &first] {
         assert!(matches!(
-            store.put_access(actor, stale).await,
+            store.put_access(actor, stale, None).await,
             Err(StoreError::StaleAccess)
         ));
     }
@@ -793,7 +824,12 @@ async fn a_space_is_made_once_per_owner(database: &TestDatabase) {
     let squatter = Person::registered(&store).await;
     let create = async |person: &Person| {
         store
-            .create_space(&person.principal, DOC, DocumentKind::Project)
+            .create_space(
+                &person.principal,
+                DOC,
+                DocumentKind::Project,
+                ContentMode::Readable,
+            )
             .await
             .unwrap()
     };
@@ -805,7 +841,7 @@ async fn a_space_is_made_once_per_owner(database: &TestDatabase) {
             let (store, actor) = (store.clone(), owner.principal);
             tokio::spawn(async move {
                 store
-                    .create_space(&actor, DOC, DocumentKind::Project)
+                    .create_space(&actor, DOC, DocumentKind::Project, ContentMode::Readable)
                     .await
                     .unwrap()
             })
@@ -817,18 +853,29 @@ async fn a_space_is_made_once_per_owner(database: &TestDatabase) {
         assert_eq!(attempt.await.unwrap(), space);
     }
     let access = owner.access(space, None, &owner, vec![]);
-    store.put_access(&owner.principal, &access).await.unwrap();
+    store
+        .put_access(&owner.principal, &access, None)
+        .await
+        .unwrap();
     assert_eq!(create(&owner).await, space);
 
     // 引き継いだ後は自分のものではないので、新しく作れる
     let handed = owner.access(space, Some(&access), &squatter, vec![]);
-    store.put_access(&owner.principal, &handed).await.unwrap();
+    store
+        .put_access(&owner.principal, &handed, None)
+        .await
+        .unwrap();
     assert_ne!(create(&owner).await, space);
 
     let unregistered = Person::new();
     assert!(matches!(
         store
-            .create_space(&unregistered.principal, DOC, DocumentKind::Project)
+            .create_space(
+                &unregistered.principal,
+                DOC,
+                DocumentKind::Project,
+                ContentMode::Readable
+            )
             .await,
         Err(StoreError::NotAllowed(_))
     ));
@@ -842,7 +889,10 @@ async fn status_tells_what_is_missing(database: &TestDatabase) {
     let (space, access) =
         shared_space(&store, &owner, vec![editor.as_member(MemberRole::Editor)]).await;
     let next = owner.access(space, Some(&access), &owner, access.access.members.clone());
-    store.put_access(&owner.principal, &next).await.unwrap();
+    store
+        .put_access(&owner.principal, &next, None)
+        .await
+        .unwrap();
     let mut by_owner = Writer::new(&owner.device);
     let mut by_editor = Writer::new(&editor.device);
     for item in [
@@ -865,6 +915,196 @@ async fn status_tells_what_is_missing(database: &TestDatabase) {
         status.record_seqs,
         BTreeMap::from([(owner.device.key_id(), 1), (editor.device.key_id(), 0)])
     );
+    store.close().await.unwrap();
+}
+
+/// `owner` が持つ鍵 `ring` の世代を書いた一覧
+fn sealed_access(
+    owner: &Person,
+    previous: Option<&AccessList>,
+    ring: &KeyRing,
+    space: SpaceId,
+    members: Vec<AccessMember>,
+) -> AccessList {
+    AccessList::sign(
+        &owner.device,
+        previous,
+        AccessListDraft {
+            space,
+            doc: DOC,
+            owner: owner.principal,
+            members,
+            content: ContentMode::Sealed,
+            key_epoch: Some(ring.epoch()),
+        },
+    )
+    .unwrap()
+}
+
+/// 受け取り鍵を公開した人
+async fn receiver(store: &Store) -> (Person, ReceiveSecret) {
+    let mut person = Person::new();
+    let secret = ReceiveSecret::generate();
+    person.entries.push(KeyEntry::receive(
+        person.principal.user,
+        secret.public_key(),
+        &person.device,
+    ));
+    store
+        .add_key_entries(&person.principal, &person.entries)
+        .await
+        .unwrap();
+    (person, secret)
+}
+
+fn wraps(ring: &KeyRing, secrets: &[&ReceiveSecret]) -> Vec<KeyWrap> {
+    secrets
+        .iter()
+        .map(|secret| ring.wrap_for(&secret.public_key()).unwrap())
+        .collect()
+}
+
+async fn are_keys_due(store: &Store, person: &Person) -> bool {
+    store.status(&person.principal).await.unwrap()[0].are_keys_due
+}
+
+async fn sealed_spaces_keep_only_the_newest_key(database: &TestDatabase) {
+    let store = database.store().await;
+    let (owner, phone) = receiver(&store).await;
+    let (guest, tablet) = receiver(&store).await;
+    let actor = &owner.principal;
+    let space = store
+        .create_space(actor, DOC, DocumentKind::Project, ContentMode::Sealed)
+        .await
+        .unwrap();
+    let first = KeyRing::create(space);
+    let list = sealed_access(&owner, None, &first, space, vec![]);
+    let keys = |ring: &KeyRing, previous, secrets: &[&ReceiveSecret]| NewKeys {
+        previous,
+        wraps: wraps(ring, secrets),
+    };
+    // 鍵と一覧は一緒でなければ始まらない。読めない端末あての包みは預からない
+    for wrong in [
+        None,
+        Some(NewKeys::default()),
+        Some(keys(&first, None, &[&phone, &tablet])),
+    ] {
+        assert!(matches!(
+            store.put_access(actor, &list, wrong.as_ref()).await,
+            Err(StoreError::Invalid(_))
+        ));
+    }
+    store
+        .put_access(actor, &list, Some(&keys(&first, None, &[&phone])))
+        .await
+        .unwrap();
+    assert!(!are_keys_due(&store, &owner).await);
+    let mut writer = Writer::new(&owner.device);
+    let early = first.seal(writer.write("early"));
+    assert_eq!(
+        push(&store, &owner, space, &early).await,
+        PushOutcome::Stored(1)
+    );
+    let plain = writer.write("plain");
+    assert_eq!(
+        push(&store, &owner, space, &plain).await,
+        PushOutcome::Rejected(RejectReason::WrongMode)
+    );
+
+    // 人を足しても鍵は同じ。新しい人の端末あての包みが足りないことを、両方に知らせる
+    let members = vec![guest.as_member(MemberRole::Editor)];
+    let shared = sealed_access(&owner, Some(&list), &first, space, members);
+    store.put_access(actor, &shared, None).await.unwrap();
+    assert!(are_keys_due(&store, &owner).await);
+    assert!(are_keys_due(&store, &guest).await);
+    let for_owner = store
+        .add_key_wraps(&guest.principal, space, 1, &wraps(&first, &[&phone]))
+        .await;
+    assert!(matches!(for_owner, Err(StoreError::Invalid(_))));
+    store
+        .add_key_wraps(actor, space, 1, &wraps(&first, &[&tablet]))
+        .await
+        .unwrap();
+    assert!(!are_keys_due(&store, &owner).await);
+    assert!(!are_keys_due(&store, &guest).await);
+
+    // 人を外すと、その端末あての包みが残っていることを知らせる
+    let removed = sealed_access(&owner, Some(&shared), &first, space, vec![]);
+    store.put_access(actor, &removed, None).await.unwrap();
+    assert!(are_keys_due(&store, &owner).await);
+    let (second, previous) = first.next();
+    let renewed = sealed_access(&owner, Some(&removed), &second, space, vec![]);
+    for wrong in [
+        None,
+        Some(keys(&second, None, &[&phone])),
+        Some(keys(&second, Some(previous.clone()), &[&phone, &tablet])),
+    ] {
+        assert!(matches!(
+            store.put_access(actor, &renewed, wrong.as_ref()).await,
+            Err(StoreError::Invalid(_))
+        ));
+    }
+    store
+        .put_access(
+            actor,
+            &renewed,
+            Some(&keys(&second, Some(previous), &[&phone])),
+        )
+        .await
+        .unwrap();
+    assert!(!are_keys_due(&store, &owner).await);
+
+    // 古い鍵で封じた荷と、古い鍵の包みは受け取らない
+    assert_eq!(
+        push(&store, &owner, space, &first.seal(plain.clone())).await,
+        PushOutcome::Rejected(RejectReason::OldKey)
+    );
+    assert!(matches!(
+        store
+            .add_key_wraps(actor, space, 1, &wraps(&first, &[&phone]))
+            .await,
+        Err(StoreError::OldKey)
+    ));
+    let late = second.seal(plain);
+    assert_eq!(
+        push(&store, &owner, space, &late).await,
+        PushOutcome::Stored(2)
+    );
+    let kept = store.space_keys(actor, space).await.unwrap();
+    assert_eq!((kept.epoch, kept.wraps.len()), (2, 1));
+    let ring = KeyRing::open(space, &second.epoch(), &kept.wraps, &kept.previous, &phone).unwrap();
+    let items = all_items(&store, &owner, space).await;
+    assert_eq!(items, [early, late]);
+    for item in items {
+        ring.unseal(item).unwrap().check_readable().unwrap();
+    }
+    assert!(matches!(
+        store.space_keys(&guest.principal, space).await,
+        Err(StoreError::NotFound)
+    ));
+
+    // 失効した端末は、宛先でなくなる
+    let revocation = KeyEntry::revoke(
+        owner.principal.user,
+        owner.device.key_id(),
+        BTreeMap::new(),
+        &owner.recovery,
+    );
+    store.add_key_entries(actor, &[revocation]).await.unwrap();
+    assert!(are_keys_due(&store, &owner).await);
+    store.close().await.unwrap();
+}
+
+async fn a_space_does_not_change_its_mode(database: &TestDatabase) {
+    let store = database.store().await;
+    store.check_content(ContentMode::Sealed).await.unwrap();
+    let owner = Person::registered(&store).await;
+    shared_space(&store, &owner, vec![]).await;
+    store.check_content(ContentMode::Readable).await.unwrap();
+    assert!(matches!(
+        store.check_content(ContentMode::Sealed).await,
+        Err(StoreError::Configuration(_))
+    ));
     store.close().await.unwrap();
 }
 
@@ -947,13 +1187,15 @@ async fn readers_never_miss_an_item_while_others_write(database: &TestDatabase) 
             seen.len() == seen.last().map_or(0, |last| *last as usize),
             "a gap in {seen:?}"
         );
+        // 読んだ後に確かめると、その間に書かれた最後の荷を読まずに終わることがある
+        let is_done = writing.iter().all(|task| task.is_finished());
         let after = seen.last().copied().unwrap_or(0);
         let page = servers[1]
             .items_after(&owner.principal, space, after, PageLimit::default())
             .await
             .unwrap();
         seen.extend(page.items.iter().map(|item| item.seq));
-        if page.items.is_empty() && writing.iter().all(|task| task.is_finished()) {
+        if page.items.is_empty() && is_done {
             break;
         }
         tokio::task::yield_now().await;

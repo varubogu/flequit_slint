@@ -4,6 +4,7 @@ import { Layout } from "../../globals/layout.slint";
 import { Actions } from "../../globals/actions.slint";
 import { I18n } from "../../globals/i18n.slint";
 import { SettingsState } from "../../globals/settings.slint";
+import { ServerContent } from "../../globals/types.slint";
 import { Capabilities } from "../../globals/capabilities.slint";
 import { DialogButton } from "../../components/dialog-button.slint";
 import { FieldLabel } from "settings-controls.slint";
@@ -23,7 +24,7 @@ export component ServerSyncSection inherits VerticalLayout {
 
     FieldLabel { text: @tr("Settings" => "Sync server"); }
     Note {
-        text: @tr("Settings" => "Sync your devices through a Flequit server. The people who run the server can read what is on it, so choose one you trust.");
+        text: @tr("Settings" => "Sync your devices through a Flequit server. Depending on the server, the people who run it can read what is on it. You see which before you finish logging in.");
     }
 
     if !root.available: Note {
@@ -49,6 +50,12 @@ export component ServerSyncSection inherits VerticalLayout {
             enabled: address.text != "";
             clicked => { Actions.connect-server(address.text); }
         }
+    }
+
+    if SettingsState.server-content != ServerContent.unknown && (SettingsState.server-login-open || SettingsState.server-url != ""): Note {
+        text: SettingsState.server-content == ServerContent.sealed
+            ? @tr("Settings" => "The people who run this server cannot read what is on it. If you lose all your devices, only the recovery key brings it back.")
+            : @tr("Settings" => "The people who run this server can read what is on it.");
     }
 
     if SettingsState.server-login-open: HorizontalLayout {
@@ -82,6 +89,31 @@ export component ServerSyncSection inherits VerticalLayout {
         Note { text: @tr("Settings" => "Logged in as {0}", SettingsState.server-email); }
         if SettingsState.server-waiting: Note {
             text: @tr("Settings" => "This device joins the account's user once it is approved. The code is in Settings > Account.");
+        }
+        if SettingsState.server-waiting-for-keys: Note {
+            text: @tr("Settings" => "Some projects cannot be opened yet. They appear once one of your devices, or the owner's, has synced.");
+        }
+        if SettingsState.server-lacks-recovery && !SettingsState.server-waiting: VerticalLayout {
+            spacing: Theme.space-xs;
+            Note {
+                text: @tr("Settings" => "The recovery key cannot bring back what is on this server yet. Enter it once to change that.");
+            }
+            recovery := LineEdit {
+                height: Layout.touch-target;
+                placeholder-text: @tr("Settings" => "Recovery key");
+                accessible-label: @tr("Settings" => "Recovery key for the server");
+            }
+            HorizontalLayout {
+                alignment: start;
+                DialogButton {
+                    label: @tr("Settings" => "Use the recovery key for the server");
+                    enabled: recovery.text != "";
+                    clicked => {
+                        Actions.prepare-server-recovery(recovery.text);
+                        recovery.text = "";
+                    }
+                }
+            }
         }
         HorizontalLayout {
             alignment: start;

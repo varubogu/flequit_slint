@@ -23,10 +23,10 @@ use flequit_ui::bindings::{
     PendingDeviceItem, ProjectItem, QuarantineItem, QueryEdit, RecurrenceEnd,
     RecurrenceMonthlyMode, RecurrencePresetSetting, RecurrenceState, RecurrenceUnit,
     RecurrenceWeekOfMonth, ReminderItem, ReminderPresetSetting, ReminderUnit, ScheduleDay,
-    ScheduleEdge, ScheduleScale, SearchSuggestion, SearchSuggestionKind, ServerProjectItem,
-    SettingsCategory, SettingsState, SharedProjectItem, StatusFilterItem, SubTaskItem,
-    SyncProjectItem, TagItem, TagManagerStart, TaskItem, TaskListItem, TaskPriority, TaskSort,
-    TaskStatus, TaskView, Theme, ThemeMode,
+    ScheduleEdge, ScheduleScale, SearchSuggestion, SearchSuggestionKind, ServerContent,
+    ServerProjectItem, SettingsCategory, SettingsState, SharedProjectItem, StatusFilterItem,
+    SubTaskItem, SyncProjectItem, TagItem, TagManagerStart, TaskItem, TaskListItem, TaskPriority,
+    TaskSort, TaskStatus, TaskView, Theme, ThemeMode,
 };
 use i_slint_backend_testing::ElementHandle;
 use slint::{Brush, Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -3606,6 +3606,10 @@ fn the_sync_server_controls_reach_their_handlers() {
             move || calls.borrow_mut().push(name.to_string())
         };
         actions.on_cancel_server_login(log("cancel"));
+        let seen = Rc::clone(&calls);
+        actions.on_prepare_server_recovery(move |code| {
+            seen.borrow_mut().push(format!("recovery {code}"))
+        });
         actions.on_disconnect_server(log("disconnect"));
         actions.on_sync_folder_now(log("sync"));
         let seen = Rc::clone(&calls);
@@ -3663,6 +3667,25 @@ fn the_sync_server_controls_reach_their_handlers() {
     settle();
     scroll_settings_to(&window, "Sync with the server now");
     assert!(activate(&window, "Sync with the server now"));
+
+    // Who can read the content is said once it is known.
+    let can_read = "The people who run this server can read what is on it.";
+    let shown = |text: &str| ElementHandle::find_by_accessible_label(&window, text).count();
+    assert_eq!(shown(can_read), 0);
+    settings.set_server_content(ServerContent::Readable);
+    settle();
+    assert_eq!(shown(can_read), 1);
+    settings.set_server_content(ServerContent::Sealed);
+    settings.set_server_lacks_recovery(true);
+    settle();
+    assert_eq!(shown(can_read), 0);
+    scroll_settings_to(&window, "Recovery key for the server");
+    set_value(&window, "Recovery key for the server", "ABCD");
+    settle();
+    scroll_settings_to(&window, "Use the recovery key for the server");
+    assert!(activate(&window, "Use the recovery key for the server"));
+    settings.set_server_lacks_recovery(false);
+    settle();
     scroll_settings_to(&window, "Keep Work on the server");
     assert!(activate(&window, "Keep Work on the server"));
     // Members stop receiving it, so this asks once more.
@@ -3706,6 +3729,7 @@ fn the_sync_server_controls_reach_their_handlers() {
             "connect https://sync.example",
             "cancel",
             "sync",
+            "recovery ABCD",
             "project p1 true",
             "project p2 false",
             "disconnect",

@@ -5,10 +5,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use flequit_sync::api::{
-    AccessLists, Added, AskToJoin, Challenge, CreateSpace, CreatedSpace, DeviceRequests, Done,
-    Failure, Keys, LinkRequest, Me, MemberRequests, PushItems, PushResults, PutAccess,
-    ReceivedItems, RevokeRequest, SYNC_FORMAT, ServerInfo, Success, SyncStatus, TokenRequest,
-    Tokens,
+    AccessLists, AddKeyWraps, Added, AskForApproval, AskToJoin, Challenge, CreateSpace,
+    CreatedSpace, DeviceRequests, Done, Failure, Keys, LinkRequest, Me, MemberRequests, PushItems,
+    PushResults, PutAccess, ReceivedItems, RevokeRequest, SYNC_FORMAT, ServerInfo, SpaceKeys,
+    Success, SyncStatus, TokenRequest, Tokens,
 };
 use flequit_sync::{Principal, SpaceId};
 use serde::Serialize;
@@ -173,9 +173,13 @@ impl Client {
         self.post("v1/users/me/keys", Some(token), keys).await
     }
 
-    pub async fn request_approval(&self, token: &str) -> Result<(), RemoteError> {
+    pub async fn request_approval(
+        &self,
+        token: &str,
+        request: AskForApproval,
+    ) -> Result<(), RemoteError> {
         let _: Done = self
-            .post("v1/device-requests", Some(token), Done {})
+            .post("v1/device-requests", Some(token), request)
             .await?;
         Ok(())
     }
@@ -222,6 +226,22 @@ impl Client {
         request: PutAccess,
     ) -> Result<(), RemoteError> {
         let path = format!("v1/spaces/{}/access", space.0);
+        let _: Done = self.post(&path, Some(token), request).await?;
+        Ok(())
+    }
+
+    pub async fn space_keys(&self, token: &str, space: SpaceId) -> Result<SpaceKeys, RemoteError> {
+        let path = format!("v1/spaces/{}/key-wraps", space.0);
+        self.get(&path, Some(token)).await
+    }
+
+    pub async fn add_key_wraps(
+        &self,
+        token: &str,
+        space: SpaceId,
+        request: AddKeyWraps,
+    ) -> Result<(), RemoteError> {
+        let path = format!("v1/spaces/{}/key-wraps", space.0);
         let _: Done = self.post(&path, Some(token), request).await?;
         Ok(())
     }

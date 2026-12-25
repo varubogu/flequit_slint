@@ -26,7 +26,7 @@ impl StorageKey {
         let sealed = self
             .0
             .encrypt(
-                Nonce::from_slice(&nonce),
+                &Nonce::from(nonce),
                 Payload {
                     msg: plain,
                     aad: context,
@@ -40,10 +40,10 @@ impl StorageKey {
 
     pub(super) fn decrypt(&self, context: &[u8], bytes: &[u8]) -> Result<Vec<u8>, StoreError> {
         let corrupt = || StoreError::Corrupt("a stored value cannot be decrypted".into());
-        let (nonce, sealed) = bytes.split_at_checked(NONCE_LEN).ok_or_else(corrupt)?;
+        let (nonce, sealed) = bytes.split_first_chunk::<NONCE_LEN>().ok_or_else(corrupt)?;
         self.0
             .decrypt(
-                Nonce::from_slice(nonce),
+                &Nonce::from(*nonce),
                 Payload {
                     msg: sealed,
                     aad: context,

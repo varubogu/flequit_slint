@@ -23,7 +23,9 @@ use slint::{ModelRc, SharedString, VecModel};
 use tokio::task::AbortHandle;
 
 use super::{Context, post, sync};
-use crate::bindings::{Actions, PendingDeviceItem, ServerProjectItem, SettingsCategory};
+use crate::bindings::{
+    Actions, PendingDeviceItem, ServerContent, ServerProjectItem, SettingsCategory,
+};
 use crate::error::UiError;
 use crate::viewmodels::app::account::{self, PlatformSecretStore};
 use crate::viewmodels::app::report_error;
@@ -86,6 +88,7 @@ pub(super) fn ui_error(error: ServerSyncError) -> UiError {
         ServerSyncError::OtherUser => "server.other-user",
         ServerSyncError::InviteUnusable => "server.invite-unusable",
         ServerSyncError::OtherServer(_) => "server.other-server",
+        ServerSyncError::ContentChanged => "server.content-changed",
         ServerSyncError::Refused(_) | ServerSyncError::NotThere(_) | ServerSyncError::Outdated => {
             "server.refused"
         }
@@ -186,12 +189,14 @@ where
     let applied = report.received.applied_changes as i32;
     let held = report.received.quarantined_changes as i32;
     let sent = report.sent_items as i32;
+    let is_waiting_for_keys = report.is_waiting_for_keys;
     post(&context.weak, move |settings| {
         settings.set_server_problem(problem.into());
         settings.set_server_ran(true);
         settings.set_server_applied(applied);
         settings.set_server_held(held);
         settings.set_server_sent(sent);
+        settings.set_server_waiting_for_keys(is_waiting_for_keys);
     });
     // A just-approved device starts signing once its key is accepted.
     account::activate_signing(&context.weak, repositories, &context.platform).await;
@@ -260,7 +265,13 @@ where
         })
         .collect();
     let is_waiting = status.confirmation_code.is_some();
+    let content = content_of(status.hides_content);
     post(&context.weak, move |settings| {
+        // While logging in, the server being logged in to is shown.
+        if !settings.get_server_login_open() {
+            settings.set_server_content(content);
+        }
+        settings.set_server_lacks_recovery(status.lacks_recovery);
         settings.set_server_url(status.url.unwrap_or_default().into());
         settings.set_server_email(status.email.unwrap_or_default().into());
         settings.set_server_waiting(is_waiting);
@@ -283,12 +294,24 @@ where
         .map_err(ui_error)
 }
 
+fn content_of(hides_content: Option<bool>) -> ServerContent {
+    match hides_content {
+        None => ServerContent::Unknown,
+        Some(false) => ServerContent::Readable,
+        Some(true) => ServerContent::Sealed,
+    }
+}
+
 async fn log_in<R>(context: &Context<R>, url: &str) -> Result<LoginOutcome, ServerSyncError>
 where
     R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
 {
     let repositories = context.repositories.as_ref();
     let login = server_sync::begin_login(repositories, url, &super::device_name()).await?;
+    let content = content_of(Some(login.hides_content()));
+    post(&context.weak, move |settings| {
+        settings.set_server_content(content);
+    });
     if let Err(error) = context.platform.open_url(login.page()) {
         tracing::warn!(%error, "could not open the login page");
         report_error(&context.weak, "platform.failed");
@@ -301,6 +324,7 @@ fn show_login<R>(context: &Context<R>, is_open: bool) {
         settings.set_server_login_open(is_open);
         if is_open {
             settings.set_server_problem(SharedString::new());
+            settings.set_server_content(ServerContent::Unknown);
         }
     });
 }
@@ -331,7 +355,11 @@ where
                             }
                         }
                         Ok(LoginOutcome::WaitingForApproval) => {}
-                        Err(error) => return show_problem(&context, error, "login failed"),
+                        Err(error) => {
+                            show_problem(&context, error, "login failed");
+                            super::refresh(&context).await;
+                            return;
+                        }
                     }
                     runs(&context).note_success();
                     post(&context.weak, |settings| {
@@ -355,6 +383,11 @@ where
                 login.abort();
             }
             show_login(&context, false);
+            // Shows the server this device is on again.
+            let context = context.clone();
+            context.runtime.clone().spawn(async move {
+                super::refresh(&context).await;
+            });
         });
     }
 
@@ -376,7 +409,10 @@ where
                     }
                 }
                 runs(&context).note_success();
-                post(&context.weak, |settings| settings.set_server_ran(false));
+                post(&context.weak, |settings| {
+                    settings.set_server_ran(false);
+                    settings.set_server_waiting_for_keys(false);
+                });
                 super::update_unsent(&context).await;
                 super::refresh(&context).await;
             });
@@ -409,6 +445,30 @@ where
                     return;
                 }
                 sync(context, true).await;
+            });
+        });
+    }
+
+    {
+        let context = context.clone();
+        actions.on_prepare_server_recovery(move |code| {
+            let context = context.clone();
+            context.runtime.clone().spawn(async move {
+                let result = {
+                    let _running = context.running.lock().await;
+                    server_sync::prepare_recovery(
+                        context.repositories.as_ref(),
+                        &store(&context),
+                        &code,
+                    )
+                    .await
+                };
+                if let Err(error) = result {
+                    let error = ui_error(error);
+                    tracing::warn!(%error, "could not prepare the recovery key");
+                    report_error(&context.weak, error.code());
+                }
+                super::refresh(&context).await;
             });
         });
     }

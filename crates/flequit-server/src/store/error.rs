@@ -19,6 +19,12 @@ pub enum StoreError {
     /// アクセスの一覧が、今のものの続きになっていない
     #[error("the access list does not follow the current one")]
     StaleAccess,
+    /// 置き場の鍵の世代が変わっている。新しい鍵を受け取ってやり直す
+    #[error("the key of the space has changed")]
+    OldKey,
+    /// 端末の求める方式で、このサーバは預からない
+    #[error("this server keeps content in another mode")]
+    OtherMode,
     /// ログインの情報、トークン、1 度きりの値のどれかが正しくないか、期限が切れている
     #[error("the credentials are not valid")]
     BadCredentials,

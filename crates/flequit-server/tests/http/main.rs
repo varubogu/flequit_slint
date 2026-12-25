@@ -13,8 +13,10 @@ use axum::http::{Method, StatusCode};
 use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyRole, SecretKey};
 use flequit_model::types::project_types::MemberRole;
 use flequit_server::config::Registration;
-use flequit_sync::api::WireItem;
-use flequit_sync::{LinkProof, SpaceId};
+use flequit_sync::api::{SpaceKeys, WireItem, WireKeyWrap};
+use flequit_sync::{
+    AccessList, AccessListDraft, ContentMode, KeyRing, LinkProof, ReceiveSecret, SpaceId,
+};
 use sea_orm::{ConnectionTrait, Database};
 use serde_json::json;
 
@@ -25,6 +27,7 @@ on_both_databases!(
     items_travel_between_devices,
     an_unapproved_device_reaches_no_space,
     a_guest_joins_and_leaves,
+    a_sealed_server_hands_out_keys_it_cannot_open,
     two_devices_register_as_the_same_user,
     a_lone_device_comes_back_with_the_recovery_key,
     an_unapproved_device_reaches_only_its_own_things,
@@ -92,8 +95,11 @@ async fn two_devices_register_as_the_same_user(database: &TestDatabase) {
     let key = SecretKey::generate();
     second.link(&key, person.principal, &[]).await.data();
     for _ in 0..2 {
-        second.post("/v1/device-requests", json!({})).await.data();
+        second.ask_for_approval(person.principal, &key).await.data();
     }
+    // 受け取り鍵は、その端末の鍵で署名したものだけを受け付ける
+    let forged = second.ask_for_approval(person.principal, &person.device);
+    assert_eq!(forged.await.error(), (400, "GENERAL_002".into()));
     assert!(!second.is_approved().await);
 
     // 1 台目が依頼を見て、公開鍵に署名する
@@ -105,21 +111,27 @@ async fn two_devices_register_as_the_same_user(database: &TestDatabase) {
         requests[0]["public_key"],
         hex::encode(key.public_key().as_bytes())
     );
+    let receive_key = KeyEntry::from_json(&requests[0]["receive_key"].to_string()).unwrap();
+    assert!(receive_key.verify(&key.public_key()));
     let approval = KeyEntry::add(
         person.principal.user,
         KeyRole::Device,
         key.public_key(),
         &person.device,
     );
-    let added = first.add_keys(std::slice::from_ref(&approval)).await.data();
-    assert_eq!(added["added"], 1);
+    // 受け取り鍵だけを先に載せることはできない
+    let early = first.add_keys(std::slice::from_ref(&receive_key)).await;
+    assert_eq!(early.error(), (400, "GENERAL_002".into()));
+    let approved = [approval, receive_key];
+    let added = first.add_keys(&approved).await.data();
+    assert_eq!(added["added"], 2);
 
     // ログインし直さずに承認が効き、依頼は片付く
     assert!(second.is_approved().await);
     let requests = first.get("/v1/device-requests").await.data();
     assert_eq!(requests["requests"], json!([]));
     let mut expected = person.entries.clone();
-    expected.push(approval);
+    expected.extend(approved);
     assert_eq!(
         second.get("/v1/users/me/keys").await.data()["keys"],
         json!(to_values(&expected))
@@ -164,15 +176,15 @@ async fn an_unapproved_device_reaches_only_its_own_things(database: &TestDatabas
     let person = Person::new();
     first_device(&server, &person).await;
     let (second, key) = second_device(&server, &person).await;
-    let (third, _) = {
+    let (third, other_key) = {
         let mut device = Device::new(&server, "phone");
         device.log_in(EMAIL, PASSWORD).await;
         let key = SecretKey::generate();
         device.link(&key, person.principal, &[]).await.data();
         (device, key)
     };
-    for device in [&second, &third] {
-        device.post("/v1/device-requests", json!({})).await.data();
+    for (device, key) in [(&second, &key), (&third, &other_key)] {
+        device.ask_for_approval(person.principal, key).await.data();
     }
 
     let seen = second.get("/v1/device-requests").await.data();
@@ -213,8 +225,8 @@ async fn a_request_can_be_turned_down(database: &TestDatabase) {
     let server = open_server(database).await;
     let person = Person::new();
     let first = first_device(&server, &person).await;
-    let (second, _) = second_device(&server, &person).await;
-    second.post("/v1/device-requests", json!({})).await.data();
+    let (second, key) = second_device(&server, &person).await;
+    second.ask_for_approval(person.principal, &key).await.data();
     let requests = first.get("/v1/device-requests").await.data();
     let id = requests["requests"][0]["id"].as_str().unwrap().to_string();
     let path = format!("/v1/device-requests/{id}");
@@ -269,7 +281,7 @@ async fn linking_takes_a_key_of_the_user(database: &TestDatabase) {
         json!({ "user_id": null, "root": null, "is_approved": false, "email": "thief@example.com" })
     );
     assert_eq!(
-        thief.post("/v1/device-requests", json!({})).await.error(),
+        thief.ask_for_approval(person.principal, &own).await.error(),
         (403, "GENERAL_004".into())
     );
     // 本人の登録は妨げられない
@@ -761,7 +773,7 @@ async fn items_travel_between_devices(database: &TestDatabase) {
     let space = first
         .post(
             "/v1/spaces",
-            json!({ "doc": DOC.to_hex(), "kind": "project" }),
+            json!({ "doc": DOC.to_hex(), "kind": "project", "mode": "readable" }),
         )
         .await
         .data()["space_id"]
@@ -825,6 +837,7 @@ async fn items_travel_between_devices(database: &TestDatabase) {
             "access_seq": 0,
             "record_seqs": { (person.device.key_id().to_hex()): 2 },
             "member_requests": 0,
+            "are_keys_due": false,
         }])
     );
     let page = second.get(&format!("{items_path}?after=1")).await.data();
@@ -860,7 +873,7 @@ async fn an_unapproved_device_reaches_no_space(database: &TestDatabase) {
         second
             .post(
                 "/v1/spaces",
-                json!({ "doc": DOC.to_hex(), "kind": "project" }),
+                json!({ "doc": DOC.to_hex(), "kind": "project", "mode": "readable" }),
             )
             .await,
         second.get(&format!("{path}/items")).await,
@@ -939,7 +952,7 @@ async fn a_guest_joins_and_leaves(database: &TestDatabase) {
     let list = owner.access(space, Some(&access), &owner, members);
     server
         .store
-        .put_access(&owner.principal, &list)
+        .put_access(&owner.principal, &list, None)
         .await
         .unwrap();
     let item = WireItem::new(&Writer::new(&guest.device).write("I am leaving"));
@@ -963,5 +976,88 @@ async fn a_guest_joins_and_leaves(database: &TestDatabase) {
     assert_eq!(added["added"], 2);
     let forged = first.post(&keys_of(&Person::new()), keys).await;
     assert_eq!(forged.error(), (400, "GENERAL_002".into()));
+    close(server).await;
+}
+
+async fn a_sealed_server_hands_out_keys_it_cannot_open(database: &TestDatabase) {
+    let store = database.store().await;
+    let server = Server::with_content(store, Registration::Open, ContentMode::Sealed).await;
+    let info = server.call(Method::GET, "/v1/server", None, None).await;
+    assert_eq!(info.data()["content"], "sealed");
+    let mut person = Person::new();
+    let secret = ReceiveSecret::generate();
+    person.entries.push(KeyEntry::receive(
+        person.principal.user,
+        secret.public_key(),
+        &person.device,
+    ));
+    let device = first_device(&server, &person).await;
+    let create = async |mode: &str| {
+        let request = json!({ "doc": DOC.to_hex(), "kind": "project", "mode": mode });
+        device.post("/v1/spaces", request).await
+    };
+    // 登録したときと違う方式の置き場は作らない
+    assert_eq!(
+        create("readable").await.error(),
+        (409, "SYNC_005".to_string())
+    );
+    let id = create("sealed").await.data()["space_id"].clone();
+    let space = SpaceId(id.as_str().unwrap().parse().unwrap());
+    let path = format!("/v1/spaces/{}", space.0);
+
+    let ring = KeyRing::create(space);
+    let wraps = vec![WireKeyWrap::new(
+        &ring.wrap_for(&secret.public_key()).unwrap(),
+    )];
+    let draft = AccessListDraft {
+        space,
+        doc: DOC,
+        owner: person.principal,
+        members: Vec::new(),
+        content: ContentMode::Sealed,
+        key_epoch: Some(ring.epoch()),
+    };
+    let list = AccessList::sign(&person.device, None, draft).unwrap();
+    let list: serde_json::Value = serde_json::from_str(&list.to_json()).unwrap();
+    device
+        .post(
+            &format!("{path}/access"),
+            json!({ "list": list, "keys": { "wraps": wraps } }),
+        )
+        .await
+        .data();
+
+    let keys_path = format!("{path}/key-wraps");
+    let kept: SpaceKeys = serde_json::from_value(device.get(&keys_path).await.data()).unwrap();
+    assert_eq!((kept.epoch, kept.previous.len()), (1, 0));
+    let kept: Vec<_> = kept
+        .wraps
+        .iter()
+        .map(|wrap| wrap.parse().unwrap())
+        .collect();
+    let opened = KeyRing::open(space, &ring.epoch(), &kept, &[], &secret).unwrap();
+    let item = ring.seal(Writer::new(&person.device).write("a secret title"));
+    let pushed = device
+        .post(
+            &format!("{path}/items"),
+            json!({ "items": [WireItem::new(&item)] }),
+        )
+        .await
+        .data();
+    assert_eq!(pushed["results"], json!([{ "stored": 1 }]));
+    let received = device.get(&format!("{path}/items")).await.data();
+    let received: WireItem = serde_json::from_value(received["items"][0].clone()).unwrap();
+    opened
+        .unseal(received.parse().unwrap())
+        .unwrap()
+        .check_readable()
+        .unwrap();
+    let again = json!({ "epoch": 1, "wraps": wraps });
+    device.post(&keys_path, again).await.data();
+    let old = json!({ "epoch": 2, "wraps": wraps });
+    assert_eq!(
+        device.post(&keys_path, old).await.error(),
+        (409, "SYNC_006".into())
+    );
     close(server).await;
 }
