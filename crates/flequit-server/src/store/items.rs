@@ -12,7 +12,7 @@ use sea_orm::{
 
 use super::entities::{item, item_body, space, space_member};
 use super::principals::{holders_of, key_list};
-use super::spaces::role_in;
+use super::spaces::{current_access, role_in};
 use super::{StorageKey, Store, StoreError, fixed, from_db, lock_space, now_ms, to_db};
 
 /// 送られた荷 1 つの結果
@@ -39,6 +39,8 @@ pub enum RejectReason {
     NotAWriter,
     /// 本体の方式が置き場と違う
     WrongMode,
+    /// 本体を封じた鍵が、今の世代のものでない
+    OldKey,
     /// 記録と本体が合わない、別の文書の記録など
     Malformed(String),
 }
@@ -121,7 +123,10 @@ impl Store {
                 "the owner hands the space over before leaving",
             ));
         }
-        let refuse = |reason: &RejectReason| StoreError::Invalid(format!("item: {reason:?}"));
+        let refuse = |reason: &RejectReason| match reason {
+            RejectReason::OldKey => StoreError::OldKey,
+            reason => StoreError::Invalid(format!("item: {reason:?}")),
+        };
         let own = intake.key_list(actor).await?;
         if items.is_empty() || items.iter().any(|item| own.key(&item.record.key).is_none()) {
             return Err(StoreError::Invalid(
@@ -255,6 +260,8 @@ struct Intake<'a> {
     row: space::Model,
     role: MemberRole,
     is_leaving: bool,
+    /// 今の世代。封をしない置き場では `None`
+    epoch: Option<u32>,
     /// 鍵ごとの、最後に預かった記録
     last_records: HashMap<KeyId, Option<SignatureRecord>>,
     key_lists: HashMap<Principal, KeyList>,
@@ -271,6 +278,10 @@ impl<'a> Intake<'a> {
         let role = role_in(txn, space, actor)
             .await?
             .ok_or(StoreError::NotFound)?;
+        let epoch = current_access(txn, &row)
+            .await?
+            .and_then(|list| list.access.key_epoch)
+            .map(|key| key.epoch);
         Ok(Self {
             txn,
             storage_key,
@@ -278,6 +289,7 @@ impl<'a> Intake<'a> {
             row,
             role,
             is_leaving: false,
+            epoch,
             last_records: HashMap::new(),
             key_lists: HashMap::new(),
         })
@@ -308,6 +320,11 @@ impl<'a> Intake<'a> {
         let record = &item.record;
         if item.body.mode().as_str() != self.row.mode {
             return Ok(Some(RejectReason::WrongMode));
+        }
+        if let ItemBody::Sealed { epoch, .. } = &item.body
+            && Some(*epoch) != self.epoch
+        {
+            return Ok(Some(RejectReason::OldKey));
         }
         if record.doc.0 != fixed::<16>(&self.row.doc)? {
             return Ok(Some(RejectReason::Malformed(

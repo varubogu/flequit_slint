@@ -12,7 +12,7 @@ use flequit_core::ports::signing::SecretStore;
 use flequit_infrastructure::{InfrastructureRepositories, UnifiedConfig};
 use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
 use flequit_infrastructure_automerge::signatures::{
-    KeyEntry, KeyId, KeyList, RecordKind, SignatureLog, SignedDocumentId, authenticate,
+    KeyEntry, KeyId, KeyList, RecordKind, SecretKey, SignatureLog, SignedDocumentId, authenticate,
     signatures_dir,
 };
 use flequit_model::types::id_types::UserId;
@@ -98,11 +98,8 @@ async fn setting_up_keys_stores_the_device_key_and_signs_later_changes() -> Test
             .fingerprint,
         Some(setup.fingerprint.clone())
     );
-    assert_eq!(
-        store.0.lock().unwrap().len(),
-        1,
-        "only the device key is stored, not the recovery key"
-    );
+    let secrets: Vec<_> = store.0.lock().unwrap().values().cloned().collect();
+    assert_eq!(secrets.len(), 2, "the device key and its receive key");
 
     // 鍵を作った後の変更（表示名の変更 → プロフィールの文書）は署名される
     account_facades::rename_registered_user(&repositories, &user_id, "Alice").await?;
@@ -113,6 +110,14 @@ async fn setting_up_keys_stores_the_device_key_and_signs_later_changes() -> Test
         .find_by_id(&user_id)
         .await?
         .expect("user");
+    for secret in secrets {
+        let key = SecretKey::from_bytes(&secret.try_into().unwrap());
+        assert_ne!(
+            Some(key.key_id().to_hex()),
+            user.signing_root,
+            "the recovery key is not stored"
+        );
+    }
     let entries: Vec<KeyEntry> = user
         .signing_keys
         .iter()

@@ -182,11 +182,19 @@ pub async fn shared_space(
     members: Vec<AccessMember>,
 ) -> (SpaceId, AccessList) {
     let space = store
-        .create_space(&owner.principal, DOC, DocumentKind::Project)
+        .create_space(
+            &owner.principal,
+            DOC,
+            DocumentKind::Project,
+            ContentMode::Readable,
+        )
         .await
         .unwrap();
     let access = owner.access(space, None, owner, members);
-    store.put_access(&owner.principal, &access).await.unwrap();
+    store
+        .put_access(&owner.principal, &access, None)
+        .await
+        .unwrap();
     (space, access)
 }
 

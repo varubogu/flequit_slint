@@ -11,7 +11,7 @@ use flequit_core::ports::server_sync::PendingJoin;
 use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
 use flequit_infrastructure_automerge::signatures::ChangeHash;
 use flequit_model::types::id_types::DeviceId;
-use flequit_sync::AccessList;
+use flequit_sync::{AccessList, ContentMode};
 use flequit_types::errors::repository_error::RepositoryError;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -67,6 +67,9 @@ fn remove(path: &Path) -> Result<(), RepositoryError> {
 pub(super) struct ServerState {
     /// サーバのデータベースの識別子
     pub store_id: Option<Uuid>,
+    /// ログインしたときに見せた、中身の方式。サーバが後で違うことを言っても、置き場はこの方式でだけ作る
+    #[serde(default)]
+    pub content: Option<ContentMode>,
     pub spaces: BTreeMap<Uuid, SpaceState>,
 }
 

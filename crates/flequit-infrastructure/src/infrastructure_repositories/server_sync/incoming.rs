@@ -13,7 +13,7 @@ use flequit_infrastructure_automerge::signatures::{
 };
 use flequit_model::types::id_types::ProjectId;
 use flequit_sync::api::ReceivedItem;
-use flequit_sync::{ItemBody, decode_changes};
+use flequit_sync::{ItemBody, KeyRing, decode_changes};
 use flequit_types::errors::repository_error::RepositoryError;
 
 use crate::folder_sync::write_atomic;
@@ -36,10 +36,19 @@ impl Received {
         }
     }
 
-    /// 荷を足す。文書や記録と合わない荷はサーバの誤りなので使わない
-    pub(super) fn add(&mut self, doc: SignedDocumentId, received: &ReceivedItem) {
+    /// 荷を足す。`ring` は封をした置き場の鍵。文書や記録と合わない荷と、開かない荷は使わない
+    pub(super) fn add(
+        &mut self,
+        doc: SignedDocumentId,
+        received: &ReceivedItem,
+        ring: Option<&KeyRing>,
+    ) {
         self.last = received.seq;
-        let item = match received.item.parse() {
+        let item = received.item.parse().and_then(|item| match ring {
+            Some(ring) => ring.unseal(item),
+            None => Ok(item),
+        });
+        let item = match item {
             Ok(item) if item.record.doc == doc && item.check_readable().is_ok() => item,
             _ => {
                 tracing::warn!(seq = received.seq, "ignored a malformed item");

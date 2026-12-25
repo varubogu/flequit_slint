@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-12-25 08:23+0000\n"
+"POT-Creation-Date: 2026-12-25 13:23+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -805,6 +805,13 @@ msgstr ""
 
 #: crates/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
+msgid ""
+"The server changed who can read what is on it. Log out of the server and log "
+"in again."
+msgstr ""
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
 msgid "The server did not accept the request."
 msgstr ""
 
@@ -1041,6 +1048,7 @@ msgid ""
 "a new device if you lose all of yours."
 msgstr ""
 
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
 #: crates/flequit-ui/ui/views/settings/account-settings.slint
 #: crates/flequit-ui/ui/views/settings/account-settings.slint
 #: crates/flequit-ui/ui/views/settings/account-settings.slint
@@ -2199,8 +2207,9 @@ msgstr ""
 #: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid ""
-"Sync your devices through a Flequit server. The people who run the server "
-"can read what is on it, so choose one you trust."
+"Sync your devices through a Flequit server. Depending on the server, the "
+"people who run it can read what is on it. You see which before you finish "
+"logging in."
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
@@ -2216,6 +2225,18 @@ msgstr ""
 #: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "Log in to a server"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid ""
+"The people who run this server cannot read what is on it. If you lose all "
+"your devices, only the recovery key brings it back."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "The people who run this server can read what is on it."
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
@@ -2238,6 +2259,30 @@ msgctxt "Settings"
 msgid ""
 "This device joins the account's user once it is approved. The code is in "
 "Settings > Account."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid ""
+"Some projects cannot be opened yet. They appear once one of your devices, or "
+"the owner's, has synced."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid ""
+"The recovery key cannot bring back what is on this server yet. Enter it once "
+"to change that."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Recovery key for the server"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Use the recovery key for the server"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/server-sync-settings.slint

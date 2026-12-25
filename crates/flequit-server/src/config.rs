@@ -53,6 +53,8 @@ pub struct Config {
     pub database_url: String,
     pub storage_key: StorageKey,
     pub registration: Registration,
+    /// 新しく作る置き場の方式
+    pub content: ContentMode,
 }
 
 #[derive(Deserialize)]
@@ -104,9 +106,6 @@ impl Config {
         {
             return invalid("public_url must not have a path");
         }
-        if file.content == ContentMode::Sealed {
-            return invalid("content = \"sealed\" is not available yet");
-        }
         let database_url = match (file.database_url, file.database_url_file) {
             (Some(url), None) => url,
             (None, Some(path)) => read(&folder.join(path))?.trim().to_string(),
@@ -118,6 +117,7 @@ impl Config {
             database_url,
             storage_key: read_storage_key(&folder.join(file.storage_key_file))?,
             registration: file.registration,
+            content: file.content,
         })
     }
 }
@@ -189,6 +189,7 @@ mod tests {
         .unwrap();
         assert_eq!(config.database_url, "postgres://secret");
         assert_eq!(config.registration, Registration::Invite);
+        assert_eq!(config.content, ContentMode::Readable);
         assert!(config.listen.ip().is_loopback());
     }
 
@@ -213,7 +214,7 @@ mod tests {
         assert!(load(rest).is_err());
         for line in [
             "database_url = \"a\"\ndatabase_url_file = \"database\"",
-            "database_url = \"a\"\ncontent = \"sealed\"",
+            "database_url = \"a\"\ncontent = \"hidden\"",
             "database_url = \"a\"\nregistraton = \"open\"",
         ] {
             assert!(load(&format!("{rest}{line}\n")).is_err(), "{line}");

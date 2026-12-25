@@ -22,7 +22,7 @@ pub trait SecretStore: Send + Sync {
 pub struct NewSigningIdentity {
     /// ②の指紋の元: 鍵の連鎖の起点（復旧鍵の鍵 ID、16 進）
     pub root: String,
-    /// 鍵の一覧の項目（JSON）。起点と、この端末の鍵の追加
+    /// 鍵の一覧の項目（JSON）。起点、この端末の鍵の追加、この端末と復旧用の受け取り鍵
     pub entries: Vec<String>,
     /// 人が見比べる指紋
     pub fingerprint: String,
@@ -76,6 +76,29 @@ pub trait SigningPort: Send + Sync {
         public_key: &str,
     ) -> Result<String, RepositoryError>;
 
+    /// `device_id` の端末が、置き場の鍵を受け取る公開鍵に署名した項目（JSON）。秘密の方は `store` に置き、
+    /// 何度呼んでも同じ項目になる。この端末の端末鍵が `store` に無ければ `None`
+    fn receive_key_entry<S: SecretStore>(
+        &self,
+        user_id: &UserId,
+        device_id: &DeviceId,
+        store: &S,
+    ) -> Result<Option<String>, RepositoryError>;
+
+    /// 復旧鍵から作る受け取り鍵の公開鍵に、復旧鍵で署名した項目（JSON）
+    fn recovery_receive_key_entry(
+        &self,
+        user_id: &UserId,
+        root: &str,
+        recovery_code: &str,
+    ) -> Result<String, RepositoryError>;
+
+    /// `entry` が、端末鍵 `public_key` の持ち主が公開した受け取り鍵の項目か
+    fn is_receive_key_of(&self, user_id: &UserId, public_key: &str, entry: &str) -> bool;
+
+    /// 鍵の一覧に、復旧用の受け取り鍵があるか
+    fn has_recovery_receive_key(&self, user_id: &UserId, root: &str, entries: &[String]) -> bool;
+
     /// この端末の鍵で、`key_id` の鍵の失効に署名した項目（JSON）。失効の境目は手元の記録から決める
     fn revoke_device_key(&self, user_id: &UserId, key_id: &str) -> Result<String, RepositoryError>;
 
@@ -99,6 +122,11 @@ pub struct DeviceKey {
     pub revoked: bool,
     /// この端末の鍵（有効にしているもの）
     pub this_device: bool,
+}
+
+/// 端末の受け取り鍵（置き場の鍵を開ける秘密鍵）を資格情報ストアに置く名前
+pub fn receive_key_secret_name(device_id: &DeviceId) -> String {
+    format!("receive-device-{device_id}")
 }
 
 /// 端末の秘密鍵を資格情報ストアに置く名前

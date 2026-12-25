@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyEntryOp, KeyId, KeyList};
+use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyEntryOp, KeyId, KeyList, KeyRole};
 use flequit_model::types::id_types::UserId;
 use flequit_sync::Principal;
 use sea_orm::sea_query::Expr;
@@ -125,6 +125,9 @@ fn is_in_effect(list: &KeyList, entry: &KeyEntry) -> bool {
             .key(&public_key.key_id())
             .is_some_and(|key| key.role == *role),
         KeyEntryOp::Revoke { key, .. } => *key != list.root && list.key(key).is_some(),
+        KeyEntryOp::Receive { .. } => list
+            .key(&entry.by)
+            .is_some_and(|key| key.role != KeyRole::Server),
     };
     approved && target
 }

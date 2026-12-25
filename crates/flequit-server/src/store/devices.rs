@@ -4,9 +4,9 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use flequit_infrastructure_automerge::signatures::{KeyEntry, PublicKey};
+use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyEntryOp, PublicKey};
 use flequit_sync::LinkProof;
-use sea_orm::sea_query::Expr;
+use sea_orm::sea_query::{Expr, OnConflict};
 use sea_orm::{
     ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder, Set, SqlErr,
     TransactionTrait,
@@ -27,6 +27,8 @@ pub struct PendingDevice {
     /// その端末のセッションの ID
     pub id: Uuid,
     pub public_key: PublicKey,
+    /// その端末が自分の受け取り鍵を公開する項目。承認されるまで、鍵の一覧には入らない
+    pub receive_key: KeyEntry,
     pub device_name: String,
     /// UNIX 時刻（ミリ秒）
     pub created_at: i64,
@@ -145,18 +147,37 @@ impl Store {
     }
 
     /// この端末の承認を頼む。もう一度頼んでも依頼は 1 つ
-    pub async fn request_approval(&self, session: &Session) -> Result<(), StoreError> {
-        if session.device_key.is_none() {
+    ///
+    /// `receive_key` は、この端末の端末鍵で署名した、受け取り鍵を公開する項目。
+    pub async fn request_approval(
+        &self,
+        session: &Session,
+        receive_key: &KeyEntry,
+    ) -> Result<(), StoreError> {
+        let (Some(principal), Some(device_key)) = (session.principal, session.device_key) else {
             return Err(StoreError::NotAllowed("no user is linked to the device"));
+        };
+        if receive_key.user != principal.user
+            || !matches!(receive_key.op, KeyEntryOp::Receive { .. })
+            || !receive_key.verify(&device_key)
+        {
+            return Err(StoreError::Invalid(
+                "the receive key is not signed by the device".into(),
+            ));
         }
         if session.is_approved {
             return Ok(());
         }
         device_request::Entity::insert(device_request::ActiveModel {
             session_id: Set(session.id),
+            receive_key: Set(receive_key.to_json()),
             created_at: Set(now_ms()),
         })
-        .on_conflict_do_nothing_on([device_request::Column::SessionId])
+        .on_conflict(
+            OnConflict::column(device_request::Column::SessionId)
+                .update_column(device_request::Column::ReceiveKey)
+                .to_owned(),
+        )
         .exec_without_returning(&self.db)
         .await?;
         Ok(())
@@ -247,6 +268,8 @@ async fn requests_of(
             pending.push(PendingDevice {
                 id: row.id,
                 public_key,
+                receive_key: KeyEntry::from_json(&request.receive_key)
+                    .map_err(|e| StoreError::Corrupt(e.to_string()))?,
                 device_name: row.device_name,
                 created_at: request.created_at,
             });

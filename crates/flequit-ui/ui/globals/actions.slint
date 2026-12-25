@@ -181,6 +181,8 @@ export global Actions {
     callback revoke-device-key(string /* key_id */);
     callback discard-quarantined();
     // --- Sync server ---
+    // Lets the recovery key bring back what the server cannot read.
+    callback prepare-server-recovery(string /* recovery_code */);
     // Opens the server's login page in the browser and waits for it to come back.
     callback connect-server(string /* url */);
     callback cancel-server-login();

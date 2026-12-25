@@ -81,6 +81,7 @@ listen = "127.0.0.1:8080"
 database_url = "sqlite://server.db"    # または database_url_file に、接続先を書いたファイル
 storage_key_file = "storage.key"
 registration = "invite"                # open / invite / closed
+content = "readable"                   # 運営者が中身を読める readable（既定）/ 読めない sealed
 ```
 
 | 用途 | コマンド（`cargo run -p flequit-server --` に続けて書く） |
@@ -92,6 +93,7 @@ registration = "invite"                # open / invite / closed
 | バックアップから戻した後、起動の前に 1 度だけ | `after-restore` |
 
 - 設定ファイルの場所は `--config` で変える
+- `content` は使い始める前に決める。置き場ができた後に変えると、サーバは起動しない（変換は未実装）
 - PostgreSQL を使う実行ファイルは `--features postgres` を付けてビルドする
 
 ### アプリからつなぐ
@@ -101,7 +103,7 @@ registration = "invite"                # open / invite / closed
    （`http` を使えるのは同じ端末のサーバだけ。ほかは `https`）
 3. 載せるプロジェクトを選ぶ
 
-サーバを挟んだ 2 台の同期と 3 人の共有のテストは `cargo test -p flequit-sync-tests`。
+サーバを挟んだ 2 台の同期と 3 人の共有のテストは `cargo test -p flequit-sync-tests`。同じテストを両方の方式で走らせる。
 
 ### テスト（PostgreSQL）
 

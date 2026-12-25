@@ -7,12 +7,14 @@ use std::path::Path;
 
 use flequit_core::ports::signing::{
     DeviceKey, NewSigningIdentity, SecretStore, SigningPort, device_key_secret_name,
+    receive_key_secret_name,
 };
 use flequit_infrastructure_automerge::signatures::{
-    KeyEntry, KeyId, KeyRole, PublicKey, SecretKey, SignatureLog, SignedDocumentId, SigningState,
-    confirmation_code, valid_prefix,
+    KeyEntry, KeyEntryOp, KeyId, KeyRole, PublicKey, SecretKey, SignatureLog, SignedDocumentId,
+    SigningState, confirmation_code, valid_prefix,
 };
 use flequit_model::types::id_types::{DeviceId, UserId};
+use flequit_sync::ReceiveSecret;
 use flequit_types::errors::repository_error::RepositoryError;
 
 use super::InfrastructureRepositories;
@@ -29,6 +31,8 @@ fn create_identity<S: SecretStore>(
     let entries = vec![
         KeyEntry::root(*user_id, &recovery).to_json(),
         KeyEntry::add(*user_id, KeyRole::Device, device.public_key(), &recovery).to_json(),
+        recovery_receive_entry(user_id, &recovery),
+        device_receive_entry(user_id, device_id, &device, store)?,
     ];
     store
         .write_secret(&device_key_secret_name(device_id), &device.to_bytes())
@@ -44,6 +48,85 @@ fn create_identity<S: SecretStore>(
     })
 }
 
+fn recovery_receive_entry(user_id: &UserId, recovery: &SecretKey) -> String {
+    let secret = ReceiveSecret::from_recovery(&recovery.to_bytes());
+    KeyEntry::receive(*user_id, secret.public_key(), recovery).to_json()
+}
+
+/// 端末 `device` の受け取り鍵を公開する項目。秘密の方が `store` に無ければ作る
+fn device_receive_entry<S: SecretStore>(
+    user_id: &UserId,
+    device_id: &DeviceId,
+    device: &SecretKey,
+    store: &S,
+) -> Result<String, RepositoryError> {
+    let secret = match receive_secret(device_id, store)? {
+        Some(secret) => secret,
+        None => {
+            let secret = ReceiveSecret::generate();
+            store
+                .write_secret(&receive_key_secret_name(device_id), secret.as_bytes())
+                .map_err(|error| {
+                    RepositoryError::IOError(format!("could not store the receive key: {error}"))
+                })?;
+            secret
+        }
+    };
+    Ok(KeyEntry::receive(*user_id, secret.public_key(), device).to_json())
+}
+
+/// `store` にある、この端末の受け取り鍵
+pub(super) fn receive_secret<S: SecretStore>(
+    device_id: &DeviceId,
+    store: &S,
+) -> Result<Option<ReceiveSecret>, RepositoryError> {
+    read_key(&receive_key_secret_name(device_id), store)
+        .map(|secret| secret.map(ReceiveSecret::from_bytes))
+}
+
+fn read_key<S: SecretStore>(name: &str, store: &S) -> Result<Option<[u8; 32]>, RepositoryError> {
+    store
+        .read_secret(name)
+        .map_err(|error| {
+            RepositoryError::IOError(format!("could not read the device key: {error}"))
+        })?
+        .map(|secret| {
+            secret.try_into().map_err(|_| {
+                RepositoryError::ConversionError("the stored device key is malformed".into())
+            })
+        })
+        .transpose()
+}
+
+/// `store` にある、この端末の端末鍵
+pub(super) fn device_key<S: SecretStore>(
+    device_id: &DeviceId,
+    store: &S,
+) -> Result<Option<SecretKey>, RepositoryError> {
+    read_key(&device_key_secret_name(device_id), store)
+        .map(|secret| secret.map(|bytes| SecretKey::from_bytes(&bytes)))
+}
+
+pub(super) fn receive_key_entry<S: SecretStore>(
+    user_id: &UserId,
+    device_id: &DeviceId,
+    store: &S,
+) -> Result<Option<String>, RepositoryError> {
+    device_key(device_id, store)?
+        .map(|device| device_receive_entry(user_id, device_id, &device, store))
+        .transpose()
+}
+
+fn is_receive_key_of(user_id: &UserId, public_key: &str, entry: &str) -> bool {
+    let (Ok(public), Ok(entry)) = (public_key_from_hex(public_key), KeyEntry::from_json(entry))
+    else {
+        return false;
+    };
+    entry.user == *user_id
+        && matches!(entry.op, KeyEntryOp::Receive { .. })
+        && entry.verify(&public)
+}
+
 /// `store` の端末鍵を読み、`signing` を有効にする
 fn activate<S: SecretStore>(
     signing: Option<&SigningState>,
@@ -53,18 +136,10 @@ fn activate<S: SecretStore>(
     let Some(signing) = signing else {
         return Ok(false);
     };
-    let secret = store
-        .read_secret(&device_key_secret_name(device_id))
-        .map_err(|error| {
-            RepositoryError::IOError(format!("could not read the device key: {error}"))
-        })?;
-    let Some(secret) = secret else {
+    let Some(key) = device_key(device_id, store)? else {
         return Ok(false);
     };
-    let bytes: [u8; 32] = secret.try_into().map_err(|_| {
-        RepositoryError::ConversionError("the stored device key is malformed".into())
-    })?;
-    signing.activate(SecretKey::from_bytes(&bytes));
+    signing.activate(key);
     Ok(true)
 }
 
@@ -121,6 +196,13 @@ fn approve_with_recovery(
     code: &str,
     public_key: &str,
 ) -> Result<String, RepositoryError> {
+    let recovery = recovery_key(root, code)?;
+    let public = public_key_from_hex(public_key)?;
+    Ok(KeyEntry::add(*user_id, KeyRole::Device, public, &recovery).to_json())
+}
+
+/// 人が入力した復旧鍵。起点 `root` のものでなければエラー
+pub(super) fn recovery_key(root: &str, code: &str) -> Result<SecretKey, RepositoryError> {
     let secret =
         decode_recovery_code(code).ok_or_else(|| internal("the recovery key is malformed"))?;
     let recovery = SecretKey::from_bytes(&secret);
@@ -129,8 +211,7 @@ fn approve_with_recovery(
             "the recovery key does not belong to this user".to_string(),
         ));
     }
-    let public = public_key_from_hex(public_key)?;
-    Ok(KeyEntry::add(*user_id, KeyRole::Device, public, &recovery).to_json())
+    Ok(recovery)
 }
 
 /// 失効の境目: 手元にある、その鍵の記録の文書ごとの最後の連番
@@ -313,6 +394,34 @@ impl SigningPort for InfrastructureRepositories {
         approve_with_recovery(user_id, root, recovery_code, public_key)
     }
 
+    fn receive_key_entry<S: SecretStore>(
+        &self,
+        user_id: &UserId,
+        device_id: &DeviceId,
+        store: &S,
+    ) -> Result<Option<String>, RepositoryError> {
+        receive_key_entry(user_id, device_id, store)
+    }
+
+    fn recovery_receive_key_entry(
+        &self,
+        user_id: &UserId,
+        root: &str,
+        recovery_code: &str,
+    ) -> Result<String, RepositoryError> {
+        let recovery = recovery_key(root, recovery_code)?;
+        Ok(recovery_receive_entry(user_id, &recovery))
+    }
+
+    fn is_receive_key_of(&self, user_id: &UserId, public_key: &str, entry: &str) -> bool {
+        is_receive_key_of(user_id, public_key, entry)
+    }
+
+    fn has_recovery_receive_key(&self, user_id: &UserId, root: &str, entries: &[String]) -> bool {
+        crate::folder_sync::evaluate_key_list(*user_id, root, entries)
+            .is_some_and(|list| list.has_receive_key_of(&list.root))
+    }
+
     fn revoke_device_key(&self, user_id: &UserId, key_id: &str) -> Result<String, RepositoryError> {
         revoke(self.signing_state(), self.automerge_dir(), user_id, key_id)
     }
@@ -378,6 +487,34 @@ impl SigningPort for super::mock::MockInfrastructureRepositories {
         public_key: &str,
     ) -> Result<String, RepositoryError> {
         approve_with_recovery(user_id, root, recovery_code, public_key)
+    }
+
+    fn receive_key_entry<S: SecretStore>(
+        &self,
+        user_id: &UserId,
+        device_id: &DeviceId,
+        store: &S,
+    ) -> Result<Option<String>, RepositoryError> {
+        receive_key_entry(user_id, device_id, store)
+    }
+
+    fn recovery_receive_key_entry(
+        &self,
+        user_id: &UserId,
+        root: &str,
+        recovery_code: &str,
+    ) -> Result<String, RepositoryError> {
+        let recovery = recovery_key(root, recovery_code)?;
+        Ok(recovery_receive_entry(user_id, &recovery))
+    }
+
+    fn is_receive_key_of(&self, user_id: &UserId, public_key: &str, entry: &str) -> bool {
+        is_receive_key_of(user_id, public_key, entry)
+    }
+
+    fn has_recovery_receive_key(&self, user_id: &UserId, root: &str, entries: &[String]) -> bool {
+        crate::folder_sync::evaluate_key_list(*user_id, root, entries)
+            .is_some_and(|list| list.has_receive_key_of(&list.root))
     }
 
     fn revoke_device_key(&self, user_id: &UserId, key_id: &str) -> Result<String, RepositoryError> {

@@ -7,12 +7,12 @@ use std::collections::BTreeMap;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use flequit_infrastructure_automerge::signatures::SignatureRecord;
+use flequit_infrastructure_automerge::signatures::{ReceiveKey, SignatureRecord};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::{ContentMode, DocumentKind, Item, ItemBody, SpaceId, SyncError};
+use crate::{ContentMode, DocumentKind, Item, ItemBody, KeyWrap, PreviousKey, SpaceId, SyncError};
 
 /// 同期の形式の版。サーバと端末で違えば同期しない
 pub const SYNC_FORMAT: u32 = 1;
@@ -139,8 +139,15 @@ pub struct DeviceRequests {
 pub struct DeviceRequest {
     pub id: Uuid,
     pub public_key: String,
+    /// その端末の受け取り鍵を公開する、鍵の一覧の項目。承認する端末が、端末鍵の追加と一緒に載せる
+    pub receive_key: Value,
     pub device_name: String,
     pub created_at: i64,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+pub struct AskForApproval {
+    pub receive_key: Value,
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -148,6 +155,8 @@ pub struct CreateSpace {
     /// 署名の文書 ID、16 進
     pub doc: String,
     pub kind: DocumentKind,
+    /// 登録したときに見せた方式。サーバの方式と違えば作らない
+    pub mode: ContentMode,
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -179,6 +188,10 @@ pub struct SpaceSummary {
     pub record_seqs: BTreeMap<String, u64>,
     /// 参加の依頼の数。所有者にだけ知らせる
     pub member_requests: u64,
+    /// `sealed` の置き場の鍵を配り直す必要がある: 自分が包んで渡せる受け取り鍵に包みが無いか、
+    /// （所有者なら）もう読めない人や端末あての包みが残っている
+    #[serde(default)]
+    pub are_keys_due: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -231,9 +244,7 @@ impl WireItem {
     }
 
     pub fn parse(&self) -> Result<Item, SyncError> {
-        let bytes = URL_SAFE_NO_PAD
-            .decode(&self.body)
-            .map_err(|e| SyncError::Malformed(format!("item body: {e}")))?;
+        let bytes = decode(&self.body, "item body")?;
         Ok(Item {
             record: SignatureRecord::from_json_line(&self.record.to_string())?,
             body: match (self.mode, self.epoch) {
@@ -292,6 +303,86 @@ pub struct AccessLists {
 #[derive(Serialize, Deserialize, Debug)]
 pub struct PutAccess {
     pub list: Value,
+    /// 一覧が新しい世代の鍵を示すときは、その鍵を一緒に送る
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keys: Option<NewKeys>,
+}
+
+/// 新しい世代の鍵
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct NewKeys {
+    /// 1 つ前の世代の鍵。最初の世代には無い
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous: Option<WirePreviousKey>,
+    pub wraps: Vec<WireKeyWrap>,
+}
+
+/// 置き場の今の世代の鍵の包みと、前の世代の鍵
+#[derive(Serialize, Deserialize, Debug)]
+pub struct SpaceKeys {
+    pub epoch: u32,
+    pub previous: Vec<WirePreviousKey>,
+    pub wraps: Vec<WireKeyWrap>,
+}
+
+/// 今の世代の鍵の包みを足す
+#[derive(Serialize, Deserialize, Debug)]
+pub struct AddKeyWraps {
+    pub epoch: u32,
+    pub wraps: Vec<WireKeyWrap>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct WireKeyWrap {
+    /// 受け取り鍵、16 進
+    pub recipient: String,
+    /// base64url
+    pub wrap: String,
+}
+
+impl WireKeyWrap {
+    pub fn new(wrap: &KeyWrap) -> Self {
+        Self {
+            recipient: wrap.recipient.to_hex(),
+            wrap: URL_SAFE_NO_PAD.encode(&wrap.wrap),
+        }
+    }
+
+    pub fn parse(&self) -> Result<KeyWrap, SyncError> {
+        Ok(KeyWrap {
+            recipient: ReceiveKey::from_hex(&self.recipient)?,
+            wrap: decode(&self.wrap, "key wrap")?,
+        })
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct WirePreviousKey {
+    pub epoch: u32,
+    /// base64url
+    pub sealed: String,
+}
+
+impl WirePreviousKey {
+    pub fn new(key: &PreviousKey) -> Self {
+        Self {
+            epoch: key.epoch,
+            sealed: URL_SAFE_NO_PAD.encode(&key.sealed),
+        }
+    }
+
+    pub fn parse(&self) -> Result<PreviousKey, SyncError> {
+        Ok(PreviousKey {
+            epoch: self.epoch,
+            sealed: decode(&self.sealed, "previous key")?,
+        })
+    }
+}
+
+fn decode(value: &str, what: &str) -> Result<Vec<u8>, SyncError> {
+    URL_SAFE_NO_PAD
+        .decode(value)
+        .map_err(|e| SyncError::Malformed(format!("{what}: {e}")))
 }
 
 #[cfg(test)]

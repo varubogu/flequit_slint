@@ -17,17 +17,15 @@ use flequit_infrastructure_automerge::signatures::{
 use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_model::types::project_types::MemberRole;
 use flequit_repository::repositories::base_repository_trait::Repository;
-use flequit_sync::api::{Keys, PushItems, PushResult, PutAccess, SpaceSummary, SyncStatus};
-use flequit_sync::{
-    AccessList, AccessListDraft, AccessMember, ContentMode, DocumentKind, Principal,
-};
+use flequit_sync::api::{Keys, PushItems, PushResult, SpaceSummary, SyncStatus};
+use flequit_sync::{AccessList, AccessListDraft, AccessMember, DocumentKind, KeyRing, Principal};
 use flequit_types::errors::repository_error::RepositoryError;
-use serde_json::Value;
 
 use super::incoming::Received;
+use super::keys::is_trusted;
 use super::outgoing::{self, Missing};
 use super::state::{self, ServerState, SpaceState};
-use super::{clear_dir, invalid, is_owned, signed_id, to_values};
+use super::{clear_dir, is_owned, signed_id, to_values};
 use crate::folder_sync::{Quarantine, evaluate_key_list};
 use crate::infrastructure_repositories::InfrastructureRepositories;
 use crate::infrastructure_repositories::folder_sync::{Incoming, project_owner};
@@ -49,6 +47,8 @@ struct Target {
     space: SpaceSummary,
     doc_type: DocumentType,
     access: AccessList,
+    /// 封をする置き場の鍵
+    ring: Option<KeyRing>,
 }
 
 impl Target {
@@ -103,6 +103,7 @@ impl InfrastructureRepositories {
     ) -> Result<bool, ServerSyncError> {
         let connection = &run.identity.connection;
         let dir = self.server_dir()?;
+        let content = self.content_of(connection).await?;
         let status = self.space_status(connection, run.store).await?;
         let mut state = load_state(&dir, run, &status)?;
         let mut spaces = status.spaces;
@@ -117,10 +118,9 @@ impl InfrastructureRepositories {
         let mut targets: Vec<Target> = Vec::new();
         let mut unknown_people = Vec::new();
         let mut has_asked_for_keys = false;
+        let mut locked = HashSet::new();
         for space in &spaces {
-            if space.mode != ContentMode::Readable
-                || targets.iter().any(|target| target.space.doc == space.doc)
-            {
+            if targets.iter().any(|target| target.space.doc == space.doc) {
                 continue;
             }
             let Some(access) = self.latest_access(run, space, &state).await? else {
@@ -151,8 +151,40 @@ impl InfrastructureRepositories {
                     .or_insert_with(|| SpaceState::new(&DocumentType::Project(*id)));
                 continue;
             }
+            let mut ring = None;
+            let may_follow = access.access.content == content
+                && self.may_follow(run, &access, &known, &state).await?;
+            let is_open = match may_follow {
+                false => false,
+                true => match &access.access.key_epoch {
+                    None => true,
+                    Some(epoch) => {
+                        let opened = self
+                            .open_keys(run.identity, space.space_id, epoch, run.store)
+                            .await;
+                        ring = match opened {
+                            Err(ServerSyncError::NotThere(_)) => None,
+                            other => other?,
+                        };
+                        ring.is_some()
+                    }
+                },
+            };
+            if !is_open {
+                // 鍵か、所有者の新しい署名が届くのを待つ
+                tracing::info!(space = %space.space_id.0, "cannot open a space yet");
+                locked.insert(space.doc.clone());
+                continue;
+            }
             match self
-                .collect(run, space, doc_type.as_ref(), &mut state, &peer)
+                .collect(
+                    run,
+                    space,
+                    doc_type.as_ref(),
+                    ring.as_ref(),
+                    &mut state,
+                    &peer,
+                )
                 .await
             {
                 Ok(Some((doc_type, changes))) => {
@@ -171,10 +203,12 @@ impl InfrastructureRepositories {
                     space: space.clone(),
                     doc_type,
                     access,
+                    ring,
                 });
             }
         }
-        if self.ensure_own_spaces(run, &targets).await? {
+        report.is_waiting_for_keys = !locked.is_empty();
+        if self.ensure_own_spaces(run, &targets, &locked).await? {
             clear_dir(&peer)?;
             return Ok(true);
         }
@@ -392,35 +426,68 @@ impl InfrastructureRepositories {
         space: &SpaceSummary,
         state: &ServerState,
     ) -> Result<Option<AccessList>, ServerSyncError> {
-        let id = space.space_id;
-        let seq = space.access_seq;
-        if let Some(access) = state.spaces.get(&id.0).and_then(SpaceState::access)
-            && access.seq == seq
+        if let Some(access) = state
+            .spaces
+            .get(&space.space_id.0)
+            .and_then(SpaceState::access)
+            && access.seq == space.access_seq
         {
             return Ok(Some(access));
         }
-        let lists = self
-            .server_sessions
-            .call(
-                &run.identity.connection,
-                run.store,
-                |client, token| async move { client.access_lists(&token, id, seq).await },
-            )
-            .await;
-        let lists = match lists {
-            Ok(lists) => lists.lists,
-            Err(ServerSyncError::NotThere(_)) => return Ok(None),
-            Err(error) => return Err(error),
-        };
-        Ok(lists
-            .iter()
-            .filter_map(|list| AccessList::from_json(&list.to_string()).ok())
-            .find(|list| {
-                list.seq == seq
-                    && list.access.space == id
-                    && list.access.doc.to_hex() == space.doc
-                    && (list.access.owner == run.me) == is_owned(space)
-            }))
+        let list = self
+            .current_list(&run.identity.connection, space, run.store)
+            .await?;
+        Ok(list.filter(|list| (list.access.owner == run.me) == is_owned(space)))
+    }
+
+    /// 一覧の示す方式と鍵に従ってよいか
+    ///
+    /// 前に確かめたものと同じか、所有者の署名があるときだけ従う。サーバが作った一覧を信じると、封をしない中身や、
+    /// サーバの知っている鍵で封をした中身を送ってしまう。
+    async fn may_follow<S: SecretStore>(
+        &self,
+        run: &Run<'_, S>,
+        access: &AccessList,
+        known: &Knowledge,
+        state: &ServerState,
+    ) -> Result<bool, ServerSyncError> {
+        let before = state
+            .spaces
+            .get(&access.access.space.0)
+            .and_then(SpaceState::access);
+        if let Some(before) = &before {
+            let (old, new) = (&before.access, &access.access);
+            if (old.content, old.key_epoch) == (new.content, new.key_epoch) {
+                return Ok(true);
+            }
+            // 外された人も知っている、前の世代の鍵には戻らない
+            if let (Some(old), Some(new)) = (&old.key_epoch, &new.key_epoch)
+                && new.epoch <= old.epoch
+            {
+                return Ok(false);
+            }
+        }
+        let owner = access.access.owner;
+        if owner == run.me && before.is_none() {
+            // 前の所有者の署名のままかもしれない。読むだけにし、送る前に自分の鍵で作り直す（`settle`）
+            return Ok(true);
+        }
+        let is_known_owner = owner == run.me
+            || known
+                .roots
+                .get(&owner.user)
+                .is_some_and(|root| *root == owner.root.to_hex());
+        if !is_known_owner {
+            return Ok(false);
+        }
+        let is_signed = known.people.iter().chain([&known.my_keys]).any(|keys| {
+            keys.user == owner.user && keys.root == owner.root && is_trusted(access, keys)
+        });
+        if is_signed {
+            return Ok(true);
+        }
+        let keys = self.key_list_of(run.identity, &owner, run.store).await?;
+        Ok(is_trusted(access, &keys))
     }
 
     /// プロフィールと個人設定の置き場を、無ければ作る。作ったら `true`
@@ -428,6 +495,7 @@ impl InfrastructureRepositories {
         &self,
         run: &Run<'_, S>,
         targets: &[Target],
+        locked: &HashSet<String>,
     ) -> Result<bool, ServerSyncError> {
         let me = run.identity.user_id;
         let mut has_created = false;
@@ -435,7 +503,10 @@ impl InfrastructureRepositories {
             (DocumentType::Profile(me), DocumentKind::Profile),
             (DocumentType::Preferences(me), DocumentKind::Preferences),
         ] {
-            if !targets.iter().any(|target| target.doc_type == doc_type) {
+            // 鍵を待っているだけの置き場は、すでにある
+            let is_there = targets.iter().any(|target| target.doc_type == doc_type)
+                || locked.contains(&signed_id(&doc_type).to_hex());
+            if !is_there {
                 self.open_space(run.identity, &doc_type, kind, run.store)
                     .await?;
                 has_created = true;
@@ -450,6 +521,7 @@ impl InfrastructureRepositories {
         run: &Run<'_, S>,
         space: &SpaceSummary,
         known: Option<&DocumentType>,
+        ring: Option<&KeyRing>,
         state: &mut ServerState,
         peer: &Path,
     ) -> Result<Option<(DocumentType, Vec<Vec<u8>>)>, ServerSyncError> {
@@ -476,7 +548,7 @@ impl InfrastructureRepositories {
             .get(&space.space_id.0)
             .map_or(0, |space| space.received);
         let mut received = if space.last_seq > after {
-            self.receive(connection, space, doc, after, run.store)
+            self.receive(connection, space, doc, after, ring, run.store)
                 .await?
         } else {
             Received::after(after)
@@ -491,7 +563,9 @@ impl InfrastructureRepositories {
             },
         };
         if after > 0 && received.has_gap(&dir, &doc_type)? {
-            received = self.receive(connection, space, doc, 0, run.store).await?;
+            received = self
+                .receive(connection, space, doc, 0, ring, run.store)
+                .await?;
         }
         state
             .spaces
@@ -648,21 +722,27 @@ impl InfrastructureRepositories {
         }
         let wanted = self.wanted_access(run, target, viewers, known).await?;
         let mut access = target.access.clone();
-        let is_handed = !is_signed_by(&access, my_keys);
+        let mut ring = target.ring.clone();
+        let is_handed = !is_trusted(&access, my_keys);
         if is_handed {
-            // 引き継いだ。前の所有者の一覧に余計な人がいても見せないよう、送る前に作り直す
+            // 引き継いだか、署名した端末を失効させた。前の所有者の一覧に余計な人がいても見せないよう、送る前に作り直す
             let Some(wanted) = wanted.as_ref().filter(|wanted| wanted.owner == run.me) else {
                 return Ok(false);
             };
-            access = self.put_access(run, &access, wanted.clone()).await?;
+            (access, ring) = self
+                .put_access(run.identity, &access, true, wanted.clone(), ring, run.store)
+                .await?;
         }
-        self.send(run, target, None, known, state, report).await?;
+        self.send(run, target, ring.as_ref(), None, known, state, report)
+            .await?;
         // 文書の変更の後に一覧を送る。間で失敗したら、次の同期で違いに気付いて送る
         if let Some(wanted) = wanted
             && !is_handed
-            && wanted != access.access
+            && (wanted != access.access || target.space.are_keys_due)
         {
-            access = self.put_access(run, &access, wanted).await?;
+            (access, _) = self
+                .put_access(run.identity, &access, false, wanted, ring, run.store)
+                .await?;
         }
         if let Some(space) = state.spaces.get_mut(&target.space.space_id.0) {
             space.access = Some(access.to_json());
@@ -734,31 +814,6 @@ impl InfrastructureRepositories {
         }))
     }
 
-    /// `previous` に続くアクセスの一覧を署名して送る
-    async fn put_access<S: SecretStore>(
-        &self,
-        run: &Run<'_, S>,
-        previous: &AccessList,
-        wanted: AccessListDraft,
-    ) -> Result<AccessList, ServerSyncError> {
-        let key = self
-            .signing_state()
-            .and_then(|signing| signing.key())
-            .ok_or_else(|| invalid("this device has no signing key yet"))?;
-        let space = wanted.space;
-        let access =
-            AccessList::sign(&key, Some(previous), wanted).map_err(|e| invalid(e.to_string()))?;
-        let list: Value =
-            serde_json::from_str(&access.to_json()).map_err(|e| invalid(e.to_string()))?;
-        self.server_sessions
-            .call(&run.identity.connection, run.store, |client, token| {
-                let list = list.clone();
-                async move { client.put_access(&token, space, PutAccess { list }).await }
-            })
-            .await?;
-        Ok(access)
-    }
-
     /// 招かれた置き場。書ける役割なら自分の変更を送り、文書で退出していればサーバにも退出を伝える
     async fn settle_as_member<S: SecretStore>(
         &self,
@@ -770,6 +825,12 @@ impl InfrastructureRepositories {
     ) -> Result<bool, ServerSyncError> {
         let me = run.identity.user_id;
         let document = self.document(&target.doc_type).await?;
+        if target.space.are_keys_due
+            && let Some(ring) = &target.ring
+        {
+            self.share_with_own_devices(run.identity, target.space.space_id, ring, run.store)
+                .await?;
+        }
         if matches!(target.doc_type, DocumentType::Project(_)) {
             let has_left = read_members(&document)
                 .await?
@@ -781,7 +842,8 @@ impl InfrastructureRepositories {
             let may_write =
                 MemberRole::parse(&target.space.role).is_some_and(MemberRole::can_edit_tasks);
             if may_write {
-                self.send(run, target, Some(&me), known, state, report)
+                let ring = target.ring.as_ref();
+                self.send(run, target, ring, Some(&me), known, state, report)
                     .await?;
                 return Ok(false);
             }
@@ -805,9 +867,10 @@ impl InfrastructureRepositories {
             return Ok(false);
         }
         let space = target.space.space_id;
+        let items = outgoing::to_wire(missing.items, target.ring.as_ref());
         self.server_sessions
             .call(&run.identity.connection, run.store, |client, token| {
-                let items = missing.items.clone();
+                let items = items.clone();
                 async move { client.leave(&token, space, PushItems { items }).await }
             })
             .await?;
@@ -834,10 +897,12 @@ impl InfrastructureRepositories {
     }
 
     /// サーバに無い荷を送る。`only` が無ければ（所有者）、ほかの人が署名した荷も送る
+    #[allow(clippy::too_many_arguments)]
     async fn send<S: SecretStore>(
         &self,
         run: &Run<'_, S>,
         target: &Target,
+        ring: Option<&KeyRing>,
         only: Option<&UserId>,
         known: &Knowledge,
         state: &mut ServerState,
@@ -865,7 +930,7 @@ impl InfrastructureRepositories {
             self.introduce(run, signer).await?;
         }
         let mut has_refused = false;
-        for batch in outgoing::batches(missing.items) {
+        for batch in outgoing::batches(outgoing::to_wire(missing.items, ring)) {
             let space = target.space.space_id;
             let results = self
                 .server_sessions
@@ -878,6 +943,10 @@ impl InfrastructureRepositories {
             for result in results {
                 match result {
                     PushResult::Stored(_) => report.sent_items += 1,
+                    // 送る間に鍵の世代が変わった。新しい鍵を受け取って封をし直す
+                    PushResult::Rejected(reason) if reason == "old_key" => {
+                        return Err(ServerSyncError::Outdated);
+                    }
                     PushResult::Rejected(reason) => {
                         tracing::warn!(document = %target.doc_type.filename(), %reason, "the server did not take a record");
                         has_refused = true;
@@ -944,6 +1013,7 @@ fn load_state<S>(
     if state.store_id != Some(status.store_id) {
         state = ServerState {
             store_id: Some(status.store_id),
+            content: state.content,
             spaces: Default::default(),
         };
     }

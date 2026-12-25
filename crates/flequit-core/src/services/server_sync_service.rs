@@ -28,6 +28,10 @@ pub struct ServerStatus {
     pub email: Option<String>,
     /// 別の端末の②として参加し、承認を待っているときの確認コード
     pub confirmation_code: Option<String>,
+    /// サーバの運営者には中身が読めないか。まだ知らなければ `None`
+    pub hides_content: Option<bool>,
+    /// 運営者にも読めないサーバなのに、復旧鍵で中身を取り戻す用意が無い。復旧鍵を 1 度入力してもらう
+    pub lacks_recovery: bool,
 }
 
 /// ログインの結果
@@ -64,9 +68,14 @@ fn connection_of(link: &ServerLink) -> ServerConnection {
     }
 }
 
-fn identity_of(connection: ServerConnection, user: &User) -> Result<ServerIdentity, ServiceError> {
+fn identity_of(
+    connection: ServerConnection,
+    key_device_id: DeviceId,
+    user: &User,
+) -> Result<ServerIdentity, ServiceError> {
     Ok(ServerIdentity {
         connection,
+        key_device_id,
         user_id: user.id,
         root: user.signing_root.clone().ok_or_else(|| {
             ServiceError::ValidationError("The user has no signing keys".to_string())
@@ -81,6 +90,7 @@ impl PendingJoin {
                 url: self.url.clone(),
                 device_id: self.device_id,
             },
+            key_device_id: self.key_device_id,
             user_id: self.user_id,
             root: self.root.clone(),
         }
@@ -96,7 +106,10 @@ where
 {
     let (registration, user) = primary_registration(repositories).await?;
     match registration.servers.first() {
-        Some(link) => Ok(Some((identity_of(connection_of(link), &user)?, user))),
+        Some(link) => Ok(Some((
+            identity_of(connection_of(link), registration.device_id, &user)?,
+            user,
+        ))),
         None => Ok(None),
     }
 }
@@ -158,20 +171,27 @@ where
     if let Some(pending) = repositories.pending_join()? {
         return Ok(ServerStatus {
             confirmation_code: repositories.confirmation_code(&pending.root, &pending.public_key),
+            hides_content: repositories.server_hides_content(&pending.identity().connection)?,
+            lacks_recovery: false,
             url: Some(pending.url),
             email: Some(pending.email),
         });
     }
-    let (registration, _) = primary_registration(repositories).await?;
-    Ok(registration
-        .servers
-        .first()
-        .map(|link| ServerStatus {
-            url: Some(link.url.clone()),
-            email: link.email.clone(),
-            confirmation_code: None,
-        })
-        .unwrap_or_default())
+    let (registration, user) = primary_registration(repositories).await?;
+    let Some(link) = registration.servers.first() else {
+        return Ok(ServerStatus::default());
+    };
+    let hides_content = repositories.server_hides_content(&connection_of(link))?;
+    let has_recovery = user.signing_root.as_deref().is_some_and(|root| {
+        repositories.has_recovery_receive_key(&user.id, root, &user.signing_keys)
+    });
+    Ok(ServerStatus {
+        url: Some(link.url.clone()),
+        email: link.email.clone(),
+        confirmation_code: None,
+        hides_content,
+        lacks_recovery: hides_content == Some(true) && !has_recovery,
+    })
 }
 
 /// ログインを始める。戻り値の URL をブラウザで開き、[`finish_login`] に渡す
@@ -255,18 +275,14 @@ where
         Some(_) => None,
         None => Some(account_service::set_up_signing(repositories, store).await?),
     };
+    publish_receive_key(repositories, store).await?;
     let (_, user) = primary_registration(repositories).await?;
-    let identity = identity_of(connection.clone(), &user)?;
+    let identity = identity_of(connection.clone(), registration.device_id, &user)?;
     let linked = repositories
-        .link_user(
-            &identity,
-            &registration.device_id,
-            &user.signing_keys,
-            store,
-        )
+        .link_user(&identity, &user.signing_keys, store)
         .await?;
     if !linked.is_approved {
-        repositories.request_approval(connection, store).await?;
+        repositories.request_approval(&identity, store).await?;
     }
     let link = server_link(connection, &account.email);
     let replaced: Vec<ServerLink> = registration
@@ -283,6 +299,34 @@ where
         }
     }
     Ok(LoginOutcome::Linked { new_keys })
+}
+
+/// この端末の受け取り鍵が鍵の一覧に無ければ載せる。端末鍵がまだ有効でなければ、承認を待つ
+async fn publish_receive_key<R, S>(repositories: &R, store: &S) -> Result<(), ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+    S: SecretStore,
+{
+    let (registration, user) = primary_registration(repositories).await?;
+    let own_key = registration
+        .public_key
+        .as_deref()
+        .and_then(|key| repositories.key_id_of(key));
+    let is_valid = user.signing_root.as_deref().is_some_and(|root| {
+        repositories
+            .describe_keys(&user.id, root, &user.signing_keys)
+            .iter()
+            .any(|key| Some(&key.key_id) == own_key.as_ref() && !key.revoked)
+    });
+    if !is_valid {
+        return Ok(());
+    }
+    match repositories.receive_key_entry(&user.id, &registration.device_id, store)? {
+        Some(entry) if !user.signing_keys.contains(&entry) => {
+            save_user_entries(repositories, user, vec![entry]).await
+        }
+        _ => Ok(()),
+    }
 }
 
 async fn join<R, S>(
@@ -315,12 +359,8 @@ where
         }
     }
     let identity = pending.identity();
-    repositories
-        .link_user(&identity, &pending.key_device_id, &[], store)
-        .await?;
-    repositories
-        .request_approval(&identity.connection, store)
-        .await?;
+    repositories.link_user(&identity, &[], store).await?;
+    repositories.request_approval(&identity, store).await?;
     repositories.set_pending_join(Some(&pending))?;
     Ok(LoginOutcome::WaitingForApproval)
 }
@@ -395,16 +435,40 @@ where
     let Some(pending) = repositories.pending_join()? else {
         return Ok(false);
     };
-    let entry = repositories.approve_with_recovery(
-        &pending.user_id,
-        &pending.root,
-        recovery_code,
-        &pending.public_key,
-    )?;
+    let (user, root) = (&pending.user_id, &pending.root);
+    let mut entries =
+        vec![repositories.approve_with_recovery(user, root, recovery_code, &pending.public_key)?];
+    entries.extend(repositories.receive_key_entry(user, &pending.key_device_id, store)?);
+    entries.push(repositories.recovery_receive_key_entry(user, root, recovery_code)?);
+    let identity = pending.identity();
     repositories
-        .add_server_keys(&pending.identity().connection, &[entry], store)
+        .add_server_keys(&identity.connection, &entries, store)
+        .await?;
+    repositories
+        .recover_server_keys(&identity, recovery_code, store)
         .await?;
     Ok(true)
+}
+
+/// 端末をすべて失っても、運営者に読めないサーバの中身を復旧鍵で取り戻せるようにする
+pub async fn prepare_recovery<R, S>(
+    repositories: &R,
+    store: &S,
+    recovery_code: &str,
+) -> Result<(), ServerSyncError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+    S: SecretStore,
+{
+    let (identity, user) = require_server(repositories).await?;
+    let entry = repositories.recovery_receive_key_entry(&user.id, &identity.root, recovery_code)?;
+    if !user.signing_keys.contains(&entry) {
+        save_user_entries(repositories, user, vec![entry.clone()]).await?;
+    }
+    repositories
+        .add_server_keys(&identity.connection, &[entry], store)
+        .await?;
+    repositories.share_server_keys(&identity, store).await
 }
 
 /// 既定の②への、承認待ちの端末
@@ -452,22 +516,34 @@ where
     let requests = repositories
         .device_requests(&identity.connection, store)
         .await?;
-    let public_key = requests
+    let request = requests
         .into_iter()
         .find(|request| request.id == id)
-        .map(|request| request.public_key)
-        .filter(|key| {
+        .filter(|request| {
             repositories
-                .confirmation_code(&identity.root, key)
+                .confirmation_code(&identity.root, &request.public_key)
                 .as_deref()
                 == Some(confirmation_code)
+                && repositories.is_receive_key_of(
+                    &user.id,
+                    &request.public_key,
+                    &request.receive_key,
+                )
         })
         .ok_or_else(|| ServiceError::NotFound("No such approval request".to_string()))?;
-    let entry = repositories.approve_device_key(&user.id, &public_key)?;
-    save_user_entries(repositories, user, vec![entry.clone()]).await?;
+    let entries = vec![
+        repositories.approve_device_key(&user.id, &request.public_key)?,
+        request.receive_key,
+    ];
+    save_user_entries(repositories, user, entries.clone()).await?;
     repositories
-        .add_server_keys(&identity.connection, &[entry], store)
-        .await
+        .add_server_keys(&identity.connection, &entries, store)
+        .await?;
+    // 承認は済んだ。鍵を配れなくても、次の同期が配り直す
+    if let Err(error) = repositories.share_server_keys(&identity, store).await {
+        tracing::warn!(%error, "could not hand the keys to the new device yet");
+    }
+    Ok(())
 }
 
 /// 承認待ちの端末を断る
@@ -505,6 +581,9 @@ where
             return Ok(None);
         }
         has_joined = true;
+    }
+    if linked_server(repositories).await?.is_some() {
+        publish_receive_key(repositories, store).await?;
     }
     let Some((identity, user)) = linked_server(repositories).await? else {
         return Ok(None);

@@ -1,6 +1,6 @@
 # Web API 設計書
 
-Flequit の同期サーバ（認証、②の結び付け、端末の承認、置き場と荷の送受信、共有まで実装済み。`key-wraps`・`mode-change`・予定表は設計のみ）の API の一覧。同期の仕組みは [`../data/server-sync.md`](../data/server-sync.md)。
+Flequit の同期サーバ（認証、②の結び付け、端末の承認、置き場と荷の送受信、共有、読めない方式の鍵の受け渡しまで実装済み。`mode-change`・予定表は設計のみ）の API の一覧。同期の仕組みは [`../data/server-sync.md`](../data/server-sync.md)。
 
 ## 1. 基本設計
 
@@ -67,20 +67,21 @@ Web ではリフレッシュトークンを `HttpOnly` のクッキーで受け�
 | `POST /v1/users/{user_id}/{root}/keys` | ほかの人の鍵の項目を届ける（登録していないメンバーの荷を所有者が載せるため） | `keys` | `added`（増えた数） |
 | `GET /v1/users/me/keys` | 自分の②の鍵の一覧 | - | `keys` |
 | `POST /v1/users/me/keys` | 鍵の追加・失効の項目を足す。承認した端末の依頼は消える | `keys` | `added`（増えた数） |
-| `GET` `POST /v1/device-requests` | 端末の承認の依頼。公開鍵と端末名は、結び付けとログインのときのものを使う | - | `requests[{ id, public_key, device_name, created_at }]` |
+| `GET` `POST /v1/device-requests` | 端末の承認の依頼。公開鍵と端末名は、結び付けとログインのときのものを使う | `receive_key`（端末の受け取り鍵の項目） | `requests[{ id, public_key, receive_key, device_name, created_at }]` |
 | `DELETE /v1/device-requests/{id}` | 依頼を断る、取り下げる | - | - |
-| `POST /v1/spaces` | 置き場を作る | `doc`, `kind` | `space_id` |
+| `POST /v1/spaces` | 置き場を作る | `doc`, `kind`, `mode`（端末が求める方式。サーバの方式と違えば `SYNC_005`） | `space_id` |
 | `DELETE /v1/spaces/{id}` | 置き場を消す（所有者だけ） | - | - |
-| `POST /v1/sync/status` | 読める置き場の様子をまとめて聞く | - | `store_id`, `spaces[{ space_id, doc, kind, mode, role, last_seq, access_seq, record_seqs, member_requests }]`（`member_requests` は参加の依頼の数。所有者にだけ知らせる） |
+| `POST /v1/sync/status` | 読める置き場の様子をまとめて聞く | - | `store_id`, `spaces[{ space_id, doc, kind, mode, role, last_seq, access_seq, record_seqs, member_requests, are_keys_due }]`（`member_requests` は参加の依頼の数。所有者にだけ知らせる。`are_keys_due` は、鍵を包み直すか足す必要があるか） |
 | `GET /v1/spaces/{id}/items?after={番号}` | 荷を受け取る | - | `items[{ seq, record, mode, epoch, body }]`, `has_more` |
-| `POST /v1/spaces/{id}/items` | 荷を送る | `items`（全体で 64 MiB まで） | `results[]`（`stored`: 通し番号 / `rejected`: 理由） |
+| `POST /v1/spaces/{id}/items` | 荷を送る | `items`（全体で 64 MiB まで） | `results[]`（`stored`: 通し番号 / `rejected`: 理由。鍵の世代が古ければ `old_key`） |
 | `GET /v1/spaces/{id}/access?from={連番}` | アクセスの一覧の履歴 | - | `lists` |
-| `POST /v1/spaces/{id}/access` | 新しい一覧 | `list`（段階 5 で、新しい世代の鍵の包み） | - |
+| `POST /v1/spaces/{id}/access` | 新しい一覧 | `list`, `keys`（鍵の世代が変わるときだけ。`previous`: 1 つ前の世代の鍵、`wraps[{ recipient, wrap }]`） | - |
 | `POST /v1/spaces/{id}/leave` | 退出 | `items`（退出の変更までの自分の荷） | - |
 | `GET /v1/spaces/{id}/member-requests` | 参加の依頼（所有者は全員分、ほかの人は自分の分だけ） | - | `requests[{ user_id, root, display_name, created_at }]` |
 | `POST /v1/spaces/{id}/member-requests` | 参加を頼む | `display_name` | - |
 | `DELETE /v1/spaces/{id}/member-requests/{user_id}/{root}` | 依頼を断る（所有者）、取り下げる（本人） | - | - |
-| `GET` `POST /v1/spaces/{id}/key-wraps` | 自分の端末あての鍵の包み | 受け取り鍵ごとの包み | 包み |
+| `GET /v1/spaces/{id}/key-wraps` | 今の世代の鍵の包みと、前の世代の鍵 | - | `epoch`, `previous[{ epoch, sealed }]`, `wraps[{ recipient, wrap }]`（全員あて。開けられるのは宛先の端末だけ） |
+| `POST /v1/spaces/{id}/key-wraps` | 今の世代の鍵の包みを足す | `epoch`, `wraps`（所有者は全員分、ほかの人は自分の端末あてだけ） | - |
 | `POST /v1/spaces/{id}/mode-change` | 方式の変更のための所有者の準備と、開けたことの報告 | 鍵, 新しい一覧 / 署名付きの報告 | - |
 
 - 荷を送る要求は、一部だけ受け付けることがある。拒んだ荷より後の、同じ鍵の荷も拒む（連番が続かないため）
@@ -102,7 +103,7 @@ Web ではリフレッシュトークンを `HttpOnly` のクッキーで受け�
 | 同期 | `SYNC_002` | 同じ連番に違う記録がある |
 | 同期 | `SYNC_003` | 署名か鍵が無効 |
 | 同期 | `SYNC_004` | 書ける役割でない |
-| 同期 | `SYNC_005` | 置き場の方式が変わった（封を付け外しして送り直す） |
+| 同期 | `SYNC_005` | 置き場の方式がサーバの方式と違う（作るとき）、または変わった（封を付け外しして送り直す） |
 | 同期 | `SYNC_006` | 鍵の世代が古い（新しい鍵で封じ直す） |
 | 同期 | `SYNC_007` | アクセスの一覧が古い（取り込んで作り直す） |
 | 同期 | `SYNC_008` | 同期の形式の版が合わない |

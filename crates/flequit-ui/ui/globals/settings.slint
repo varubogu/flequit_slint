@@ -1,4 +1,4 @@
-import { AccountUserItem, CalendarFeedItem, DeviceKeyItem, FolderUserItem, PendingDeviceItem, QuarantineItem, ServerProjectItem,
+import { AccountUserItem, CalendarFeedItem, DeviceKeyItem, FolderUserItem, PendingDeviceItem, QuarantineItem, ServerContent, ServerProjectItem,
          SharedProjectItem, SyncProjectItem, CustomDueFilterSetting, DateTimeFormatSetting, DueButtonSetting, FailedSyncChangeItem,
          RecurrencePresetSetting, ReminderPresetSetting, SettingsCategory } from "types.slint";
 import { ThemeMode } from "theme.slint";
@@ -104,6 +104,13 @@ export global SettingsState {
     in-out property <string> server-email;
     // Logged in, but another device has not approved this one yet.
     in-out property <bool> server-waiting: false;
+    // Whether the people who run the server can read what is on it. Unknown
+    // until a login has started.
+    in-out property <ServerContent> server-content: ServerContent.unknown;
+    // The recovery key cannot bring back what is on the server yet.
+    in-out property <bool> server-lacks-recovery: false;
+    // Some of what is on the server cannot be opened until a key arrives.
+    in-out property <bool> server-waiting-for-keys: false;
     // The browser is open on the login page.
     in-out property <bool> server-login-open: false;
     in-out property <bool> server-busy: false;

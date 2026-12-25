@@ -5,11 +5,11 @@ use axum::body::Body;
 use axum::http::{Method, Request, Response, StatusCode, header};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use flequit_infrastructure_automerge::signatures::{KeyEntry, SecretKey};
+use flequit_infrastructure_automerge::signatures::{KeyEntry, ReceiveKey, SecretKey};
 use flequit_server::config::Registration;
 use flequit_server::http;
 use flequit_server::store::Store;
-use flequit_sync::{LinkProof, Principal};
+use flequit_sync::{ContentMode, LinkProof, Principal};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -53,9 +53,22 @@ pub struct Server {
 
 impl Server {
     pub async fn new(store: Store, registration: Registration) -> Self {
-        let router = http::router(store.clone(), Url::parse(SERVER).unwrap(), registration)
-            .await
-            .unwrap();
+        Self::with_content(store, registration, ContentMode::Readable).await
+    }
+
+    pub async fn with_content(
+        store: Store,
+        registration: Registration,
+        content: ContentMode,
+    ) -> Self {
+        let router = http::router(
+            store.clone(),
+            Url::parse(SERVER).unwrap(),
+            registration,
+            content,
+        )
+        .await
+        .unwrap();
         Self { store, router }
     }
 
@@ -162,6 +175,16 @@ impl Device {
         self.server
             .submit(path, "https://sync.example", &fields)
             .await
+    }
+
+    /// 端末鍵 `key` の承認を頼む
+    pub async fn ask_for_approval(&self, person: Principal, key: &SecretKey) -> Answer {
+        let entry = KeyEntry::receive(person.user, ReceiveKey([7; 32]), key);
+        self.post(
+            "/v1/device-requests",
+            json!({ "receive_key": to_values(&[entry])[0] }),
+        )
+        .await
     }
 
     pub async fn log_in(&mut self, email: &str, password: &str) {

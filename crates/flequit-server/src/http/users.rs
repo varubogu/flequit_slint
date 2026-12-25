@@ -6,7 +6,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyId, PublicKey};
 use flequit_model::types::id_types::UserId;
 use flequit_sync::api::{
-    Added, Challenge, DeviceRequest, DeviceRequests, Done, Keys, LinkRequest, Me,
+    Added, AskForApproval, Challenge, DeviceRequest, DeviceRequests, Done, Keys, LinkRequest, Me,
 };
 use flequit_sync::{LinkProof, Principal};
 use serde_json::Value;
@@ -77,12 +77,12 @@ pub async fn keys(State(App(app)): State<App>, LoggedIn(session): LoggedIn) -> R
 
 pub(super) fn to_wire(entries: &[KeyEntry]) -> Result<Keys, StoreError> {
     Ok(Keys {
-        keys: entries
-            .iter()
-            .map(|entry| serde_json::from_str(&entry.to_json()))
-            .collect::<Result<_, _>>()
-            .map_err(|e| StoreError::Corrupt(e.to_string()))?,
+        keys: entries.iter().map(entry_value).collect::<Result<_, _>>()?,
     })
+}
+
+fn entry_value(entry: &KeyEntry) -> Result<Value, StoreError> {
+    serde_json::from_str(&entry.to_json()).map_err(|e| StoreError::Corrupt(e.to_string()))
 }
 
 pub async fn add_keys(
@@ -99,8 +99,11 @@ pub async fn add_keys(
 pub async fn request_approval(
     State(App(app)): State<App>,
     LoggedIn(session): LoggedIn,
+    Body(request): Body<AskForApproval>,
 ) -> Reply<Done> {
-    app.store.request_approval(&session).await?;
+    let receive_key = KeyEntry::from_json(&request.receive_key.to_string())
+        .map_err(|e| ApiError::bad_request(format!("receive_key: {e}")))?;
+    app.store.request_approval(&session, &receive_key).await?;
     reply(Done {})
 }
 
@@ -112,13 +115,16 @@ pub async fn device_requests(
     reply(DeviceRequests {
         requests: pending
             .into_iter()
-            .map(|device| DeviceRequest {
-                id: device.id,
-                public_key: hex::encode(device.public_key.as_bytes()),
-                device_name: device.device_name,
-                created_at: device.created_at,
+            .map(|device| {
+                Ok(DeviceRequest {
+                    id: device.id,
+                    public_key: hex::encode(device.public_key.as_bytes()),
+                    receive_key: entry_value(&device.receive_key)?,
+                    device_name: device.device_name,
+                    created_at: device.created_at,
+                })
             })
-            .collect(),
+            .collect::<Result<_, StoreError>>()?,
     })
 }
 

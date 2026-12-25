@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::future::Future;
+use std::sync::PoisonError;
 use std::time::{Duration, Instant};
 
 use flequit_core::ports::server_sync::{ServerConnection, ServerLogin, ServerSyncError};
@@ -11,6 +12,7 @@ use flequit_core::ports::signing::SecretStore;
 use flequit_infrastructure_remote::{Client, LoginAttempt, RemoteError, ServerUrl};
 use flequit_model::types::id_types::DeviceId;
 use flequit_sync::api::Tokens;
+use flequit_sync::{ContentMode, KeyEpoch, KeyRing, SpaceId};
 use flequit_types::errors::repository_error::RepositoryError;
 use tokio::sync::Mutex;
 
@@ -33,7 +35,8 @@ pub(super) fn remote(error: RemoteError) -> ServerSyncError {
         RemoteError::NotApproved => ServerSyncError::NotApproved,
         RemoteError::Refused { ref code, .. } => match code.as_str() {
             "GENERAL_003" => ServerSyncError::NotThere(error.to_string()),
-            "SYNC_007" => ServerSyncError::Outdated,
+            "SYNC_005" => ServerSyncError::ContentChanged,
+            "SYNC_006" | "SYNC_007" => ServerSyncError::Outdated,
             _ => ServerSyncError::Refused(error.to_string()),
         },
         RemoteError::Unexpected(_) => ServerSyncError::Refused(error.to_string()),
@@ -53,9 +56,19 @@ pub struct RemoteLogin {
     connection: ServerConnection,
 }
 
+impl RemoteLogin {
+    pub(super) fn content(&self) -> ContentMode {
+        self.attempt.server_info().content
+    }
+}
+
 impl ServerLogin for RemoteLogin {
     fn page(&self) -> &str {
         self.attempt.page()
+    }
+
+    fn hides_content(&self) -> bool {
+        self.content() == ContentMode::Sealed
     }
 }
 
@@ -63,7 +76,30 @@ impl ServerLogin for RemoteLogin {
 ///
 /// ロックは取り直す間も持つ。同じリフレッシュトークンを 2 度使うと、サーバは盗まれたとみなす。
 #[derive(Debug, Default)]
-pub(crate) struct ServerSessions(Mutex<HashMap<DeviceId, AccessToken>>);
+pub(crate) struct ServerSessions {
+    tokens: Mutex<HashMap<DeviceId, AccessToken>>,
+    /// 開けた置き場の鍵。メモリにだけ置く
+    pub(super) key_rings: KeyRings,
+}
+
+/// 置き場ごとの、開けた鍵。一覧の示す世代と照合値が同じ間だけ使える
+#[derive(Debug, Default)]
+pub(super) struct KeyRings(std::sync::Mutex<HashMap<SpaceId, KeyRing>>);
+
+impl KeyRings {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<SpaceId, KeyRing>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(super) fn get(&self, space: SpaceId, epoch: &KeyEpoch) -> Option<KeyRing> {
+        let ring = self.lock().get(&space).cloned();
+        ring.filter(|ring| ring.epoch() == *epoch)
+    }
+
+    pub(super) fn keep(&self, space: SpaceId, ring: &KeyRing) {
+        self.lock().insert(space, ring.clone());
+    }
+}
 
 impl ServerSessions {
     pub(super) async fn begin(
@@ -91,7 +127,7 @@ impl ServerSessions {
         store: &S,
     ) -> Result<ServerConnection, ServerSyncError> {
         let tokens = login.attempt.finish().await.map_err(remote)?;
-        let mut sessions = self.0.lock().await;
+        let mut sessions = self.tokens.lock().await;
         keep(&mut sessions, &login.connection.device_id, tokens, store)?;
         Ok(login.connection)
     }
@@ -101,8 +137,9 @@ impl ServerSessions {
         connection: &ServerConnection,
         store: &S,
     ) -> Result<(), ServerSyncError> {
-        let mut sessions = self.0.lock().await;
+        let mut sessions = self.tokens.lock().await;
         sessions.remove(&connection.device_id);
+        self.key_rings.lock().clear();
         let name = token_name(&connection.device_id);
         let token = read_token(store, &name)?;
         store.delete_secret(&name).map_err(store_error)?;
@@ -120,7 +157,7 @@ impl ServerSessions {
         rejected: Option<&str>,
         store: &S,
     ) -> Result<String, ServerSyncError> {
-        let mut sessions = self.0.lock().await;
+        let mut sessions = self.tokens.lock().await;
         if let Some(access) = sessions.get(device_id)
             && access.expires_at > Instant::now()
             && Some(access.token.as_str()) != rejected
