@@ -122,7 +122,8 @@ impl KeyEntry {
         bytes
     }
 
-    fn verify(&self, approver: &PublicKey) -> bool {
+    /// `approver` が承認した項目として署名が正しいか（鍵 ID の一致も確かめる）
+    pub fn verify(&self, approver: &PublicKey) -> bool {
         approver.key_id() == self.by && approver.verify(&self.signed_bytes(), &self.sig)
     }
 

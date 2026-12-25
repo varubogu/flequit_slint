@@ -76,6 +76,21 @@ for forbidden in flequit-model flequit-repository flequit-core flequit-infrastru
   check_no_dep flequit-platform "$forbidden"
 done
 
+# The sync server shares the signatures and the item format with the app, and
+# nothing else: no UI, no app-side domain logic or storage. The app in turn never
+# links the server.
+for forbidden in slint flequit-ui flequit-core flequit-infrastructure \
+                 flequit-infrastructure-sqlite flequit-repository \
+                 flequit-settings flequit-platform; do
+  check_no_dep flequit-sync "$forbidden"
+  check_no_dep flequit-server "$forbidden"
+done
+check_no_dep flequit-sync flequit-server
+for crate in flequit-core flequit-infrastructure flequit-infrastructure-automerge \
+             flequit-ui flequit-app; do
+  check_no_dep "$crate" flequit-server
+done
+
 # --- 2. Platform cfg isolation --------------------------------------------
 #
 # Conditional compilation on the target OS/arch belongs only to
