@@ -180,6 +180,17 @@ export global Actions {
     callback approve-with-recovery(string /* recovery_code */);
     callback revoke-device-key(string /* key_id */);
     callback discard-quarantined();
+    // --- Sync server ---
+    // Opens the server's login page in the browser and waits for it to come back.
+    callback connect-server(string /* url */);
+    callback cancel-server-login();
+    // Logs out. What is on the server and on this device stays.
+    callback disconnect-server();
+    // Off deletes the project from the server, not from the devices.
+    callback set-project-on-server(string /* project_id */, bool /* on_server */);
+    // `code` is the one shown, so that a key swapped meanwhile is not approved.
+    callback approve-server-device(string /* request_id */, string /* code */);
+    callback reject-server-device(string /* request_id */);
     // --- Calendar export ---
     // Picks a folder and keeps the tasks the current search finds in an `.ics` file there.
     callback add-calendar-feed(string /* name */);

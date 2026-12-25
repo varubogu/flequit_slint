@@ -1,0 +1,319 @@
+//! 自分の 2 台の端末が、サーバを挟んで同期する
+//!
+//! 設計: `docs/ja/develop/design/data/server-sync.md`
+
+mod support;
+
+use std::collections::HashSet;
+use std::fs;
+
+use flequit_core::facades::account_facades;
+use flequit_core::facades::server_sync_facades::{
+    self as server_sync, LoginOutcome, ServerSyncError,
+};
+use flequit_core::ports::signing::SecretStore;
+
+use support::{Device, Server, paired, waiting};
+
+type Name = Option<&'static str>;
+
+async fn name_on(device: &Device, project: &flequit_model::types::id_types::ProjectId, name: Name) {
+    assert_eq!(device.project_name(project).await.as_deref(), name);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn changes_travel_both_ways() {
+    let server = Server::start().await;
+    let (a, b, project) = paired(&server).await;
+    assert!(
+        b.project_name(&project).await.is_some(),
+        "B has A's project"
+    );
+
+    a.rename(&project, "From A").await;
+    assert!(a.has_unsent().await);
+    a.sync().await;
+    assert!(!a.has_unsent().await);
+    let report = b.sync().await.unwrap();
+    assert_eq!(report.received.rebuilt_projects, [project]);
+    name_on(&b, &project, Some("From A")).await;
+
+    b.rename(&project, "From B").await;
+    let report = b.sync().await.unwrap();
+    assert!(report.sent_items > 0);
+    assert_eq!(report.refused, None);
+    let report = a.sync().await.unwrap();
+    assert_eq!(report.received.quarantined_changes, 0);
+    name_on(&a, &project, Some("From B")).await;
+
+    // やり取りが終われば、もう何も動かない
+    for device in [&b, &a, &b, &a] {
+        device.sync().await;
+    }
+    for device in [&a, &b] {
+        let report = device.sync().await.unwrap();
+        assert_eq!(report, Default::default());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edits_made_apart_come_together() {
+    let mut server = Server::start().await;
+    let (a, b, project) = paired(&server).await;
+    server.stop().await;
+    a.rename(&project, "From A").await;
+    b.rename(&project, "From B").await;
+    assert!(matches!(
+        a.try_sync().await,
+        Err(ServerSyncError::Unreachable(_))
+    ));
+    assert!(a.has_unsent().await);
+    server.resume().await;
+
+    for device in [&a, &b, &a] {
+        device.sync().await;
+    }
+    let name = a.project_name(&project).await;
+    assert_eq!(name, b.project_name(&project).await);
+    assert!(!a.has_unsent().await && !b.has_unsent().await);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn nothing_reaches_a_device_before_its_approval() {
+    let server = Server::start().await;
+    let (a, b, project) = waiting(&server).await;
+    let before = b.user().await;
+    assert!(b.sync().await.is_none());
+    assert_eq!(
+        b.user().await,
+        before,
+        "B keeps its own user while it waits"
+    );
+    name_on(&b, &project, None).await;
+
+    // 画面で見たものと違うコードでは承認しない
+    let pending = server_sync::pending_devices(&a.repositories, &a.store)
+        .await
+        .unwrap();
+    assert!(
+        server_sync::approve_device(&a.repositories, &a.store, &pending[0].id, "000000")
+            .await
+            .is_err()
+    );
+    server_sync::reject_device(&a.repositories, &a.store, &pending[0].id)
+        .await
+        .unwrap();
+    assert!(b.sync().await.is_none());
+
+    // もう一度ログインすると、同じ確認コードで頼み直す
+    let code = b.confirmation_code().await;
+    b.log_in(&server, "authorize").await.unwrap();
+    assert_eq!(b.confirmation_code().await, code);
+
+    // やめると、元のまま使える
+    server_sync::sign_out(&b.repositories, &b.store)
+        .await
+        .unwrap();
+    assert_eq!(b.confirmation_code().await, None);
+    assert_eq!(b.user().await, before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_recovery_key_lets_a_device_in() {
+    let server = Server::start().await;
+    let a = Device::new("A").await;
+    let recovery = a.set_up_signing().await;
+    let outcome = a.log_in(&server, "register").await.unwrap();
+    assert!(matches!(outcome, LoginOutcome::Linked { new_keys: None }));
+    let project = a.own_project().await.id;
+    a.put_on_server(&project, true).await;
+    a.sync().await;
+
+    let b = Device::new("B").await;
+    b.log_in(&server, "authorize").await.unwrap();
+    let approve = async |code: &str| {
+        server_sync::approve_with_recovery(&b.repositories, &b.store, code).await
+    };
+    assert!(approve("AAAA").await.is_err());
+    assert!(approve(&recovery).await.unwrap());
+    b.sync().await;
+    assert!(b.project_name(&project).await.is_some());
+
+    // A は承認に関わっていないが、鍵の一覧から B を知る
+    b.rename(&project, "From B").await;
+    b.sync().await;
+    a.sync().await;
+    a.sync().await;
+    name_on(&a, &project, Some("From B")).await;
+    let devices = account_facades::device_keys(&a.repositories).await.unwrap();
+    assert_eq!(devices.iter().filter(|key| key.role == "device").count(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_revoked_device_is_shut_out() {
+    let server = Server::start().await;
+    let (a, b, project) = paired(&server).await;
+    b.sync().await;
+    a.sync().await;
+    let devices = account_facades::device_keys(&a.repositories).await.unwrap();
+    let key = devices
+        .iter()
+        .find(|key| key.role == "device" && !key.this_device)
+        .unwrap();
+    account_facades::revoke_device(&a.repositories, &key.key_id)
+        .await
+        .unwrap();
+    a.rename(&project, "After").await;
+    a.sync().await;
+
+    assert!(b.try_sync().await.is_err());
+    assert_ne!(b.project_name(&project).await.as_deref(), Some("After"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_chosen_projects_are_on_the_server() {
+    let server = Server::start().await;
+    let (a, b, project) = paired(&server).await;
+    let on_server = async |device: &Device| {
+        let projects = server_sync::projects(&device.repositories).await.unwrap();
+        projects
+            .into_iter()
+            .filter(|project| project.is_on_server)
+            .map(|project| project.project_id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(on_server(&a).await, [project]);
+    assert_eq!(
+        on_server(&b).await,
+        [project],
+        "B learns it from the server"
+    );
+
+    // 載せるのをやめると、どの端末の手元にも残り、もう届かない
+    b.put_on_server(&project, false).await;
+    a.sync().await;
+    assert!(on_server(&a).await.is_empty());
+    a.rename(&project, "Only on A").await;
+    a.sync().await;
+    b.sync().await;
+    let name = b.project_name(&project).await;
+    assert!(name.is_some_and(|name| name != "Only on A"));
+
+    // もう一度載せれば、また届く
+    a.put_on_server(&project, true).await;
+    a.sync().await;
+    b.sync().await;
+    name_on(&b, &project, Some("Only on A")).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_manual_project_waits_for_sync_now() {
+    let server = Server::start().await;
+    let (a, b, project) = paired(&server).await;
+    let manual = HashSet::from([project]);
+    a.rename(&project, "Later").await;
+    server_sync::sync_now(&a.repositories, &a.store, &manual, false)
+        .await
+        .unwrap();
+    assert!(a.has_unsent().await);
+    server_sync::sync_now(&a.repositories, &a.store, &manual, true)
+        .await
+        .unwrap();
+    assert!(!a.has_unsent().await);
+
+    server_sync::sync_now(&b.repositories, &b.store, &manual, false)
+        .await
+        .unwrap();
+    assert_ne!(b.project_name(&project).await.as_deref(), Some("Later"));
+    b.sync().await;
+    name_on(&b, &project, Some("Later")).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restored_server_is_filled_up_again() {
+    let mut server = Server::start().await;
+    let (a, b, project) = paired(&server).await;
+    a.rename(&project, "Before").await;
+    a.sync().await;
+    // 受け取ってから変えないと同時の編集になり、どちらの名前が残るか決まらない
+    b.sync().await;
+    server.stop().await;
+    server.store.renew_id().await.unwrap();
+    server.resume().await;
+    b.rename(&project, "After").await;
+    b.sync().await;
+    a.sync().await;
+    name_on(&a, &project, Some("After")).await;
+}
+
+/// 端末が覚えた位置を失っても、文書が古い状態へ戻っても、足りない分が届く
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_that_forgot_catches_up() {
+    let server = Server::start().await;
+    let (a, b, project) = paired(&server).await;
+    for entry in fs::read_dir(b.automerge_dir().join("servers")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|ext| ext == "json") {
+            fs::remove_file(path).unwrap();
+        }
+    }
+    a.rename(&project, "New").await;
+    a.sync().await;
+    let report = b.sync().await.unwrap();
+    assert_eq!(report.received.quarantined_changes, 0);
+    name_on(&b, &project, Some("New")).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn signing_out_forgets_the_token_and_logging_in_again_goes_on() {
+    let server = Server::start().await;
+    let (a, b, project) = paired(&server).await;
+    server_sync::sign_out(&b.repositories, &b.store)
+        .await
+        .unwrap();
+    assert!(b.store.names().iter().all(|name| !name.contains("token")));
+    assert_eq!(
+        server_sync::status(&b.repositories).await.unwrap(),
+        Default::default()
+    );
+    assert!(b.sync().await.is_none());
+
+    a.rename(&project, "Meanwhile").await;
+    a.sync().await;
+    let outcome = b.log_in(&server, "authorize").await.unwrap();
+    assert!(matches!(outcome, LoginOutcome::Linked { new_keys: None }));
+    b.sync().await;
+    name_on(&b, &project, Some("Meanwhile")).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lost_login_asks_to_log_in_again() {
+    let server = Server::start().await;
+    let (a, _b, _project) = paired(&server).await;
+    for name in a.store.names() {
+        if name.contains("token") {
+            a.store.write_secret(&name, b"not a token").unwrap();
+        }
+    }
+    // アクセストークンの残っていない、起動し直した後の端末
+    let restarted = Device::restart(a).await;
+    assert!(matches!(
+        restarted.try_sync().await,
+        Err(ServerSyncError::LoginRequired)
+    ));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restarted_device_goes_on() {
+    let server = Server::start().await;
+    let (a, b, project) = paired(&server).await;
+    let b = Device::restart(b).await;
+    a.rename(&project, "While B was off").await;
+    a.sync().await;
+    b.sync().await;
+    name_on(&b, &project, Some("While B was off")).await;
+    b.rename(&project, "From B").await;
+    b.sync().await;
+    a.sync().await;
+    name_on(&a, &project, Some("From B")).await;
+}

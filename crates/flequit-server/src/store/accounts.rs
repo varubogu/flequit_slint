@@ -108,6 +108,15 @@ impl Store {
         Ok(id)
     }
 
+    /// アカウントのメールアドレス。端末の設定に出す
+    pub async fn email_of(&self, account: Uuid) -> Result<String, StoreError> {
+        login_account::Entity::find_by_id(account)
+            .one(&self.db)
+            .await?
+            .map(|row| row.email)
+            .ok_or(StoreError::BadCredentials)
+    }
+
     pub async fn login_account(&self, email: &str) -> Result<Option<LoginAccount>, StoreError> {
         Ok(login_account::Entity::find()
             .filter(login_account::Column::Email.eq(email))

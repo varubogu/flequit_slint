@@ -7,7 +7,8 @@
 //! folder are marked in the sidebar, and an immediate project among them is
 //! sent right away. Projects set to manual sync only on "Sync now". A sync
 //! that merged changes reloads the task list and the account. Shared folders
-//! (projects shared with other people) sync along with the sync folder.
+//! (projects shared with other people) and the sync server sync along with the
+//! sync folder.
 //!
 //! Design: `docs/ja/develop/design/data/folder-sync.md`
 
@@ -16,10 +17,11 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+mod server;
 mod sharing;
 
 use flequit_core::InfrastructureRepositoriesTrait;
-use flequit_core::facades::{account_facades, project_sharing_facades};
+use flequit_core::facades::{account_facades, project_sharing_facades, server_sync_facades};
 use flequit_model::types::id_types::{DeviceId, ProjectId, UserId};
 use flequit_platform::{Capability, Platform};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel, Weak};
@@ -51,6 +53,7 @@ struct Context<R> {
     timezone: DisplayTimezone,
     /// Serialises syncs: the timer and "Sync now" must not overlap.
     running: Arc<tokio::sync::Mutex<()>>,
+    server: server::SharedRuns,
 }
 
 impl<R> Clone for Context<R> {
@@ -64,6 +67,7 @@ impl<R> Clone for Context<R> {
             memory: self.memory.clone(),
             timezone: self.timezone,
             running: Arc::clone(&self.running),
+            server: Arc::clone(&self.server),
         }
     }
 }
@@ -101,6 +105,7 @@ pub(super) fn bind<R>(
         memory,
         timezone,
         running: Arc::new(tokio::sync::Mutex::new(())),
+        server: Default::default(),
     };
     let actions = window.global::<Actions>();
 
@@ -314,6 +319,15 @@ pub(super) fn bind<R>(
         actions.on_approve_with_recovery(move |code| {
             let context = context.clone();
             context.runtime.clone().spawn(async move {
+                match server::approve_with_recovery(&context, code.as_str()).await {
+                    Ok(true) => return sync(context, true).await,
+                    // Not joining on a server: the device waits in the folder.
+                    Ok(false) => {}
+                    Err(error) => {
+                        tracing::warn!(%error, "failed to approve with the recovery key");
+                        return report_error(&context.weak, error.code());
+                    }
+                }
                 if let Err(error) = account_facades::approve_with_recovery(
                     context.repositories.as_ref(),
                     code.as_str(),
@@ -359,8 +373,9 @@ pub(super) fn bind<R>(
     }
 
     sharing::bind(&context, &actions);
+    server::bind(&context, &actions);
 
-    if available(context.platform.as_ref()) {
+    if available(context.platform.as_ref()) || server::available(context.platform.as_ref()) {
         let context = context.clone();
         context.runtime.clone().spawn(async move {
             let mut waited = SYNC_INTERVAL;
@@ -369,9 +384,8 @@ pub(super) fn bind<R>(
                     sync(context.clone(), false).await;
                     waited = Duration::ZERO;
                 } else {
-                    let unsent = update_unsent(&context).await;
-                    let manual = manual_projects(&context);
-                    if unsent.iter().any(|id| !manual.contains(id)) {
+                    let has_work = update_unsent(&context).await || server::is_retry_due(&context);
+                    if has_work {
                         sync(context.clone(), false).await;
                     }
                 }
@@ -394,17 +408,23 @@ fn manual_projects<R>(context: &Context<R>) -> HashSet<ProjectId> {
         .collect()
 }
 
-/// Looks for projects with changes not yet written to a folder and marks them
-/// in the sidebar. Returns them.
-async fn update_unsent<R>(context: &Context<R>) -> HashSet<ProjectId>
+/// Looks for projects with changes not yet written to a folder or sent to the
+/// server and marks them in the sidebar. Returns whether some of them should be
+/// sent right away.
+async fn update_unsent<R>(context: &Context<R>) -> bool
 where
     R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
 {
     let shared = sharing::shared_folders(context);
-    let unsent = project_sharing_facades::unsent_projects(context.repositories.as_ref(), &shared)
-        .await
-        .unwrap_or_default();
-    let ids: HashSet<String> = unsent.iter().map(ToString::to_string).collect();
+    let in_folders =
+        project_sharing_facades::unsent_projects(context.repositories.as_ref(), &shared)
+            .await
+            .unwrap_or_default();
+    let for_server = server::unsent(context).await;
+    let ids: HashSet<String> = in_folders
+        .union(&for_server)
+        .map(ToString::to_string)
+        .collect();
     let changed = {
         let mut state = context.state.lock().expect("shared state poisoned");
         let changed = state.unsent_projects != ids;
@@ -420,7 +440,9 @@ where
             tracing::error!(%error, "could not mark unsent projects");
         }
     }
-    unsent
+    let manual = manual_projects(context);
+    let is_immediate = |ids: HashSet<ProjectId>| ids.iter().any(|id| !manual.contains(id));
+    is_immediate(in_folders) || (server::may_send(context) && is_immediate(for_server))
 }
 
 async fn registered_users<R>(repositories: &R) -> HashSet<UserId>
@@ -512,7 +534,8 @@ where
         }
     }
     let (shared_rebuilt, _, _) = sharing::sync_shared_folders(&context, &manual, manual_run).await;
-    if reload || shared_rebuilt {
+    let server_rebuilt = server::sync_server(&context, &manual, manual_run).await;
+    if reload || shared_rebuilt || server_rebuilt {
         reload_projects(
             &context.weak,
             &context.state,
@@ -536,7 +559,7 @@ where
     let status = account_facades::folder_sync_status(repositories)
         .await
         .unwrap_or_default();
-    let pending: Vec<PendingDeviceItem> = account_facades::pending_devices(repositories)
+    let mut pending: Vec<PendingDeviceItem> = account_facades::pending_devices(repositories)
         .await
         .unwrap_or_default()
         .into_iter()
@@ -544,8 +567,11 @@ where
             device_id: device.device_id.to_string().into(),
             device_name: device.device_name.into(),
             code: device.confirmation_code.into(),
+            on_server: false,
         })
         .collect();
+    pending.extend(server::pending_devices(context).await);
+    let server_code = server::refresh(context).await;
     let keys: Vec<DeviceKeyItem> = account_facades::device_keys(repositories)
         .await
         .unwrap_or_default()
@@ -567,7 +593,10 @@ where
         })
         .collect();
     let manual: HashSet<String> = context.memory.manual_sync_projects().into_iter().collect();
-    let projects: Vec<SyncProjectItem> = if status.folder.is_some() {
+    let is_on_server = server_sync_facades::status(repositories)
+        .await
+        .is_ok_and(|status| status.url.is_some());
+    let projects: Vec<SyncProjectItem> = if status.folder.is_some() || is_on_server {
         account_facades::sync_folder_projects(repositories)
             .await
             .unwrap_or_default()
@@ -583,8 +612,13 @@ where
     };
     post(&context.weak, move |settings| {
         settings.set_sync_folder(status.folder.unwrap_or_default().into());
-        settings.set_awaiting_approval(status.awaiting_approval);
-        settings.set_my_confirmation_code(status.confirmation_code.unwrap_or_default().into());
+        settings.set_awaiting_approval(status.awaiting_approval || server_code.is_some());
+        settings.set_my_confirmation_code(
+            server_code
+                .or(status.confirmation_code)
+                .unwrap_or_default()
+                .into(),
+        );
         settings.set_pending_devices(ModelRc::new(VecModel::from(pending)));
         settings.set_device_keys(ModelRc::new(VecModel::from(keys)));
         settings.set_quarantined_changes(ModelRc::new(VecModel::from(quarantined)));

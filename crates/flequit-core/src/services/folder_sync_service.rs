@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 
 use chrono::Utc;
+use flequit_model::models::accounts::account::Account;
 use flequit_model::models::accounts::account_user::{AccountUser, AuthMethod};
 use flequit_model::models::task_projects::project::Project;
 use flequit_model::models::users::user::User;
@@ -49,16 +50,17 @@ where
     Ok((registration, user, folder))
 }
 
-async fn save_user_entry<R>(
+/// 鍵の一覧の項目を②に足す
+pub(crate) async fn save_user_entries<R>(
     repositories: &R,
     mut user: User,
-    entry: String,
+    entries: Vec<String>,
 ) -> Result<(), ServiceError>
 where
     R: InfrastructureRepositoriesTrait + Send + Sync,
 {
     let now = Utc::now();
-    user.signing_keys.push(entry);
+    user.signing_keys.extend(entries);
     user.updated_at = now;
     user.updated_by = user.id;
     repositories.users().save(&user, &user.id, &now).await?;
@@ -233,7 +235,7 @@ where
     R: InfrastructureRepositoriesTrait + Send + Sync,
     S: SecretStore,
 {
-    let mut account = initialization_service::load_current_account(repositories)
+    let account = initialization_service::load_current_account(repositories)
         .await?
         .ok_or_else(|| ServiceError::NotFound("No current account".to_string()))?;
     if account
@@ -265,24 +267,13 @@ where
         .ok_or_else(|| ServiceError::ValidationError("The user has no signing keys".to_string()))?;
 
     let public_key = repositories.create_device_key(&device_id, store)?;
-    let now = Utc::now();
-    for registration in account.users.iter_mut() {
-        registration.order_index += 1;
-    }
-    let mut registration = AccountUser::local(*user_id, 0, now);
+    let mut registration = AccountUser::local(*user_id, 0, Utc::now());
     registration.device_id = device_id;
     registration.auth_method = AuthMethod::CloudStorage;
     registration.location = Some(folder.to_string_lossy().into_owned());
     registration.email = user.email.clone();
     registration.public_key = Some(public_key.clone());
-    account.users.push(registration);
-    // 古い版のアプリのために、旧項目も既定の②を指す
-    account.user_id = *user_id;
-    account.updated_at = now;
-    repositories
-        .accounts()
-        .save(&account, user_id, &now)
-        .await?;
+    register_as_default(repositories, account, registration).await?;
 
     repositories.write_device_request(&folder, user_id, &device_id, &public_key, device_name)?;
     repositories.activate_device_key(&device_id, store)?;
@@ -291,6 +282,31 @@ where
         .ok_or_else(|| {
             ServiceError::InternalError("could not make a confirmation code".to_string())
         })
+}
+
+/// ②の登録を①に足し、既定の②にする
+pub(crate) async fn register_as_default<R>(
+    repositories: &R,
+    mut account: Account,
+    registration: AccountUser,
+) -> Result<(), ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    let now = Utc::now();
+    let user_id = registration.user_id;
+    for other in account.users.iter_mut() {
+        other.order_index += 1;
+    }
+    account.users.push(registration);
+    // 古い版のアプリのために、旧項目も既定の②を指す
+    account.user_id = user_id;
+    account.updated_at = now;
+    repositories
+        .accounts()
+        .save(&account, &user_id, &now)
+        .await?;
+    Ok(())
 }
 
 /// 既定の②への、承認待ちの端末
@@ -321,7 +337,7 @@ where
         .find(|device| device.device_id == *device_id)
         .ok_or_else(|| ServiceError::NotFound("No such approval request".to_string()))?;
     let entry = repositories.approve_device_key(&user.id, &device.public_key)?;
-    save_user_entry(repositories, user, entry).await?;
+    save_user_entries(repositories, user, vec![entry]).await?;
     repositories.remove_device_request(&folder, device_id)?;
     Ok(())
 }
@@ -354,7 +370,7 @@ where
         .clone()
         .ok_or_else(|| ServiceError::ValidationError("This device has no key yet".to_string()))?;
     let entry = repositories.approve_with_recovery(&user.id, &root, recovery_code, &public_key)?;
-    save_user_entry(repositories, user, entry).await?;
+    save_user_entries(repositories, user, vec![entry]).await?;
     if let Some(folder) = sync_folder_of(&registration) {
         repositories.remove_device_request(&folder, &registration.device_id)?;
     }
@@ -380,7 +396,7 @@ where
 {
     let (_, user) = primary_registration(repositories).await?;
     let entry = repositories.revoke_device_key(&user.id, key_id)?;
-    save_user_entry(repositories, user, entry).await
+    save_user_entries(repositories, user, vec![entry]).await
 }
 
 pub fn quarantined<R>(repositories: &R) -> Result<Vec<QuarantinedItem>, ServiceError>

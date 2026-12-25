@@ -1,4 +1,4 @@
-import { AccountUserItem, CalendarFeedItem, DeviceKeyItem, FolderUserItem, PendingDeviceItem, QuarantineItem,
+import { AccountUserItem, CalendarFeedItem, DeviceKeyItem, FolderUserItem, PendingDeviceItem, QuarantineItem, ServerProjectItem,
          SharedProjectItem, SyncProjectItem, CustomDueFilterSetting, DateTimeFormatSetting, DueButtonSetting, FailedSyncChangeItem,
          RecurrencePresetSetting, ReminderPresetSetting, SettingsCategory } from "types.slint";
 import { ThemeMode } from "theme.slint";
@@ -97,6 +97,24 @@ export global SettingsState {
     in-out property <[DeviceKeyItem]> device-keys;
     in-out property <[QuarantineItem]> quarantined-changes;
     in-out property <[SyncProjectItem]> sync-projects;
+
+    // --- Sync server (docs/ja/develop/design/data/server-sync.md) ---
+    // The server the default user is registered on; empty when none is.
+    in-out property <string> server-url;
+    in-out property <string> server-email;
+    // Logged in, but another device has not approved this one yet.
+    in-out property <bool> server-waiting: false;
+    // The browser is open on the login page.
+    in-out property <bool> server-login-open: false;
+    in-out property <bool> server-busy: false;
+    // A code for `I18n.error-message`; empty while all is well.
+    in-out property <string> server-problem;
+    // Result of the last sync.
+    in-out property <bool> server-ran: false;
+    in-out property <int> server-applied;
+    in-out property <int> server-held;
+    in-out property <int> server-sent;
+    in-out property <[ServerProjectItem]> server-projects;
 
     // --- Project sharing (folder-sync.md, "プロジェクトの共有") ---
     in-out property <[SharedProjectItem]> shared-projects;

@@ -5,21 +5,17 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyId, PublicKey};
 use flequit_model::types::id_types::UserId;
+use flequit_sync::api::{
+    Added, Challenge, DeviceRequest, DeviceRequests, Done, Keys, LinkRequest, Me,
+};
 use flequit_sync::{LinkProof, Principal};
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
 use super::auth::LoggedIn;
 use super::error::ApiError;
-use super::{App, Body, Done, Reply, reply};
-use crate::store::{Session, StoreError};
-
-#[derive(Serialize)]
-pub struct Challenge {
-    /// 16 進
-    nonce: String,
-}
+use super::{App, Body, Reply, reply};
+use crate::store::{Session, Store, StoreError};
 
 pub async fn challenge(
     State(App(app)): State<App>,
@@ -31,37 +27,13 @@ pub async fn challenge(
     })
 }
 
-#[derive(Deserialize)]
-pub struct LinkRequest {
-    user_id: String,
-    /// 指紋の起点（復旧鍵の鍵 ID）、16 進
-    root: String,
-    /// 端末鍵の公開鍵、16 進
-    public_key: String,
-    nonce: String,
-    /// `flequit_sync::LinkProof` の署名、base64url
-    sig: String,
-    /// 端末が知っている鍵の一覧の項目
-    #[serde(default)]
-    keys: Vec<Value>,
-}
-
-/// 端末から見た、自分の結び付きの様子
-#[derive(Serialize)]
-pub struct Me {
-    user_id: Option<String>,
-    root: Option<String>,
-    is_approved: bool,
-}
-
-impl From<&Session> for Me {
-    fn from(session: &Session) -> Self {
-        Self {
-            user_id: session.principal.map(|principal| principal.user.as_str()),
-            root: session.principal.map(|principal| principal.root.to_hex()),
-            is_approved: session.is_approved,
-        }
-    }
+async fn describe(store: &Store, session: &Session) -> Result<Me, StoreError> {
+    Ok(Me {
+        user_id: session.principal.map(|principal| principal.user.as_str()),
+        root: session.principal.map(|principal| principal.root.to_hex()),
+        is_approved: session.is_approved,
+        email: store.email_of(session.account).await?,
+    })
 }
 
 pub async fn link(
@@ -90,16 +62,11 @@ pub async fn link(
         .store
         .link(&session, app.public_url.as_str(), &nonce, &proof, &entries)
         .await?;
-    reply(Me::from(&session))
+    reply(describe(&app.store, &session).await?)
 }
 
-pub async fn me(LoggedIn(session): LoggedIn) -> Reply<Me> {
-    reply(Me::from(&session))
-}
-
-#[derive(Serialize, Deserialize)]
-pub struct Keys {
-    keys: Vec<Value>,
+pub async fn me(State(App(app)): State<App>, LoggedIn(session): LoggedIn) -> Reply<Me> {
+    reply(describe(&app.store, &session).await?)
 }
 
 pub async fn keys(State(App(app)): State<App>, LoggedIn(session): LoggedIn) -> Reply<Keys> {
@@ -114,11 +81,6 @@ pub async fn keys(State(App(app)): State<App>, LoggedIn(session): LoggedIn) -> R
     })
 }
 
-#[derive(Serialize)]
-pub struct Added {
-    added: usize,
-}
-
 pub async fn add_keys(
     State(App(app)): State<App>,
     LoggedIn(session): LoggedIn,
@@ -128,19 +90,6 @@ pub async fn add_keys(
     reply(Added {
         added: app.store.add_own_key_entries(&session, &entries).await?,
     })
-}
-
-#[derive(Serialize)]
-pub struct DeviceRequests {
-    requests: Vec<DeviceRequest>,
-}
-
-#[derive(Serialize)]
-struct DeviceRequest {
-    id: Uuid,
-    public_key: String,
-    device_name: String,
-    created_at: i64,
 }
 
 pub async fn request_approval(

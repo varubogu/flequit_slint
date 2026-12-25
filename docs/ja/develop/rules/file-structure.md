@@ -44,6 +44,7 @@
 │   │   │   ├── infrastructure/      # DocumentManager、FileStorage、.deleted/ 管理
 │   │   │   └── core_ports_impls.rs
 │   │   └── tests/
+│   ├── flequit-infrastructure-remote/ # 同期サーバの HTTP クライアントとブラウザでのログイン
 │   ├── flequit-infrastructure/      # 複数インフラを合成する統合 Facade
 │   ├── flequit-settings/            # 設定ファイルの読み書き
 │   │   └── tests/
@@ -52,6 +53,7 @@
 │   │   ├── src/store/               # 保存と読み書きの判定（SQLite / PostgreSQL）
 │   │   ├── src/http/                # API とログイン画面
 │   │   └── tests/{store,http}/      # 両方のデータベースで走る同じテスト
+│   ├── flequit-sync-tests/          # サーバを挟んだ 2 台の同期のテスト
 │   ├── flequit-testing/             # テスト用ヘルパ（データビルダー）
 │   ├── flequit-ui/                  # Slint UI + ViewModel
 │   │   ├── build.rs                 # slint-build（コンパイル + 翻訳バンドル）

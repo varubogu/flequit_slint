@@ -175,6 +175,12 @@ impl SecretStore for PlatformSecretStore {
             .write_secret(name, secret)
             .map_err(|error| error.to_string())
     }
+
+    fn delete_secret(&self, name: &str) -> Result<(), String> {
+        self.0
+            .delete_secret(name)
+            .map_err(|error| error.to_string())
+    }
 }
 
 fn bind_signing<R>(

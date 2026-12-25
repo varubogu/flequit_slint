@@ -3,6 +3,7 @@
 mod auth;
 mod error;
 mod pages;
+mod spaces;
 mod token;
 mod users;
 
@@ -15,6 +16,8 @@ use axum::middleware::{self, Next};
 use axum::response::Response;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
+use flequit_sync::ContentMode;
+use flequit_sync::api::{SYNC_FORMAT, ServerInfo, Success};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use url::Url;
@@ -26,11 +29,11 @@ use crate::store::{Store, StoreError};
 use error::ApiError;
 use token::AccessTokens;
 
-/// 対応している同期の形式の版
-const SYNC_FORMAT: u32 = 1;
-
 /// 要求の本体の上限
 const BODY_LIMIT: usize = 1024 * 1024;
+
+/// 荷を送る要求の本体の上限。端末は小さく分けて送るが、荷 1 つは分けられないので大きめにする
+const ITEMS_BODY_LIMIT: usize = 64 * 1024 * 1024;
 
 /// 要求を処理するときに使うもの
 #[derive(Clone)]
@@ -88,6 +91,19 @@ pub async fn router(
             "/v1/device-requests/{id}",
             delete(users::remove_device_request),
         )
+        .route("/v1/sync/status", post(spaces::status))
+        .route("/v1/spaces", post(spaces::create))
+        .route("/v1/spaces/{id}", delete(spaces::remove))
+        .route(
+            "/v1/spaces/{id}/items",
+            get(spaces::items)
+                .post(spaces::push)
+                .layer(DefaultBodyLimit::max(ITEMS_BODY_LIMIT)),
+        )
+        .route(
+            "/v1/spaces/{id}/access",
+            get(spaces::access_lists).post(spaces::put_access),
+        )
         .fallback(async || ApiError::from(StoreError::NotFound))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
         .layer(middleware::from_fn(finish))
@@ -118,25 +134,11 @@ async fn finish(method: Method, uri: Uri, request: Request, next: Next) -> Respo
     response
 }
 
-/// 成功の応答
-#[derive(Serialize)]
-struct Success<T> {
-    status: &'static str,
-    data: T,
-}
-
 type Reply<T> = Result<Json<Success<T>>, ApiError>;
 
 fn reply<T: Serialize>(data: T) -> Reply<T> {
-    Ok(Json(Success {
-        status: "success",
-        data,
-    }))
+    Ok(Json(Success::new(data)))
 }
-
-/// 中身の無い成功
-#[derive(Serialize)]
-struct Done {}
 
 /// JSON の本体。読めなければ、ほかの失敗と同じ形で返す
 struct Body<T>(T);
@@ -152,17 +154,10 @@ impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for Body<T> {
     }
 }
 
-#[derive(Serialize)]
-struct ServerInfo {
-    sync_format: u32,
-    content: &'static str,
-    registration: &'static str,
-}
-
 async fn server(State(App(app)): State<App>) -> Reply<ServerInfo> {
     reply(ServerInfo {
         sync_format: SYNC_FORMAT,
-        content: flequit_sync::ContentMode::Readable.as_str(),
-        registration: app.registration.as_str(),
+        content: ContentMode::Readable,
+        registration: app.registration.as_str().into(),
     })
 }
