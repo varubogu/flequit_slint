@@ -130,6 +130,17 @@ opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
 
+# Every sync checks the signatures of all known keys and changes; unoptimised,
+# that is most of the time the sync tests take.
+[profile.dev.package.curve25519-dalek]
+opt-level = 3
+
+[profile.dev.package.ed25519-dalek]
+opt-level = 3
+
+[profile.dev.package.sha2]
+opt-level = 3
+
 # `yansi` is a dependency of a proc macro (ouroboros, under sea-orm) and, in
 # test builds only, also of `pretty_assertions`. A crate built for both sides
 # gets the regular dev profile, one built for proc macros alone gets the

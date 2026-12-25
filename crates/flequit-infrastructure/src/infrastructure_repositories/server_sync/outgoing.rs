@@ -7,6 +7,7 @@ use flequit_infrastructure_automerge::infrastructure::document::Document;
 use flequit_infrastructure_automerge::signatures::{
     ChangeHash, KeyList, RecordKind, SignatureLog, SignatureRecord, signatures_dir, valid_prefix,
 };
+use flequit_model::types::id_types::UserId;
 use flequit_sync::Item;
 use flequit_sync::api::WireItem;
 use flequit_types::errors::repository_error::RepositoryError;
@@ -15,36 +16,55 @@ use flequit_types::errors::repository_error::RepositoryError;
 const BATCH_BYTES: usize = 4 * 1024 * 1024;
 const BATCH_ITEMS: usize = 200;
 
+/// サーバに送る荷
+#[derive(Default)]
+pub(super) struct Missing {
+    pub items: Vec<WireItem>,
+    /// 荷に署名した鍵の持ち主
+    pub signers: HashSet<UserId>,
+}
+
 /// `stored`（鍵 ID ごとの、サーバにある最後の連番）の後に続く荷。鍵ごとに連番の順
+///
+/// `people` は知っている人すべての鍵の一覧。`only` があれば、その人の荷だけを返す。
 pub(super) fn missing_items(
     document: &Document,
     automerge_dir: &Path,
-    keys: &KeyList,
+    people: &[KeyList],
+    only: Option<&UserId>,
     stored: &BTreeMap<String, u64>,
-) -> Result<Vec<WireItem>, RepositoryError> {
+) -> Result<Missing, RepositoryError> {
     let dir = signatures_dir(automerge_dir, &document.doc_type.filename());
     let doc = document.signed_id();
-    let mut logs: Vec<Vec<SignatureRecord>> = Vec::new();
+    let mut logs: Vec<(UserId, Vec<SignatureRecord>)> = Vec::new();
     for log in SignatureLog::list(&dir).map_err(failed)? {
-        // 知らない鍵の記録と、失効した後の記録は、サーバも受け取らない
-        let Some(key) = keys.key(&log.key) else {
-            continue;
-        };
         let records = log.read().map_err(failed)?;
-        let valid = valid_prefix(&records, &key.public_key, doc)
+        // 知らない鍵の記録と、失効した後の記録は、サーバも受け取らない。
+        // 同じ公開鍵を複数の人が一覧に入れていたら、長く認められる方の人とする
+        let longest = people
             .iter()
-            .take_while(|record| keys.allows(&record.key, doc, record.seq));
-        logs.push(valid.cloned().collect());
+            .filter_map(|keys| {
+                let key = keys.key(&log.key)?;
+                let valid: Vec<SignatureRecord> = valid_prefix(&records, &key.public_key, doc)
+                    .iter()
+                    .take_while(|record| keys.allows(&record.key, doc, record.seq))
+                    .cloned()
+                    .collect();
+                Some((keys.user, valid))
+            })
+            .max_by_key(|(_, valid)| valid.len());
+        logs.extend(longest);
     }
     // ほかの記録が運ぶ変更は、引き受けの荷に入れない
     let carried: HashSet<ChangeHash> = logs
         .iter()
-        .flatten()
+        .flat_map(|(_, records)| records)
         .filter(|record| record.kind == RecordKind::Changes)
         .flat_map(|record| record.hashes.iter().copied())
         .collect();
-    let mut items = Vec::new();
-    for records in logs {
+    logs.retain(|(user, _)| only.is_none_or(|only| only == user));
+    let mut missing = Missing::default();
+    for (user, records) in logs {
         for record in records {
             if stored
                 .get(&record.key.to_hex())
@@ -60,12 +80,13 @@ pub(super) fn missing_items(
             let Some(changes) = document.raw_changes(&hashes) else {
                 break;
             };
-            items.push(WireItem::new(
+            missing.signers.insert(user);
+            missing.items.push(WireItem::new(
                 &Item::readable(record, &changes).map_err(failed)?,
             ));
         }
     }
-    Ok(items)
+    Ok(missing)
 }
 
 fn failed<E: std::fmt::Display>(error: E) -> RepositoryError {

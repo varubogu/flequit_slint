@@ -11,6 +11,7 @@ use flequit_core::ports::server_sync::PendingJoin;
 use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
 use flequit_infrastructure_automerge::signatures::ChangeHash;
 use flequit_model::types::id_types::DeviceId;
+use flequit_sync::AccessList;
 use flequit_types::errors::repository_error::RepositoryError;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -80,6 +81,9 @@ pub(super) struct SpaceState {
     pub heads: Vec<String>,
     /// `heads` までをすべて送ってある
     pub is_sent: bool,
+    /// 最後に見たアクセスの一覧（JSON）
+    #[serde(default)]
+    pub access: Option<String>,
 }
 
 impl SpaceState {
@@ -89,11 +93,16 @@ impl SpaceState {
             received: 0,
             heads: Vec::new(),
             is_sent: false,
+            access: None,
         }
     }
 
     pub(super) fn doc_type(&self) -> Option<DocumentType> {
         DocumentType::from_filename(&self.document)
+    }
+
+    pub(super) fn access(&self) -> Option<AccessList> {
+        AccessList::from_json(self.access.as_deref()?).ok()
     }
 
     pub(super) fn heads(&self) -> Vec<ChangeHash> {

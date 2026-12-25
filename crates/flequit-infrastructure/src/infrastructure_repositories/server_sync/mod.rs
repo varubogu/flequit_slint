@@ -7,10 +7,12 @@
 
 mod incoming;
 mod outgoing;
+mod run;
 mod session;
+mod sharing;
 mod state;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
@@ -22,16 +24,12 @@ use flequit_core::ports::server_sync::{
 };
 use flequit_core::ports::signing::{SecretStore, device_key_secret_name};
 use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
-use flequit_infrastructure_automerge::infrastructure::task_projects::member::read_members;
 use flequit_infrastructure_automerge::signatures::{
     KeyEntry, KeyEntryOp, KeyId, SecretKey, SignedDocumentId,
 };
 use flequit_model::types::id_types::{DeviceId, ProjectId, UserId};
 use flequit_model::types::project_types::MemberRole;
-use flequit_repository::repositories::base_repository_trait::Repository;
-use flequit_sync::api::{
-    CreateSpace, Keys, LinkRequest, Me, PushItems, PushResult, PutAccess, SpaceSummary, SyncStatus,
-};
+use flequit_sync::api::{CreateSpace, Keys, LinkRequest, Me, PutAccess, SpaceSummary, SyncStatus};
 use flequit_sync::{
     AccessList, AccessListDraft, ContentMode, DocumentKind, LinkProof, Principal, SpaceId,
 };
@@ -40,11 +38,12 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use super::InfrastructureRepositories;
-use super::folder_sync::{Incoming, not_configured};
+use super::folder_sync::not_configured;
 use crate::automerge_sync::change::project_document_key;
-use crate::folder_sync::{Quarantine, evaluate_key_list};
+use crate::folder_sync::evaluate_key_list;
 
 use incoming::Received;
+use run::{MAX_ROUNDS, Run};
 use session::RemoteLogin;
 use state::{ServerState, SpaceState};
 
@@ -87,12 +86,6 @@ fn to_values(entries: &[String]) -> Result<Vec<Value>, RepositoryError> {
 
 fn signed_id(doc_type: &DocumentType) -> SignedDocumentId {
     SignedDocumentId::for_filename(&doc_type.filename())
-}
-
-/// 同期する置き場 1 つ
-struct Target {
-    space: SpaceSummary,
-    doc_type: DocumentType,
 }
 
 impl InfrastructureRepositories {
@@ -189,195 +182,29 @@ impl InfrastructureRepositories {
         }
     }
 
-    /// 受け取った荷を `peer` に並べる。取り込むものが無ければ `None`
-    #[allow(clippy::too_many_arguments)]
-    async fn collect<S: SecretStore>(
+    /// `user` のプロフィールを置き場から受け取り、起点 `root` で確かめて取り込む
+    async fn adopt_profile_from<S: SecretStore>(
         &self,
-        connection: &ServerConnection,
+        identity: &ServerIdentity,
         space: &SpaceSummary,
-        known: Option<&DocumentType>,
-        skip: &HashSet<ProjectId>,
-        state: &mut ServerState,
-        peer: &Path,
-        store: &S,
-    ) -> Result<Option<(DocumentType, Vec<Vec<u8>>)>, ServerSyncError> {
-        let dir = self.server_dir()?;
-        let doc = SignedDocumentId::from_hex(&space.doc)
-            .map_err(|e| ServerSyncError::Refused(e.to_string()))?;
-        if let (Some(doc_type), Some(space_state)) =
-            (known, state.spaces.get_mut(&space.space_id.0))
-        {
-            // サーバが前の状態に戻ったか、手元の文書が前の状態に戻った
-            if space.last_seq < space_state.received
-                || !self
-                    .document(doc_type)
-                    .await?
-                    .has_changes(&space_state.heads())
-            {
-                space_state.received = 0;
-                space_state.is_sent = false;
-            }
-        }
-        let after = state
-            .spaces
-            .get(&space.space_id.0)
-            .map_or(0, |space| space.received);
-        let mut received = if space.last_seq > after {
-            self.receive(connection, space, doc, after, store).await?
-        } else {
-            Received::after(after)
-        };
-        let doc_type = match known {
-            Some(doc_type) => doc_type.clone(),
-            None => match received.project_id(doc) {
-                Some(id) if skip.contains(&id) => return Ok(None),
-                Some(id) => DocumentType::Project(id),
-                // 送っている途中か、読めない中身。次の同期でまた見る
-                None => return Ok(None),
-            },
-        };
-        if after > 0 && received.has_gap(&dir, &doc_type)? {
-            received = self.receive(connection, space, doc, 0, store).await?;
-        }
-        state
-            .spaces
-            .entry(space.space_id.0)
-            .or_insert_with(|| SpaceState::new(&doc_type))
-            .received = received.last;
-        // 隔離している変更は、荷が届いていなくても確かめ直す（鍵の承認が後から届くため）
-        let is_waiting = !Quarantine::for_document(&dir, &doc_type.filename())
-            .changes()?
-            .is_empty();
-        if received.last == after && !is_waiting {
-            return Ok(None);
-        }
-        let document = self.document(&doc_type).await?;
-        received.write(&document, &dir, peer)?;
-        Ok(Some((doc_type, received.changes)))
-    }
-
-    /// サーバに無い荷を送る
-    async fn send<S: SecretStore>(
-        &self,
-        identity: &ServerIdentity,
-        target: &Target,
-        state: &mut ServerState,
-        report: &mut ServerSyncReport,
-        store: &S,
-    ) -> Result<(), ServerSyncError> {
-        let document = self.document(&target.doc_type).await?;
-        let heads = document.heads();
-        let Some(space_state) = state.spaces.get_mut(&target.space.space_id.0) else {
-            return Ok(());
-        };
-        if heads.is_empty() || space_state.has_sent(heads.clone()) {
-            return Ok(());
-        }
-        if matches!(target.doc_type, DocumentType::Project(_))
-            && self.is_shared(&document, identity).await?
-        {
-            return Ok(());
-        }
-        let Some(signing) = self.signing_state().filter(|state| state.key().is_some()) else {
-            return Ok(());
-        };
-        signing.ensure_adopted(&document);
-        let entries = match self.users.find_by_id(&identity.user_id).await? {
-            Some(user) => user.signing_keys,
-            None => return Ok(()),
-        };
-        let Some(keys) = evaluate_key_list(identity.user_id, &identity.root, &entries) else {
-            return Ok(());
-        };
-        let dir = self.server_dir()?;
-        let items = outgoing::missing_items(&document, &dir, &keys, &target.space.record_seqs)?;
-        let mut is_sent = true;
-        for batch in outgoing::batches(items) {
-            let space = target.space.space_id;
-            let results = self
-                .server_sessions
-                .call(&identity.connection, store, |client, token| {
-                    let items = batch.clone();
-                    async move { client.push(&token, space, PushItems { items }).await }
-                })
-                .await?
-                .results;
-            for result in results {
-                match result {
-                    PushResult::Stored(_) => report.sent_items += 1,
-                    PushResult::Rejected(reason) => {
-                        tracing::warn!(document = %target.doc_type.filename(), %reason, "the server did not take a record");
-                        is_sent = false;
-                        report.refused.get_or_insert(reason);
-                    }
-                }
-            }
-        }
-        space_state.set_heads(heads);
-        space_state.is_sent = is_sent;
-        Ok(())
-    }
-
-    /// 自分のほかにメンバーがいるか。メンバーの鍵をサーバが知らないので、まだ送れない
-    async fn is_shared(
-        &self,
-        document: &flequit_infrastructure_automerge::infrastructure::document::Document,
-        identity: &ServerIdentity,
-    ) -> Result<bool, RepositoryError> {
-        Ok(read_members(document)
-            .await?
-            .iter()
-            .any(|member| member.user_id != identity.user_id))
-    }
-
-    /// 署名の文書 ID から、手元で知っている文書を引く表
-    async fn known_documents(
-        &self,
-        identity: &ServerIdentity,
-        state: &ServerState,
-    ) -> Result<HashMap<String, DocumentType>, RepositoryError> {
-        let mut known = vec![
-            DocumentType::Profile(identity.user_id),
-            DocumentType::Preferences(identity.user_id),
-        ];
-        known.extend(state.spaces.values().filter_map(SpaceState::doc_type));
-        let projects = self.projects.find_all().await?;
-        known.extend(
-            projects
-                .iter()
-                .map(|project| DocumentType::Project(project.id)),
-        );
-        Ok(known
-            .into_iter()
-            .map(|doc_type| (signed_id(&doc_type).to_hex(), doc_type))
-            .collect())
-    }
-
-    /// プロフィールと個人設定の置き場を、無ければ作る。作ったら `true`
-    async fn ensure_own_spaces<S: SecretStore>(
-        &self,
-        identity: &ServerIdentity,
-        status: &SyncStatus,
+        user: &UserId,
+        root: &str,
         store: &S,
     ) -> Result<bool, ServerSyncError> {
-        let mut has_created = false;
-        for (doc_type, kind) in [
-            (
-                DocumentType::Profile(identity.user_id),
-                DocumentKind::Profile,
-            ),
-            (
-                DocumentType::Preferences(identity.user_id),
-                DocumentKind::Preferences,
-            ),
-        ] {
-            let doc = signed_id(&doc_type).to_hex();
-            if !status.spaces.iter().any(|space| space.doc == doc) {
-                self.open_space(identity, &doc_type, kind, store).await?;
-                has_created = true;
-            }
-        }
-        Ok(has_created)
+        let profile = DocumentType::Profile(*user);
+        let received = self
+            .receive(&identity.connection, space, signed_id(&profile), 0, store)
+            .await?;
+        let dir = self.server_dir()?;
+        let peer = state::incoming_dir(&dir, &identity.connection.device_id);
+        clear_dir(&peer)?;
+        let document = self.document(&profile).await?;
+        received.write(&document, &dir, &peer)?;
+        let has_adopted = self
+            .import_profile(std::slice::from_ref(&peer), &received.changes, user, root)
+            .await;
+        clear_dir(&peer)?;
+        Ok(has_adopted?)
     }
 }
 
@@ -586,9 +413,7 @@ impl ServerSyncPort for InfrastructureRepositories {
         identity: &ServerIdentity,
         store: &S,
     ) -> Result<bool, ServerSyncError> {
-        let profile = DocumentType::Profile(identity.user_id);
-        let doc = signed_id(&profile);
-        let hex = doc.to_hex();
+        let hex = signed_id(&DocumentType::Profile(identity.user_id)).to_hex();
         let status = self.space_status(&identity.connection, store).await?;
         let Some(space) = status
             .spaces
@@ -597,24 +422,8 @@ impl ServerSyncPort for InfrastructureRepositories {
         else {
             return Ok(false);
         };
-        let received = self
-            .receive(&identity.connection, space, doc, 0, store)
-            .await?;
-        let dir = self.server_dir()?;
-        let peer = state::incoming_dir(&dir, &identity.connection.device_id);
-        clear_dir(&peer)?;
-        let document = self.document(&profile).await?;
-        received.write(&document, &dir, &peer)?;
-        let has_adopted = self
-            .import_profile(
-                std::slice::from_ref(&peer),
-                &received.changes,
-                &identity.user_id,
-                &identity.root,
-            )
-            .await;
-        clear_dir(&peer)?;
-        Ok(has_adopted?)
+        self.adopt_profile_from(identity, space, &identity.user_id, &identity.root, store)
+            .await
     }
 
     async fn sync_server<S: SecretStore>(
@@ -629,91 +438,20 @@ impl ServerSyncPort for InfrastructureRepositories {
             .ok_or_else(not_configured)?
             .process_pending()
             .await?;
-        let connection = &identity.connection;
-        let mut status = self.space_status(connection, store).await?;
-        if self.ensure_own_spaces(identity, &status, store).await? {
-            status = self.space_status(connection, store).await?;
-        }
-
-        let dir = self.server_dir()?;
-        let mut state = ServerState::load(&dir, &connection.device_id)?;
-        if state.store_id != Some(status.store_id) {
-            state = ServerState {
-                store_id: Some(status.store_id),
-                spaces: Default::default(),
-            };
-        }
-        let on_server: HashSet<Uuid> = status.spaces.iter().map(|s| s.space_id.0).collect();
-        state.spaces.retain(|id, _| on_server.contains(id));
-
-        let known = self.known_documents(identity, &state).await?;
-        let peer = state::incoming_dir(&dir, &connection.device_id);
-        clear_dir(&peer)?;
-        std::fs::create_dir_all(&peer).map_err(|e| RepositoryError::IOError(e.to_string()))?;
+        let run = Run {
+            identity,
+            me: principal(identity)?,
+            skip,
+            store,
+        };
         let mut report = ServerSyncReport::default();
-        let mut loose = HashMap::new();
-        let mut targets = Vec::new();
-        for space in status.spaces.into_iter().filter(is_owned) {
-            let doc_type = known.get(&space.doc);
-            if let Some(DocumentType::Project(id)) = doc_type
-                && skip.contains(id)
-            {
-                // 載っていることは画面に出す
-                state
-                    .spaces
-                    .entry(space.space_id.0)
-                    .or_insert_with(|| SpaceState::new(&DocumentType::Project(*id)));
-                continue;
-            }
-            if let Some((doc_type, changes)) = self
-                .collect(connection, &space, doc_type, skip, &mut state, &peer, store)
-                .await?
-            {
-                loose.insert(doc_type, changes);
-            }
-            if let Some(doc_type) = state
-                .spaces
-                .get(&space.space_id.0)
-                .and_then(SpaceState::doc_type)
-            {
-                targets.push(Target { space, doc_type });
+        for _ in 0..MAX_ROUNDS {
+            if !self.sync_round(&run, &mut report).await? {
+                break;
             }
         }
-
-        let has_failed = self
-            .import_peers(
-                &Incoming {
-                    user_id: identity.user_id,
-                    peers: std::slice::from_ref(&peer),
-                    loose: &loose,
-                    include_preferences: true,
-                    member_profiles: &[],
-                    skip_projects: skip,
-                    receive_only: None,
-                },
-                &mut report.received,
-            )
-            .await;
-        clear_dir(&peer)?;
-        has_failed?;
-        // 受け取った位置は、取り込みが済んでから書く。文書の保存は裏で行われるので、先頭も控えて
-        // 次の同期で確かめる
-        for target in &targets {
-            let heads = self.document(&target.doc_type).await?.heads();
-            if let Some(space) = state.spaces.get_mut(&target.space.space_id.0)
-                && !space.has_sent(heads.clone())
-            {
-                space.set_heads(heads);
-                space.is_sent = false;
-            }
-        }
-        state.save(&dir, &connection.device_id)?;
-
-        for target in &targets {
-            self.send(identity, target, &mut state, &mut report, store)
-                .await?;
-            state.save(&dir, &connection.device_id)?;
-        }
+        report.received.rebuilt_projects.sort();
+        report.received.rebuilt_projects.dedup();
         Ok(report)
     }
 
@@ -723,6 +461,12 @@ impl ServerSyncPort for InfrastructureRepositories {
         project_id: &ProjectId,
         store: &S,
     ) -> Result<(), ServerSyncError> {
+        if self
+            .server_projects(&identity.connection)?
+            .contains(project_id)
+        {
+            return Ok(());
+        }
         let doc_type = DocumentType::Project(*project_id);
         let space = self
             .open_space(identity, &doc_type, DocumentKind::Project, store)
@@ -828,7 +572,7 @@ mod mock {
     use super::*;
     use crate::infrastructure_repositories::mock::MockInfrastructureRepositories;
 
-    fn offline<T>() -> Result<T, ServerSyncError> {
+    pub(super) fn offline<T>() -> Result<T, ServerSyncError> {
         Err(ServerSyncError::Unreachable(
             "no server in this test".into(),
         ))

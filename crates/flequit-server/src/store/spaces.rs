@@ -7,12 +7,13 @@ use flequit_model::types::id_types::UserId;
 use flequit_model::types::project_types::MemberRole;
 use flequit_sync::{AccessList, ContentMode, DocumentKind, Principal, SpaceId};
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect, Set,
-    TransactionTrait,
+    ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder,
+    QuerySelect, Set, TransactionTrait,
 };
 use uuid::Uuid;
 
-use super::entities::{access_list, item, space, space_member};
+use super::entities::{access_list, item, member_request, space, space_member};
+use super::members::delete_request;
 use super::principals::{key_list, lock_principal};
 use super::{Store, StoreError, fixed, from_db, lock_space, now_ms, to_db};
 
@@ -31,6 +32,8 @@ pub struct SpaceStatus {
     pub access_seq: u64,
     /// 鍵ごとの、最後の記録の連番
     pub record_seqs: BTreeMap<KeyId, u64>,
+    /// 参加の依頼の数。所有者でなければ 0
+    pub member_requests: u64,
 }
 
 impl Store {
@@ -172,6 +175,8 @@ impl Store {
             })
             .exec_without_returning(&txn)
             .await?;
+            // 載せた人の依頼は済んだ
+            delete_request(&txn, list.access.space, &principal).await?;
         }
         space::Entity::update_many()
             .col_expr(space::Column::AccessSeq, seq.into())
@@ -231,6 +236,17 @@ impl Store {
                 .into_iter()
                 .map(|(key, seq)| Ok((KeyId(fixed(&key)?), from_db(seq)?)))
                 .collect::<Result<_, StoreError>>()?;
+            let role = MemberRole::parse(&member.role)
+                .ok_or_else(|| StoreError::Corrupt("unknown role".into()))?;
+            let member_requests = match role {
+                MemberRole::Owner => {
+                    member_request::Entity::find()
+                        .filter(member_request::Column::SpaceId.eq(id))
+                        .count(&self.db)
+                        .await?
+                }
+                _ => 0,
+            };
             result.push(SpaceStatus {
                 space: SpaceId(id),
                 doc: SignedDocumentId(fixed(&row.doc)?),
@@ -238,11 +254,11 @@ impl Store {
                     .ok_or_else(|| StoreError::Corrupt("unknown document kind".into()))?,
                 mode: ContentMode::parse(&row.mode)
                     .ok_or_else(|| StoreError::Corrupt("unknown content mode".into()))?,
-                role: MemberRole::parse(&member.role)
-                    .ok_or_else(|| StoreError::Corrupt("unknown role".into()))?,
+                role,
                 last_seq: from_db(row.last_seq)?,
                 access_seq: from_db(row.access_seq.unwrap_or_default())?,
                 record_seqs,
+                member_requests,
             });
         }
         Ok(result)

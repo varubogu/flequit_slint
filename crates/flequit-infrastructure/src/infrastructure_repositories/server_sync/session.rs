@@ -31,9 +31,12 @@ pub(super) fn remote(error: RemoteError) -> ServerSyncError {
         RemoteError::Unreachable(why) => ServerSyncError::Unreachable(why),
         RemoteError::LoginRequired => ServerSyncError::LoginRequired,
         RemoteError::NotApproved => ServerSyncError::NotApproved,
-        RemoteError::Refused { .. } | RemoteError::Unexpected(_) => {
-            ServerSyncError::Refused(error.to_string())
-        }
+        RemoteError::Refused { ref code, .. } => match code.as_str() {
+            "GENERAL_003" => ServerSyncError::NotThere(error.to_string()),
+            "SYNC_007" => ServerSyncError::Outdated,
+            _ => ServerSyncError::Refused(error.to_string()),
+        },
+        RemoteError::Unexpected(_) => ServerSyncError::Refused(error.to_string()),
     }
 }
 

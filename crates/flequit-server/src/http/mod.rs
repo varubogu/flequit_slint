@@ -2,6 +2,7 @@
 
 mod auth;
 mod error;
+mod members;
 mod pages;
 mod spaces;
 mod token;
@@ -84,6 +85,10 @@ pub async fn router(
         .route("/v1/users/me", get(users::me))
         .route("/v1/users/me/keys", get(users::keys).post(users::add_keys))
         .route(
+            "/v1/users/{user_id}/{root}/keys",
+            get(members::keys).post(members::add_keys),
+        )
+        .route(
             "/v1/device-requests",
             get(users::device_requests).post(users::request_approval),
         )
@@ -103,6 +108,18 @@ pub async fn router(
         .route(
             "/v1/spaces/{id}/access",
             get(spaces::access_lists).post(spaces::put_access),
+        )
+        .route(
+            "/v1/spaces/{id}/leave",
+            post(spaces::leave).layer(DefaultBodyLimit::max(ITEMS_BODY_LIMIT)),
+        )
+        .route(
+            "/v1/spaces/{id}/member-requests",
+            get(members::requests).post(members::ask_to_join),
+        )
+        .route(
+            "/v1/spaces/{id}/member-requests/{user_id}/{root}",
+            delete(members::remove_request),
         )
         .fallback(async || ApiError::from(StoreError::NotFound))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))

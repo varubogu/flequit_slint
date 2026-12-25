@@ -23,7 +23,7 @@ use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 use url::Url;
 
-const EMAIL: &str = "person@example.com";
+pub const EMAIL: &str = "person@example.com";
 const PASSWORD: &str = "a long password";
 
 pub struct Server {
@@ -105,16 +105,23 @@ pub struct Device {
     pub repositories: InfrastructureRepositories,
     pub store: MemoryStore,
     name: &'static str,
+    email: &'static str,
     dir: TempDir,
 }
 
 impl Device {
     pub async fn new(name: &'static str) -> Self {
+        Self::of(name, EMAIL).await
+    }
+
+    /// `email` のアカウントでログインする人の端末
+    pub async fn of(name: &'static str, email: &'static str) -> Self {
         let dir = TempDir::new().unwrap();
         Self {
             repositories: open(dir.path()).await,
             store: MemoryStore::default(),
             name,
+            email,
             dir,
         }
     }
@@ -125,6 +132,7 @@ impl Device {
             repositories,
             store,
             name,
+            email,
             dir,
         } = self;
         let has_saved = tokio::task::spawn_blocking(move || {
@@ -139,6 +147,7 @@ impl Device {
             repositories,
             store,
             name,
+            email,
             dir,
         }
     }
@@ -157,7 +166,8 @@ impl Device {
         let url = login
             .page()
             .replace("/auth/authorize", &format!("/auth/{page}"));
-        let browser = tokio::task::spawn_blocking(move || submit(&url));
+        let email = self.email;
+        let browser = tokio::task::spawn_blocking(move || submit(&url, email));
         let outcome = server_sync::finish_login(&self.repositories, &self.store, login).await;
         let shown = browser.await.unwrap();
         assert!(shown.contains("Flequit"), "{shown}");
@@ -255,7 +265,7 @@ pub async fn open(dir: &Path) -> InfrastructureRepositories {
 }
 
 /// ログイン画面に入力して送り、アプリへ戻った後に出た画面を返す
-fn submit(page: &str) -> String {
+fn submit(page: &str, email: &str) -> String {
     let page = Url::parse(page).unwrap();
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .proxy(None)
@@ -263,7 +273,7 @@ fn submit(page: &str) -> String {
         .build()
         .into();
     let mut fields: Vec<(String, String)> = page.query_pairs().into_owned().collect();
-    fields.push(("email".into(), EMAIL.into()));
+    fields.push(("email".into(), email.into()));
     fields.push(("password".into(), PASSWORD.into()));
     let mut action = page.clone();
     action.set_query(None);

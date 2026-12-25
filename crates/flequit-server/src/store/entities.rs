@@ -163,3 +163,14 @@ entity!(server_secret, "server_secrets", {
     name: String,
     value: Vec<u8>,
 });
+
+entity!(member_request, "member_requests", {
+    #[sea_orm(primary_key, auto_increment = false)]
+    space_id: Uuid,
+    #[sea_orm(primary_key, auto_increment = false)]
+    user_id: Uuid,
+    #[sea_orm(primary_key, auto_increment = false)]
+    root: Vec<u8>,
+    display_name: String,
+    created_at: i64,
+});

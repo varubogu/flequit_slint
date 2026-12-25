@@ -109,7 +109,7 @@ impl InfrastructureRepositories {
 
     /// `users` のうち起点を知っているものを、文書の起点の一覧へ `author` として署名付きで書く。
     /// 変わらなければ何も書かない
-    async fn publish_roots(
+    pub(super) async fn publish_roots(
         &self,
         document: &Document,
         users: impl IntoIterator<Item = UserId>,
@@ -150,7 +150,7 @@ impl InfrastructureRepositories {
     }
 
     /// `me` が所有者なら、共有しているプロジェクトにメンバーの起点を書く
-    async fn publish_member_roots(
+    pub(super) async fn publish_member_roots(
         &self,
         document: &Document,
         roots: &HashMap<UserId, String>,
@@ -391,7 +391,7 @@ impl InfrastructureRepositories {
     }
 }
 
-async fn project_owner(document: &Document) -> Result<Option<UserId>, RepositoryError> {
+pub(super) async fn project_owner(document: &Document) -> Result<Option<UserId>, RepositoryError> {
     let owner: Option<Option<UserId>> = document.load_data("owner_id").await?;
     Ok(owner.flatten())
 }
