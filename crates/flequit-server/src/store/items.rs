@@ -11,6 +11,7 @@ use sea_orm::{
 };
 
 use super::entities::{item, item_body, space, space_member};
+use super::notices::Topic;
 use super::principals::{holders_of, key_list};
 use super::spaces::{current_access, role_in};
 use super::{StorageKey, Store, StoreError, fixed, from_db, lock_space, now_ms, to_db};
@@ -103,7 +104,11 @@ impl Store {
             });
         }
         intake.finish().await?;
-        txn.commit().await?;
+        let has_new = outcomes
+            .iter()
+            .any(|outcome| matches!(outcome, PushOutcome::Stored(_)));
+        self.commit(txn, has_new.then_some(Topic::Space(space)))
+            .await?;
         Ok(outcomes)
     }
 
@@ -155,7 +160,8 @@ impl Store {
             .filter(space_member::Column::Root.eq(actor.root.0.to_vec()))
             .exec(&txn)
             .await?;
-        txn.commit().await?;
+        self.commit(txn, [Topic::Space(space), Topic::Person(*actor)])
+            .await?;
         Ok(())
     }
 

@@ -142,9 +142,16 @@ pub trait ServerLogin: Send {
     fn hides_content(&self) -> bool;
 }
 
+/// サーバから届く、更新の合図
+pub trait ServerNotices: Send {
+    /// 次の合図を待つ。つながりが終わったら `false`。途中でやめても、届いた合図は失わない
+    fn changed(&mut self) -> impl Future<Output = bool> + Send;
+}
+
 #[async_trait]
 pub trait ServerSyncPort: Send + Sync {
     type Login: ServerLogin;
+    type Notices: ServerNotices;
 
     /// ログインを始める。`url` は利用者の入力で、整えたものを [`Self::finish_login`] が返す
     async fn begin_login(
@@ -254,6 +261,13 @@ pub trait ServerSyncPort: Send + Sync {
         skip: &HashSet<ProjectId>,
         store: &S,
     ) -> Result<ServerSyncReport, ServerSyncError>;
+
+    /// 更新の合図を受け取り始める。合図が実際に届くと分かってから返る
+    async fn server_notices<S: SecretStore>(
+        &self,
+        connection: &ServerConnection,
+        store: &S,
+    ) -> Result<Self::Notices, ServerSyncError>;
 
     /// プロジェクトをサーバへ載せる。中身は次の同期で送る
     async fn add_server_project<S: SecretStore>(

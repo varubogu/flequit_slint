@@ -7,7 +7,7 @@ use flequit_sync::api::{Added, AskToJoin, Done, Keys, MemberRequest, MemberReque
 use flequit_sync::{Principal, SpaceId};
 use uuid::Uuid;
 
-use super::auth::Approved;
+use super::auth::{Approved, Writer};
 use super::error::ApiError;
 use super::users::{parse_entries, to_wire};
 use super::{App, Body, Reply, reply};
@@ -31,25 +31,23 @@ pub async fn keys(
 
 /// 本人でなくても届けられる。サーバに登録していないメンバーの変更を、所有者が載せるため
 pub async fn add_keys(
-    State(App(app)): State<App>,
-    Approved(_): Approved,
+    Writer { store, .. }: Writer,
     Path((user, root)): Path<(Uuid, String)>,
     Body(request): Body<Keys>,
 ) -> Reply<Added> {
     let person = principal(user, &root)?;
     let entries = parse_entries(&request.keys)?;
     reply(Added {
-        added: app.store.add_key_entries(&person, &entries).await?,
+        added: store.add_key_entries(&person, &entries).await?,
     })
 }
 
 pub async fn ask_to_join(
-    State(App(app)): State<App>,
-    Approved(actor): Approved,
+    Writer { actor, store }: Writer,
     Path(id): Path<Uuid>,
     Body(request): Body<AskToJoin>,
 ) -> Reply<Done> {
-    app.store
+    store
         .request_membership(&actor, SpaceId(id), &request.display_name)
         .await?;
     reply(Done {})
@@ -75,12 +73,11 @@ pub async fn requests(
 }
 
 pub async fn remove_request(
-    State(App(app)): State<App>,
-    Approved(actor): Approved,
+    Writer { actor, store }: Writer,
     Path((id, user, root)): Path<(Uuid, Uuid, String)>,
 ) -> Reply<Done> {
     let requester = principal(user, &root)?;
-    app.store
+    store
         .remove_member_request(&actor, SpaceId(id), &requester)
         .await?;
     reply(Done {})

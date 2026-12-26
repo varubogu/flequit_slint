@@ -276,9 +276,12 @@ async fn serve(config: Config, store: Store) -> Result<(), Failure> {
     });
     let converting = tokio::spawn(convert(store.clone()));
     let stop = stop_signal()?;
+    let notices = store.clone();
     axum::serve(listener, router)
         .with_graceful_shutdown(async move {
             let _ = stop.await;
+            // 開いたままの通知を閉じないと、残りの要求を待ち終わらない
+            notices.stop_notices();
         })
         .await?;
     purging.abort();

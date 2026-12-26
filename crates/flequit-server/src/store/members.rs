@@ -10,7 +10,8 @@ use sea_orm::{
 };
 
 use super::entities::{member_request, space_member};
-use super::spaces::role_in;
+use super::notices::Topic;
+use super::spaces::{member_principal, role_in};
 use super::{Store, StoreError, fixed, lock_space, now_ms};
 
 /// 名乗る名前の上限（文字数）
@@ -65,7 +66,8 @@ impl Store {
         )
         .exec_without_returning(&txn)
         .await?;
-        txn.commit().await?;
+        let owner = owner_of(&txn, space).await?;
+        self.commit(txn, owner.map(Topic::Person)).await?;
         Ok(())
     }
 
@@ -107,13 +109,18 @@ impl Store {
         space: SpaceId,
         requester: &Principal,
     ) -> Result<(), StoreError> {
-        if actor != requester && role_in(&self.db, space, actor).await? != Some(MemberRole::Owner) {
+        let txn = self.db.begin().await?;
+        lock_space(&txn, space).await?;
+        if actor != requester && role_in(&txn, space, actor).await? != Some(MemberRole::Owner) {
             return Err(StoreError::NotFound);
         }
-        let removed = delete_request(&self.db, space, requester).await?;
+        let removed = delete_request(&txn, space, requester).await?;
         if removed == 0 {
             return Err(StoreError::NotFound);
         }
+        let owner = owner_of(&txn, space).await?;
+        let concerned = owner.into_iter().chain([*requester]);
+        self.commit(txn, concerned.map(Topic::Person)).await?;
         Ok(())
     }
 
@@ -136,6 +143,19 @@ impl Store {
         }
         Ok(entries)
     }
+}
+
+async fn owner_of(
+    db: &impl ConnectionTrait,
+    space: SpaceId,
+) -> Result<Option<Principal>, StoreError> {
+    space_member::Entity::find()
+        .filter(space_member::Column::SpaceId.eq(space.0))
+        .filter(space_member::Column::Role.eq(MemberRole::Owner.as_str()))
+        .one(db)
+        .await?
+        .map(|row| member_principal(&row))
+        .transpose()
 }
 
 /// `requester` の依頼を消し、消した数を返す

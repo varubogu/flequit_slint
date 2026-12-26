@@ -20,6 +20,9 @@ use crate::{
 /// 同期の形式の版。サーバと端末で違えば同期しない
 pub const SYNC_FORMAT: u32 = 1;
 
+/// 更新の通知のイベントの名前。中身は無い
+pub const CHANGED_EVENT: &str = "changed";
+
 #[derive(Serialize, Deserialize, Debug)]
 pub struct Success<T> {
     pub status: String,

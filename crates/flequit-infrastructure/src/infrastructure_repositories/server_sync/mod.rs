@@ -49,7 +49,7 @@ use crate::folder_sync::evaluate_key_list;
 use incoming::Received;
 use keys::is_trusted;
 use run::{MAX_ROUNDS, Run};
-use session::RemoteLogin;
+use session::{RemoteLogin, RemoteNotices};
 use state::{ServerState, SpaceState};
 
 pub(crate) use session::ServerSessions;
@@ -280,6 +280,7 @@ fn clear_dir(dir: &Path) -> Result<(), RepositoryError> {
 #[async_trait]
 impl ServerSyncPort for InfrastructureRepositories {
     type Login = RemoteLogin;
+    type Notices = RemoteNotices;
 
     async fn begin_login(
         &self,
@@ -565,6 +566,14 @@ impl ServerSyncPort for InfrastructureRepositories {
         Ok(report)
     }
 
+    async fn server_notices<S: SecretStore>(
+        &self,
+        connection: &ServerConnection,
+        store: &S,
+    ) -> Result<Self::Notices, ServerSyncError> {
+        self.server_sessions.listen(connection, store).await
+    }
+
     async fn add_server_project<S: SecretStore>(
         &self,
         identity: &ServerIdentity,
@@ -691,6 +700,7 @@ mod mock {
     #[async_trait]
     impl ServerSyncPort for MockInfrastructureRepositories {
         type Login = RemoteLogin;
+        type Notices = RemoteNotices;
 
         async fn begin_login(
             &self,
@@ -815,6 +825,14 @@ mod mock {
             _: &HashSet<ProjectId>,
             _: &S,
         ) -> Result<ServerSyncReport, ServerSyncError> {
+            offline()
+        }
+
+        async fn server_notices<S: SecretStore>(
+            &self,
+            _: &ServerConnection,
+            _: &S,
+        ) -> Result<Self::Notices, ServerSyncError> {
             offline()
         }
 

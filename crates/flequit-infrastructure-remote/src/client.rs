@@ -19,6 +19,7 @@ use url::{Host, Url};
 use uuid::Uuid;
 
 use crate::RemoteError;
+use crate::events::{Events, FIRST_SIGN};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// 要求 1 つの全体の上限。大きな荷を遅い回線で送れる長さにする
@@ -195,6 +196,18 @@ impl Client {
 
     pub async fn status(&self, token: &str) -> Result<SyncStatus, RemoteError> {
         self.post("v1/sync/status", Some(token), Done {}).await
+    }
+
+    /// 更新の通知を開く
+    pub async fn events(&self, token: &str) -> Result<Events, RemoteError> {
+        let url = self.server.join("v1/sync/events");
+        Events::open(
+            self.agent.clone(),
+            url,
+            format!("Bearer {token}"),
+            FIRST_SIGN,
+        )
+        .await
     }
 
     pub async fn create_space(
@@ -435,7 +448,7 @@ fn with_token<B>(
     }
 }
 
-fn failure(status: u16, text: &[u8]) -> RemoteError {
+pub(crate) fn failure(status: u16, text: &[u8]) -> RemoteError {
     // 混んでいるときの応答も含めて、後でやり直せるもの
     if status >= 500 || status == 429 || status == 408 {
         return RemoteError::Unreachable(format!("HTTP {status}"));

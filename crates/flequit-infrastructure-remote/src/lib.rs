@@ -6,8 +6,10 @@
 
 mod client;
 mod error;
+mod events;
 mod login;
 
 pub use client::{Client, ServerUrl};
 pub use error::RemoteError;
+pub use events::Events;
 pub use login::LoginAttempt;

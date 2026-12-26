@@ -11,7 +11,8 @@ use axum::middleware::{self, Next};
 use axum::response::Response;
 use chrono::Utc;
 use flequit_core::facades::server_sync_facades::{
-    self as server_sync, LoginOutcome, ServerLogin, ServerSyncError, ServerSyncReport,
+    self as server_sync, LoginOutcome, ServerLogin, ServerNotices, ServerSyncError,
+    ServerSyncReport,
 };
 use flequit_core::facades::{account_facades, initialization_facades};
 use flequit_core::ports::signing::SecretStore;
@@ -115,6 +116,8 @@ impl Server {
     }
 
     pub async fn stop(&mut self) {
+        // 要求を待つところを止めても、開いている通知は残るため
+        self.store.stop_notices();
         self.task.abort();
         let _ = (&mut self.task).await;
     }
@@ -272,6 +275,14 @@ impl Device {
 
     pub async fn try_sync(&self) -> Result<Option<ServerSyncReport>, ServerSyncError> {
         server_sync::sync_now(&self.repositories, &self.store, &HashSet::new(), false).await
+    }
+
+    /// 更新の合図を受け取り始める
+    pub async fn listen(&self) -> impl ServerNotices + use<> {
+        server_sync::notices(&self.repositories, &self.store)
+            .await
+            .unwrap()
+            .expect("the device is on a server")
     }
 
     pub async fn confirmation_code(&self) -> Option<String> {

@@ -11,7 +11,7 @@ use flequit_sync::{AccessList, Item, KeyWrap, SpaceId, SyncError};
 use serde::Deserialize;
 use uuid::Uuid;
 
-use super::auth::Approved;
+use super::auth::{Approved, Writer};
 use super::error::ApiError;
 use super::{App, Body, Reply, reply};
 use crate::store::{NewKeys, PageLimit, PushOutcome, RejectReason, SpaceStatus, StoreError};
@@ -65,12 +65,8 @@ pub async fn create(
     })
 }
 
-pub async fn remove(
-    State(App(app)): State<App>,
-    Approved(actor): Approved,
-    Path(id): Path<Uuid>,
-) -> Reply<Done> {
-    app.store.delete_space(&actor, SpaceId(id)).await?;
+pub async fn remove(Writer { actor, store }: Writer, Path(id): Path<Uuid>) -> Reply<Done> {
+    store.delete_space(&actor, SpaceId(id)).await?;
     reply(Done {})
 }
 
@@ -104,13 +100,12 @@ pub async fn items(
 }
 
 pub async fn push(
-    State(App(app)): State<App>,
-    Approved(actor): Approved,
+    Writer { actor, store }: Writer,
     Path(id): Path<Uuid>,
     Body(request): Body<PushItems>,
 ) -> Reply<PushResults> {
     let items = parse_items(&request)?;
-    let outcomes = app.store.push_items(&actor, SpaceId(id), &items).await?;
+    let outcomes = store.push_items(&actor, SpaceId(id), &items).await?;
     reply(PushResults {
         results: outcomes
             .into_iter()
@@ -135,13 +130,12 @@ fn parse_items(request: &PushItems) -> Result<Vec<Item>, ApiError> {
 
 /// 退出する。退出の変更までの荷を一緒に送る
 pub async fn leave(
-    State(App(app)): State<App>,
-    Approved(actor): Approved,
+    Writer { actor, store }: Writer,
     Path(id): Path<Uuid>,
     Body(request): Body<PushItems>,
 ) -> Reply<Done> {
     let items = parse_items(&request)?;
-    app.store.leave_space(&actor, SpaceId(id), &items).await?;
+    store.leave_space(&actor, SpaceId(id), &items).await?;
     reply(Done {})
 }
 
@@ -181,8 +175,7 @@ pub async fn access_lists(
 }
 
 pub async fn put_access(
-    State(App(app)): State<App>,
-    Approved(actor): Approved,
+    Writer { actor, store }: Writer,
     Path(id): Path<Uuid>,
     Body(request): Body<PutAccess>,
 ) -> Reply<Done> {
@@ -207,7 +200,7 @@ pub async fn put_access(
         })
         .transpose()
         .map_err(|e: SyncError| ApiError::bad_request(e.to_string()))?;
-    app.store.put_access(&actor, &list, keys.as_ref()).await?;
+    store.put_access(&actor, &list, keys.as_ref()).await?;
     reply(Done {})
 }
 
@@ -229,13 +222,12 @@ pub async fn key_wraps(
 }
 
 pub async fn add_key_wraps(
-    State(App(app)): State<App>,
-    Approved(actor): Approved,
+    Writer { actor, store }: Writer,
     Path(id): Path<Uuid>,
     Body(request): Body<AddKeyWraps>,
 ) -> Reply<Done> {
     let wraps = parse_wraps(&request.wraps).map_err(|e| ApiError::bad_request(e.to_string()))?;
-    app.store
+    store
         .add_key_wraps(&actor, SpaceId(id), request.epoch, &wraps)
         .await?;
     reply(Done {})
@@ -263,15 +255,14 @@ pub async fn mode_change(
 }
 
 pub async fn change_mode(
-    State(App(app)): State<App>,
-    Approved(actor): Approved,
+    Writer { actor, store }: Writer,
     Path(id): Path<Uuid>,
     Body(request): Body<ModeChangeStep>,
 ) -> Reply<Done> {
     let space = SpaceId(id);
     match request {
         ModeChangeStep::Prepare(preparation) => {
-            app.store
+            store
                 .prepare_mode_change(&actor, space, &preparation)
                 .await?;
         }
@@ -279,9 +270,7 @@ pub async fn change_mode(
             let report = report
                 .parse()
                 .map_err(|e| ApiError::bad_request(e.to_string()))?;
-            app.store
-                .confirm_mode_change(&actor, space, &report)
-                .await?;
+            store.confirm_mode_change(&actor, space, &report).await?;
         }
     }
     reply(Done {})

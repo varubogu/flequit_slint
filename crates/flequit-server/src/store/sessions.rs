@@ -7,12 +7,14 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use flequit_infrastructure_automerge::signatures::{KeyList, KeyRole, PublicKey};
 use flequit_sync::Principal;
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder, Set, TransactionTrait,
+    ColumnTrait, ConnectionTrait, DatabaseTransaction, EntityTrait, QueryFilter, QueryOrder, Set,
+    TransactionTrait,
 };
 use uuid::Uuid;
 
 use super::accounts::{Purpose, linked_principal, millis, take_token};
 use super::entities::{login_account, login_attempt, one_time_token, refresh_token, session};
+use super::notices::Topic;
 use super::principals::key_list;
 use super::{AuthorizationGrant, Store, StoreError, fixed, now_ms};
 use crate::secret::{random_token, token_hash};
@@ -69,7 +71,7 @@ impl Store {
             txn.commit().await?;
             return Err(StoreError::BadCredentials);
         }
-        session::Entity::delete_many()
+        let replaced = session::Entity::delete_many()
             .filter(session::Column::AccountId.eq(grant.account))
             .filter(session::Column::DeviceId.eq(grant.device_id))
             .exec(&txn)
@@ -89,7 +91,9 @@ impl Store {
         .exec_without_returning(&txn)
         .await?;
         let issued = issue(&txn, id).await?;
-        txn.commit().await?;
+        let has_ended = replaced.rows_affected > 0;
+        self.commit(txn, has_ended.then_some(Topic::Account(grant.account)))
+            .await?;
         Ok(issued)
     }
 
@@ -108,10 +112,7 @@ impl Store {
             .await?
             .ok_or(StoreError::BadCredentials)?;
         if marked.rows_affected == 0 {
-            session::Entity::delete_by_id(row.session_id)
-                .exec(&txn)
-                .await?;
-            txn.commit().await?;
+            self.end(txn, row.session_id).await?;
             return Err(StoreError::TokenReused);
         }
         let now = now_ms();
@@ -139,11 +140,17 @@ impl Store {
             .one(&self.db)
             .await?;
         if let Some(row) = row {
-            session::Entity::delete_by_id(row.session_id)
-                .exec(&self.db)
-                .await?;
+            self.end(self.db.begin().await?, row.session_id).await?;
         }
         Ok(())
+    }
+
+    /// セッションを終わらせ、開いたままの通知を閉じる
+    async fn end(&self, txn: DatabaseTransaction, id: Uuid) -> Result<(), StoreError> {
+        let row = session::Entity::find_by_id(id).one(&txn).await?;
+        session::Entity::delete_by_id(id).exec(&txn).await?;
+        self.commit(txn, row.map(|row| Topic::Account(row.account_id)))
+            .await
     }
 
     /// 続いているセッション。サインアウトや期限切れなら `None`
@@ -172,15 +179,16 @@ impl Store {
 
     /// アカウントの端末 1 つをサインアウトさせる
     pub async fn end_session(&self, account: Uuid, id: Uuid) -> Result<(), StoreError> {
+        let txn = self.db.begin().await?;
         let ended = session::Entity::delete_many()
             .filter(session::Column::AccountId.eq(account))
             .filter(session::Column::Id.eq(id))
-            .exec(&self.db)
+            .exec(&txn)
             .await?;
         if ended.rows_affected == 0 {
             return Err(StoreError::NotFound);
         }
-        Ok(())
+        self.commit(txn, [Topic::Account(account)]).await
     }
 
     /// 期限の切れたものを消す

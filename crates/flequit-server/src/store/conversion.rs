@@ -26,6 +26,7 @@ use super::entities::{
     access_list, item, item_body, previous_key, space, space_change, space_member,
 };
 use super::items::new_body;
+use super::notices::Topic;
 use super::principals::key_list;
 use super::space_keys::{check_size, delete_keys, insert_wraps, previous_keys, recipients};
 use super::spaces::{check_writers, current_access, parse_access, role_in, write_access};
@@ -432,7 +433,7 @@ impl Store {
         space_change::Entity::insert(change.into_active_model())
             .exec_without_returning(&txn)
             .await?;
-        txn.commit().await?;
+        self.commit(txn, [Topic::Space(space)]).await?;
         Ok(())
     }
 
@@ -483,7 +484,7 @@ impl Store {
             .filter(space_change::Column::Stage.eq(Stage::Verified.as_str()))
             .exec(&txn)
             .await?;
-        txn.commit().await?;
+        self.commit(txn, [Topic::Space(space)]).await?;
         Ok(())
     }
 
@@ -593,6 +594,7 @@ impl Store {
                 .filter(space_change::Column::Token.eq(token))
                 .exec(&self.db)
                 .await?;
+            self.announce(Topic::Space(SpaceId(row.id))).await?;
             return Ok(true);
         };
         match self.follow(row, &mut work, limits, worker).await {
@@ -681,6 +683,10 @@ impl Store {
             update = update.col_expr(space_change::Column::Stage, stage.as_str().into());
         }
         update.exec(&self.db).await?;
+        if stage == Stage::Verified && work.change.stage == Stage::Copying.as_str() {
+            // 写しを開けることを、端末に確かめてもらう
+            self.announce(Topic::Space(work.space)).await?;
+        }
         work.change.verified_seq = copied;
         Ok(true)
     }
@@ -1015,7 +1021,7 @@ impl Store {
             )));
         }
         self.activate(&txn, &row, work).await?;
-        txn.commit().await?;
+        self.commit(txn, [Topic::Space(work.space)]).await?;
         tracing::info!(space = %work.space.0, target = target.as_str(), "switched a space");
         Ok(Some(started.elapsed()))
     }

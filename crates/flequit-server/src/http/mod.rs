@@ -2,6 +2,7 @@
 
 mod auth;
 mod error;
+mod events;
 mod members;
 mod pages;
 mod spaces;
@@ -20,6 +21,7 @@ use axum::{Json, Router};
 use flequit_sync::api::{SYNC_FORMAT, ServerInfo, Success};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use tokio::task::JoinHandle;
 use url::Url;
 
 use crate::config::Registration;
@@ -27,6 +29,7 @@ use crate::password::Passwords;
 use crate::store::{Store, StoreError};
 
 use error::ApiError;
+use events::Connections;
 use token::AccessTokens;
 
 /// 要求の本体の上限
@@ -45,6 +48,14 @@ struct Shared {
     registration: Registration,
     tokens: AccessTokens,
     passwords: Passwords,
+    connections: Arc<Connections>,
+    delivery: JoinHandle<()>,
+}
+
+impl Drop for Shared {
+    fn drop(&mut self) {
+        self.delivery.abort();
+    }
 }
 
 /// `store` を使って応答するサーバ
@@ -53,12 +64,21 @@ pub async fn router(
     public_url: Url,
     registration: Registration,
 ) -> Result<Router, StoreError> {
+    let connections = Arc::new(Connections::default());
+    let delivery = tokio::spawn(events::deliver(
+        Arc::clone(&connections),
+        store.clone(),
+        store.notices(),
+        store.relay_notices().await?,
+    ));
     let app = App(Arc::new(Shared {
         tokens: AccessTokens::new(store.token_key().await?, &public_url),
         passwords: Passwords::new()?,
         store,
         public_url,
         registration,
+        connections,
+        delivery,
     }));
     Ok(Router::new()
         .route("/v1/server", get(server))
@@ -96,6 +116,7 @@ pub async fn router(
             delete(users::remove_device_request),
         )
         .route("/v1/sync/status", post(spaces::status))
+        .route("/v1/sync/events", get(events::events))
         .route("/v1/spaces", post(spaces::create))
         .route("/v1/spaces/{id}", delete(spaces::remove))
         .route(

@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::entities::{login_account, login_attempt, one_time_token, session};
+use super::notices::Topic;
 use super::{Store, StoreError, fixed, now_ms};
 use crate::secret::{random_token, token_hash};
 
@@ -218,7 +219,7 @@ impl Store {
         login_attempt::Entity::delete_by_id(token_hash(&email))
             .exec(&txn)
             .await?;
-        txn.commit().await?;
+        self.commit(txn, [Topic::Account(account)]).await?;
         Ok(())
     }
 

@@ -14,6 +14,7 @@ use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder
 use sea_orm::{DatabaseConnection, TransactionTrait};
 
 use super::entities::{key_wrap, previous_key, space, space_member};
+use super::notices::Topic;
 use super::principals::key_list;
 use super::spaces::{current_access, role_in};
 use super::{Store, StoreError, fixed, lock_space};
@@ -80,7 +81,7 @@ impl Store {
         let mut known = HashMap::new();
         let recipients = recipients(&txn, space, role, actor, &mut known).await?;
         insert_wraps(&txn, space, wraps, &recipients).await?;
-        txn.commit().await?;
+        self.commit(txn, [Topic::Space(space)]).await?;
         Ok(())
     }
 }

@@ -5,22 +5,27 @@
 //! the automatic runs wait longer and longer, up to 5 minutes; a login that is
 //! no longer valid is not retried until the user logs in again.
 //!
-//! Design: `docs/ja/develop/design/data/server-sync.md`
+//! While the server signals changes ([`listen`]), each signal starts a run and
+//! the regular check happens every 5 minutes. A signal says nothing more, so
+//! missing one only means waiting for that check.
+//!
+//! Design: `docs/ja/develop/design/data/server-sync.md`, `server-events.md`
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use flequit_core::InfrastructureRepositoriesTrait;
 use flequit_core::facades::project_sharing_facades::MemberRequestView;
 use flequit_core::facades::server_sharing_facades as server_sharing;
 use flequit_core::facades::server_sync_facades::{
-    self as server_sync, LoginOutcome, ServerLogin, ServerSyncError,
+    self as server_sync, LoginOutcome, ServerLogin, ServerNotices, ServerSyncError,
 };
 use flequit_model::types::id_types::ProjectId;
 use flequit_platform::{Capability, Platform};
 use slint::{ModelRc, SharedString, VecModel};
 use tokio::task::AbortHandle;
+use tokio::time::{sleep, timeout};
 
 use super::{Context, post, sync};
 use crate::bindings::{
@@ -29,6 +34,15 @@ use crate::bindings::{
 use crate::error::UiError;
 use crate::viewmodels::app::account::{self, PlatformSecretStore};
 use crate::viewmodels::app::report_error;
+
+/// How often the server is checked while it signals changes.
+const QUIET_INTERVAL: Duration = Duration::from_secs(5 * 60);
+/// Signals within this time lead to one run.
+const GATHER: Duration = Duration::from_millis(500);
+/// How often a waiting task looks whether it is still wanted.
+const TICK: Duration = Duration::from_secs(3);
+/// A connection that lasted this long worked; an earlier end counts as a failure.
+const STEADY: Duration = Duration::from_secs(60);
 
 /// What the server part remembers between runs.
 #[derive(Default)]
@@ -41,6 +55,15 @@ pub(super) struct ServerRuns {
     is_blocked: bool,
     /// The login waiting for the browser.
     login: Option<AbortHandle>,
+    /// Changes with every login and sign-out.
+    generation: u32,
+    /// When the last run succeeded since the login.
+    synced_at: Option<Instant>,
+    /// Signals of changes come through.
+    is_listening: bool,
+    /// What the server said last.
+    pending: Vec<PendingDeviceItem>,
+    requests: Vec<(ProjectId, MemberRequestView)>,
 }
 
 impl ServerRuns {
@@ -58,6 +81,30 @@ impl ServerRuns {
         self.failures = 0;
         self.retry_at = None;
         self.is_blocked = false;
+        self.synced_at = Some(Instant::now());
+    }
+
+    /// After a login or a sign-out.
+    fn start_over(&mut self) {
+        *self = Self {
+            login: self.login.take(),
+            generation: self.generation.wrapping_add(1),
+            ..Self::default()
+        };
+    }
+
+    /// Whether the regular check can wait, because signals would tell.
+    fn is_quiet(&self) -> bool {
+        self.is_listening
+            && self.failures == 0
+            && self
+                .synced_at
+                .is_some_and(|at| at.elapsed() < QUIET_INTERVAL)
+    }
+
+    /// Whether connecting for signals has a chance to work.
+    fn may_listen(&self) -> bool {
+        self.synced_at.is_some() && self.may_run()
     }
 }
 
@@ -111,6 +158,101 @@ fn show_problem<R>(context: &Context<R>, error: ServerSyncError, what: &'static 
 pub(super) fn is_retry_due<R>(context: &Context<R>) -> bool {
     let runs = runs(context);
     runs.retry_at.is_some() && runs.may_run()
+}
+
+/// Whether the regular check can leave the server alone.
+pub(super) fn is_quiet<R>(context: &Context<R>) -> bool {
+    runs(context).is_quiet()
+}
+
+fn is_open<R>(context: &Context<R>) -> bool {
+    context.weak.upgrade_in_event_loop(|_| {}).is_ok()
+}
+
+/// Syncs whenever the server signals a change, for as long as the window lives.
+/// Connects again when the connection ends, more and more slowly while that
+/// does not work; the regular runs go on meanwhile.
+pub(super) async fn listen<R>(context: Context<R>)
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
+{
+    let mut failures = 0;
+    while is_open(&context) {
+        let generation = {
+            let runs = runs(&context);
+            runs.may_listen().then_some(runs.generation)
+        };
+        let Some(generation) = generation else {
+            failures = 0;
+            sleep(TICK).await;
+            continue;
+        };
+        let started = Instant::now();
+        match server_sync::notices(context.repositories.as_ref(), &store(&context)).await {
+            Ok(Some(notices)) => follow(&context, notices, generation).await,
+            Ok(None) => {}
+            Err(error) => tracing::debug!(%error, "the server signals no changes"),
+        }
+        failures = match started.elapsed() >= STEADY {
+            true => 1,
+            false => failures + 1,
+        };
+        let retry_at = Instant::now() + server_sync::retry_delay(failures, spread());
+        while is_open(&context) && runs(&context).generation == generation {
+            let left = retry_at.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            sleep(left.min(TICK)).await;
+        }
+    }
+}
+
+/// Syncs on every signal until the connection ends or the login changes.
+async fn follow<R>(context: &Context<R>, mut notices: impl ServerNotices, generation: u32)
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
+{
+    let set_listening = |is_listening| {
+        let mut runs = runs(context);
+        if runs.generation == generation {
+            runs.is_listening = is_listening;
+        }
+    };
+    set_listening(true);
+    // What arrived before the connection was not signalled.
+    let mut is_due = true;
+    while is_open(context) && runs(context).generation == generation {
+        if is_due {
+            // Signals that come meanwhile wait for the next turn.
+            sync(context.clone(), false).await;
+            is_due = false;
+        }
+        match timeout(TICK, notices.changed()).await {
+            Err(_) => {}
+            Ok(false) => break,
+            Ok(true) => {
+                gather(&mut notices).await;
+                is_due = true;
+            }
+        }
+    }
+    set_listening(false);
+}
+
+/// Takes the signals that follow closely.
+async fn gather(notices: &mut impl ServerNotices) {
+    let until = Instant::now() + GATHER;
+    loop {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return;
+        }
+        if timeout(left, notices.changed()).await == Ok(false) {
+            // Ended; syncing still follows.
+            return;
+        }
+    }
 }
 
 /// Projects on the server with changes it does not have yet.
@@ -204,45 +346,60 @@ where
 }
 
 /// Devices that logged in and wait for the default user's approval. Asks the
-/// server, so only while it answers.
-pub(super) async fn pending_devices<R>(context: &Context<R>) -> Vec<PendingDeviceItem>
+/// server only while it answers; without `ask`, gives its last answer.
+pub(super) async fn pending_devices<R>(context: &Context<R>, ask: bool) -> Vec<PendingDeviceItem>
 where
     R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
 {
     if !available(context.platform.as_ref()) || !runs(context).may_run() {
         return Vec::new();
     }
-    match server_sync::pending_devices(context.repositories.as_ref(), &store(context)).await {
-        Ok(devices) => devices
-            .into_iter()
-            .map(|device| PendingDeviceItem {
-                device_id: device.id.into(),
-                device_name: device.device_name.into(),
-                code: device.confirmation_code.into(),
-                on_server: true,
-            })
-            .collect(),
-        Err(error) => {
-            tracing::debug!(%error, "could not ask for waiting devices");
-            Vec::new()
-        }
+    if !ask {
+        return runs(context).pending.clone();
     }
+    let devices: Vec<PendingDeviceItem> =
+        match server_sync::pending_devices(context.repositories.as_ref(), &store(context)).await {
+            Ok(devices) => devices
+                .into_iter()
+                .map(|device| PendingDeviceItem {
+                    device_id: device.id.into(),
+                    device_name: device.device_name.into(),
+                    code: device.confirmation_code.into(),
+                    on_server: true,
+                })
+                .collect(),
+            Err(error) => {
+                tracing::debug!(%error, "could not ask for waiting devices");
+                Vec::new()
+            }
+        };
+    runs(context).pending.clone_from(&devices);
+    devices
 }
 
 /// People asking to join the default user's projects on the server.
-pub(super) async fn member_requests<R>(context: &Context<R>) -> Vec<(ProjectId, MemberRequestView)>
+/// Without `ask`, the server's last answer.
+pub(super) async fn member_requests<R>(
+    context: &Context<R>,
+    ask: bool,
+) -> Vec<(ProjectId, MemberRequestView)>
 where
     R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
 {
     if !available(context.platform.as_ref()) || !runs(context).may_run() {
         return Vec::new();
     }
-    server_sharing::member_requests(context.repositories.as_ref(), &store(context))
+    if !ask {
+        return runs(context).requests.clone();
+    }
+    let requests = server_sharing::member_requests(context.repositories.as_ref(), &store(context))
         .await
         .unwrap_or_else(|error| {
             tracing::debug!(%error, "could not ask who wants to join");
             Vec::new()
-        })
+        });
+    runs(context).requests.clone_from(&requests);
+    requests
 }
 
 /// Publishes the server and its projects. Returns the confirmation code while
@@ -363,7 +520,7 @@ where
                             return;
                         }
                     }
-                    runs(&context).note_success();
+                    runs(&context).start_over();
                     post(&context.weak, |settings| {
                         settings.set_join_server(SharedString::new());
                     });
@@ -410,7 +567,7 @@ where
                         show_problem(&context, error, "could not tell the server to sign out");
                     }
                 }
-                runs(&context).note_success();
+                runs(&context).start_over();
                 post(&context.weak, |settings| {
                     settings.set_server_ran(false);
                     settings.set_server_waiting_for_keys(false);
@@ -549,6 +706,67 @@ mod tests {
         assert!(!runs.may_run());
         runs.note_success();
         assert!(runs.may_run());
+    }
+
+    #[test]
+    fn signals_make_the_regular_check_rare_while_they_work() {
+        let mut runs = ServerRuns::default();
+        assert!(!runs.may_listen(), "a first run comes before");
+        runs.note_success();
+        assert!(runs.may_listen());
+        assert!(!runs.is_quiet());
+        runs.is_listening = true;
+        assert!(runs.is_quiet());
+        runs.synced_at = Instant::now().checked_sub(QUIET_INTERVAL);
+        assert!(!runs.is_quiet());
+
+        runs.note_success();
+        runs.note_failure();
+        assert!(!runs.is_quiet());
+        assert!(!runs.may_listen());
+    }
+
+    #[test]
+    fn another_login_starts_over() {
+        let mut runs = ServerRuns::default();
+        runs.note_success();
+        runs.is_listening = true;
+        let before = runs.generation;
+        runs.start_over();
+        assert_ne!(runs.generation, before);
+        assert!(runs.may_run());
+        assert!(!runs.may_listen() && !runs.is_quiet());
+    }
+
+    /// Signals at the given times after the start, then the end.
+    struct Script {
+        started: tokio::time::Instant,
+        at: Vec<u64>,
+    }
+
+    impl ServerNotices for Script {
+        async fn changed(&mut self) -> bool {
+            let Some(next) = self.at.first() else {
+                return false;
+            };
+            tokio::time::sleep_until(self.started + Duration::from_millis(*next)).await;
+            self.at.remove(0);
+            true
+        }
+    }
+
+    #[tokio::test]
+    async fn signals_close_together_lead_to_one_run() {
+        let mut script = Script {
+            started: tokio::time::Instant::now(),
+            at: vec![0, 20, 40, 1500],
+        };
+        assert!(script.changed().await);
+        gather(&mut script).await;
+        assert_eq!(script.at, [1500]);
+        assert!(script.changed().await);
+        gather(&mut script).await;
+        assert!(!script.changed().await);
     }
 
     #[test]

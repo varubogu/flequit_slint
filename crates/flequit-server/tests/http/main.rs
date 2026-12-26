@@ -2,6 +2,7 @@
 //! （走らせ方は `tests/store/main.rs` を参照）
 
 mod client;
+mod events;
 #[path = "../store/support.rs"]
 #[macro_use]
 #[allow(dead_code)]
@@ -23,6 +24,10 @@ use sea_orm::{ConnectionTrait, Database};
 use serde_json::json;
 
 use client::{Device, PASSWORD, REDIRECT, SERVER, Server, code_from, to_values};
+use events::{
+    a_change_reaches_devices_on_another_server, a_connection_ends_with_its_login_or_approval,
+    a_stopping_server_lets_go, changes_reach_everyone_who_reads_them, people_hear_of_requests,
+};
 use support::{DOC, Person, TestDatabase, Writer, shared_space};
 
 on_both_databases!(
@@ -49,6 +54,11 @@ on_both_databases!(
     a_password_reset_signs_every_device_out,
     pages_refuse_what_the_app_did_not_send,
     the_server_introduces_itself,
+    changes_reach_everyone_who_reads_them,
+    people_hear_of_requests,
+    a_connection_ends_with_its_login_or_approval,
+    a_change_reaches_devices_on_another_server,
+    a_stopping_server_lets_go,
 );
 
 const EMAIL: &str = "ann@example.com";

@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 use super::accounts::{Purpose, linked_principal, put_token, take_token};
 use super::entities::{device_request, login_account, session};
+use super::notices::Topic;
 use super::principals::{insert_key_entries, key_list};
 use super::sessions::{device_key, is_approved, load};
 use super::{Session, Store, StoreError, fixed, now_ms};
@@ -78,9 +79,8 @@ impl Store {
         if linked.is_some_and(|linked| linked != proof.principal) {
             return Err(StoreError::AlreadyInUse("account"));
         }
-        if !entries.is_empty() {
-            insert_key_entries(&txn, &proof.principal, entries).await?;
-        }
+        let added =
+            !entries.is_empty() && insert_key_entries(&txn, &proof.principal, entries).await? > 0;
         let list = key_list(&txn, &proof.principal).await?;
         if linked.is_none() {
             if !is_approved(&list, &proof.public_key) {
@@ -117,7 +117,9 @@ impl Store {
         let session = load(&txn, session.id)
             .await?
             .ok_or(StoreError::BadCredentials)?;
-        txn.commit().await?;
+        self.acting_in(session.id)
+            .commit(txn, added.then_some(Topic::Person(proof.principal)))
+            .await?;
         Ok(session)
     }
 
@@ -142,7 +144,10 @@ impl Store {
                     .await?;
             }
         }
-        txn.commit().await?;
+        let topics = [Topic::Person(principal), Topic::Account(session.account)];
+        self.acting_in(session.id)
+            .commit(txn, topics.into_iter().filter(|_| added > 0))
+            .await?;
         Ok(added)
     }
 
@@ -168,6 +173,7 @@ impl Store {
         if session.is_approved {
             return Ok(());
         }
+        let txn = self.db.begin().await?;
         device_request::Entity::insert(device_request::ActiveModel {
             session_id: Set(session.id),
             receive_key: Set(receive_key.to_json()),
@@ -178,8 +184,11 @@ impl Store {
                 .update_column(device_request::Column::ReceiveKey)
                 .to_owned(),
         )
-        .exec_without_returning(&self.db)
+        .exec_without_returning(&txn)
         .await?;
+        self.acting_in(session.id)
+            .commit(txn, [Topic::Account(session.account)])
+            .await?;
         Ok(())
     }
 
@@ -211,8 +220,10 @@ impl Store {
         {
             return Err(StoreError::NotFound);
         }
-        device_request::Entity::delete_by_id(id)
-            .exec(&self.db)
+        let txn = self.db.begin().await?;
+        device_request::Entity::delete_by_id(id).exec(&txn).await?;
+        self.acting_in(session.id)
+            .commit(txn, [Topic::Account(session.account)])
             .await?;
         Ok(())
     }

@@ -1,5 +1,7 @@
 //! トークンとセッション
 
+use std::time::Duration;
+
 use axum::extract::{FromRequestParts, Path, State};
 use axum::http::header;
 use axum::http::request::Parts;
@@ -10,7 +12,7 @@ use uuid::Uuid;
 
 use super::error::ApiError;
 use super::{App, Body, Reply, reply, token};
-use crate::store::{IssuedTokens, Session, StoreError};
+use crate::store::{IssuedTokens, Session, Store, StoreError};
 
 /// ログインしていて、②の鍵の一覧で認められている端末。置き場を読み書きできるのはこれだけ
 pub struct Approved(pub Principal);
@@ -20,10 +22,32 @@ impl FromRequestParts<App> for Approved {
 
     async fn from_request_parts(parts: &mut Parts, state: &App) -> Result<Self, ApiError> {
         let LoggedIn(session) = LoggedIn::from_request_parts(parts, state).await?;
-        match session.principal {
-            Some(principal) if session.is_approved => Ok(Self(principal)),
-            _ => Err(StoreError::DeviceNotApproved.into()),
-        }
+        approved(&session).map(Self)
+    }
+}
+
+fn approved(session: &Session) -> Result<Principal, ApiError> {
+    session
+        .principal
+        .filter(|_| session.is_approved)
+        .ok_or_else(|| StoreError::DeviceNotApproved.into())
+}
+
+/// 置き場に書く [`Approved`] の端末。`store` で書いたことは、この端末自身には通知しない
+pub struct Writer {
+    pub actor: Principal,
+    pub store: Store,
+}
+
+impl FromRequestParts<App> for Writer {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &App) -> Result<Self, ApiError> {
+        let LoggedIn(session) = LoggedIn::from_request_parts(parts, state).await?;
+        Ok(Self {
+            actor: approved(&session)?,
+            store: state.0.store.acting_in(session.id),
+        })
     }
 }
 
@@ -35,6 +59,21 @@ pub struct LoggedIn(pub Session);
 impl FromRequestParts<App> for LoggedIn {
     type Rejection = ApiError;
 
+    async fn from_request_parts(parts: &mut Parts, state: &App) -> Result<Self, ApiError> {
+        let Watcher { session, .. } = Watcher::from_request_parts(parts, state).await?;
+        Ok(Self(session))
+    }
+}
+
+/// [`LoggedIn`] の端末と、そのアクセストークンの残りの時間
+pub struct Watcher {
+    pub session: Session,
+    pub lifetime: Duration,
+}
+
+impl FromRequestParts<App> for Watcher {
+    type Rejection = ApiError;
+
     async fn from_request_parts(parts: &mut Parts, App(app): &App) -> Result<Self, ApiError> {
         let token = parts
             .headers
@@ -44,13 +83,16 @@ impl FromRequestParts<App> for LoggedIn {
             .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"))
             .map(|(_, token)| token.trim())
             .ok_or_else(ApiError::unauthorized)?;
-        let id = app.tokens.verify(token)?;
+        let access = app.tokens.verify(token)?;
         let session = app
             .store
-            .session(id)
+            .session(access.session)
             .await?
             .ok_or_else(ApiError::unauthorized)?;
-        Ok(Self(session))
+        Ok(Self {
+            session,
+            lifetime: access.lifetime,
+        })
     }
 }
 
