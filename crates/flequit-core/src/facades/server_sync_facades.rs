@@ -3,6 +3,7 @@
 pub use crate::ports::server_sync::{ServerLogin, ServerSyncError, ServerSyncReport};
 pub use crate::services::server_sync_service::{
     LoginOutcome, ServerPendingDevice, ServerProject, ServerStatus, approve_device,
-    approve_with_recovery, begin_login, finish_login, pending_devices, prepare_recovery, projects,
-    reject_device, retry_delay, set_project_on_server, sign_out, status, sync_now, unsent_projects,
+    approve_with_recovery, begin_login, finish_login, let_server_read, pending_devices,
+    prepare_recovery, projects, reject_device, retry_delay, set_project_on_server, sign_out,
+    status, sync_now, unsent_projects,
 };

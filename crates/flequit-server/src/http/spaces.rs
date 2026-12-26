@@ -3,9 +3,9 @@
 use axum::extract::{Path, Query, State};
 use flequit_infrastructure_automerge::signatures::SignedDocumentId;
 use flequit_sync::api::{
-    AccessLists, AddKeyWraps, CreateSpace, CreatedSpace, Done, PushItems, PushResult, PushResults,
-    PutAccess, ReceivedItem, ReceivedItems, SpaceKeys, SpaceSummary, SyncStatus, WireItem,
-    WireKeyWrap, WirePreviousKey,
+    AccessLists, AddKeyWraps, CreateSpace, CreatedSpace, Done, ModeChange, ModeChangeStep,
+    PreparedChange, PushItems, PushResult, PushResults, PutAccess, ReceivedItem, ReceivedItems,
+    SpaceKeys, SpaceSummary, SyncStatus, WireItem, WireKeyWrap, WirePreviousKey,
 };
 use flequit_sync::{AccessList, Item, KeyWrap, SpaceId, SyncError};
 use serde::Deserialize;
@@ -17,9 +17,12 @@ use super::{App, Body, Reply, reply};
 use crate::store::{NewKeys, PageLimit, PushOutcome, RejectReason, SpaceStatus, StoreError};
 
 pub async fn status(State(App(app)): State<App>, Approved(actor): Approved) -> Reply<SyncStatus> {
+    let content = app.store.content().await?;
     let spaces = app.store.status(&actor).await?;
     reply(SyncStatus {
         store_id: app.store.id(),
+        content: content.content,
+        target: content.target,
         spaces: spaces.into_iter().map(summary).collect(),
     })
 }
@@ -40,6 +43,7 @@ fn summary(space: SpaceStatus) -> SpaceSummary {
             .collect(),
         member_requests: space.member_requests,
         are_keys_due: space.are_keys_due,
+        change: space.change,
     }
 }
 
@@ -50,7 +54,7 @@ pub async fn create(
 ) -> Reply<CreatedSpace> {
     let doc = SignedDocumentId::from_hex(&request.doc)
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
-    if request.mode != app.content {
+    if request.mode != app.store.content().await?.content {
         return Err(StoreError::OtherMode.into());
     }
     reply(CreatedSpace {
@@ -234,5 +238,51 @@ pub async fn add_key_wraps(
     app.store
         .add_key_wraps(&actor, SpaceId(id), request.epoch, &wraps)
         .await?;
+    reply(Done {})
+}
+
+pub async fn mode_change(
+    State(App(app)): State<App>,
+    Approved(actor): Approved,
+    Path(id): Path<Uuid>,
+) -> Reply<ModeChange> {
+    let info = app.store.mode_change(&actor, SpaceId(id)).await?;
+    reply(ModeChange {
+        target: info.target,
+        server_key: info.server_key.to_hex(),
+        next_epoch: info.next_epoch,
+        prepared: info.prepared.map(|(preparation, sample)| PreparedChange {
+            list: preparation.list,
+            keys: preparation.keys,
+            sample: sample.map(|stored| ReceivedItem {
+                seq: stored.seq,
+                item: WireItem::new(&stored.item),
+            }),
+        }),
+    })
+}
+
+pub async fn change_mode(
+    State(App(app)): State<App>,
+    Approved(actor): Approved,
+    Path(id): Path<Uuid>,
+    Body(request): Body<ModeChangeStep>,
+) -> Reply<Done> {
+    let space = SpaceId(id);
+    match request {
+        ModeChangeStep::Prepare(preparation) => {
+            app.store
+                .prepare_mode_change(&actor, space, &preparation)
+                .await?;
+        }
+        ModeChangeStep::Confirm(report) => {
+            let report = report
+                .parse()
+                .map_err(|e| ApiError::bad_request(e.to_string()))?;
+            app.store
+                .confirm_mode_change(&actor, space, &report)
+                .await?;
+        }
+    }
     reply(Done {})
 }

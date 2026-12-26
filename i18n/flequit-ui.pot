@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-12-25 13:23+0000\n"
+"POT-Creation-Date: 2026-12-26 03:25+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -806,8 +806,8 @@ msgstr ""
 #: crates/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
 msgid ""
-"The server changed who can read what is on it. Log out of the server and log "
-"in again."
+"The server changed who can read what is on it. Sync with it once, answer "
+"what it asks, and try again."
 msgstr ""
 
 #: crates/flequit-ui/ui/globals/i18n.slint
@@ -2266,6 +2266,39 @@ msgctxt "Settings"
 msgid ""
 "Some projects cannot be opened yet. They appear once one of your devices, or "
 "the owner's, has synced."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid ""
+"The people who run this server are changing it so that they can no longer "
+"read what is on it. Your devices do their part when they sync."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid ""
+"The people who run this server want to be able to read what is on it. Your "
+"own projects stay hidden from them until you allow it. In projects shared "
+"with you, the owner decides for everything in them. You can leave those "
+"projects."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Let them read it"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid ""
+"They can then read everything your projects have on the server, including "
+"what you and the members wrote before. This cannot be taken back."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Allow reading"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/server-sync-settings.slint

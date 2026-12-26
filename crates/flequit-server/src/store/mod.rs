@@ -5,6 +5,8 @@
 
 mod accounts;
 mod cipher;
+mod content;
+mod conversion;
 mod devices;
 mod entities;
 mod error;
@@ -16,6 +18,7 @@ mod sessions;
 mod space_keys;
 mod spaces;
 
+use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sea_orm::sea_query::Expr;
@@ -28,6 +31,8 @@ use uuid::Uuid;
 
 pub use accounts::{AuthorizationGrant, LoginAccount, normalize_email};
 pub use cipher::StorageKey;
+pub use content::{ContentState, ContentStatus, Finalized, Unfinished, WaitingReason};
+pub use conversion::{ChangeInfo, ConversionLimits, Progress, SwitchReport};
 pub use devices::PendingDevice;
 pub use error::StoreError;
 pub use items::{ItemPage, PageLimit, PushOutcome, RejectReason, StoredItem};
@@ -48,6 +53,8 @@ pub struct Store {
     db: DatabaseConnection,
     key: StorageKey,
     id: Uuid,
+    /// SQLite のファイル。PostgreSQL では無い
+    file: Option<PathBuf>,
 }
 
 impl Store {
@@ -71,7 +78,11 @@ impl Store {
         let db = Database::connect(options).await?;
         migrate(&db).await?;
         let id = store_identity(&db, &key).await?;
-        Ok(Self { db, key, id })
+        let file = url.strip_prefix("sqlite:").map(|rest| {
+            let path = rest.strip_prefix("//").unwrap_or(rest);
+            PathBuf::from(path.split('?').next().unwrap_or(path))
+        });
+        Ok(Self { db, key, id, file })
     }
 
     /// データベースの識別子。端末は受け取った位置をこれと組で覚え、違えば初めから受け取り直す

@@ -13,6 +13,7 @@ impl MigratorTrait for Migrator {
             Box::new(LoginSchema),
             Box::new(SharingSchema),
             Box::new(SealedSchema),
+            Box::new(ContentChangeSchema),
         ]
     }
 }
@@ -460,6 +461,76 @@ impl MigrationTrait for SealedSchema {
             )
             .await?;
         for table in ["previous_keys", "key_wraps"] {
+            manager
+                .drop_table(Table::drop().table(table).take())
+                .await?;
+        }
+        Ok(())
+    }
+}
+
+/// 中身の方式の変更
+struct ContentChangeSchema;
+
+impl MigrationName for ContentChangeSchema {
+    fn name(&self) -> &str {
+        "m20261226_000005_content_change"
+    }
+}
+
+fn flag(name: &'static str) -> ColumnDef {
+    ColumnDef::new(name).boolean().not_null().take()
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for ContentChangeSchema {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        // サーバ全体の方式。1 行だけ
+        manager
+            .create_table(
+                Table::create()
+                    .table("content_state")
+                    .col(ColumnDef::new("id").integer().not_null().primary_key())
+                    // 新しく作る置き場の方式。切り替えの命令で `target` に変わる
+                    .col(text("content"))
+                    .col(text("target"))
+                    .col(flag("is_paused"))
+                    // 変換を進めているサーバと、その期限。期限が過ぎたらほかのサーバが引き継ぐ
+                    .col(ColumnDef::new("worker").uuid())
+                    .col(integer("worker_until"))
+                    .col(ColumnDef::new("problem").text())
+                    .take(),
+            )
+            .await?;
+        // 置き場ごとの進み具合。所有者の準備が届いてからある
+        manager
+            .create_table(
+                Table::create()
+                    .table("space_changes")
+                    .col(uuid("space_id").primary_key().take())
+                    // 写しを作り直すたびに変わる。古い写しの続きを書かないようにする
+                    .col(uuid("token"))
+                    .col(text("target"))
+                    .col(text("stage"))
+                    // 準備をした時点の、アクセスの一覧の連番
+                    .col(integer("access_seq"))
+                    // 所有者が預けたもの（JSON）。変換に要る鍵はサーバの受け取り鍵で包んである
+                    .col(text("preparation"))
+                    // この通し番号まで写した・確かめた
+                    .col(integer("copied_seq"))
+                    .col(integer("verified_seq"))
+                    // 検証に落ちて、写しを 1 度作り直した
+                    .col(flag("has_failed"))
+                    .col(ColumnDef::new("problem").text())
+                    .col(ColumnDef::new("switched_at").big_integer())
+                    .foreign_key(&mut of_space("space_changes"))
+                    .take(),
+            )
+            .await
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        for table in ["space_changes", "content_state"] {
             manager
                 .drop_table(Table::drop().table(table).take())
                 .await?;

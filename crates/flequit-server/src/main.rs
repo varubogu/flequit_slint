@@ -7,11 +7,19 @@ use std::time::Duration;
 use clap::{Parser, Subcommand};
 use flequit_server::config::{Config, ConfigError, generate_storage_key};
 use flequit_server::http;
-use flequit_server::store::{Store, StoreError, normalize_email};
+use flequit_server::store::{ContentStatus, ConversionLimits, Store, StoreError, normalize_email};
+use flequit_sync::ContentMode;
 use thiserror::Error;
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 use tracing_subscriber::EnvFilter;
+use uuid::Uuid;
+
+/// 方式の変換で、進めるものが無いときに次を見るまでの間
+const CONVERSION_INTERVAL: Duration = Duration::from_secs(5);
+
+/// 切り替えた後、古い方式の本体を残しておく日数
+const RETENTION_DAYS: u64 = 7;
 
 const PURGE_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
@@ -38,6 +46,35 @@ enum Command {
     ResetPassword { email: String },
     /// Run once after restoring a backup, before `serve`: devices then sync from the start.
     AfterRestore,
+    /// Change whether the server can read the content (`content` in the configuration file).
+    #[command(subcommand)]
+    Content(ContentCommand),
+}
+
+#[derive(Subcommand)]
+enum ContentCommand {
+    /// Read `content` from the configuration file again. A new value starts the conversion, in the
+    /// background; the old value drops it.
+    Apply,
+    /// Show how far the conversion is.
+    Status {
+        /// Print JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Switch to the converted content. Devices keep syncing meanwhile.
+    Switch {
+        /// Switch the spaces that are ready and leave the others as they are. Those switch by
+        /// themselves once they are ready.
+        #[arg(long)]
+        leave_unfinished: bool,
+    },
+    /// Stop converting for now.
+    Pause,
+    /// Go on converting, and try again what had failed.
+    Resume,
+    /// Delete the old copies of the content, 7 days after the switch.
+    Finalize,
 }
 
 #[derive(Debug, Error)]
@@ -50,6 +87,10 @@ enum Failure {
     Io(#[from] std::io::Error),
     #[error("cannot watch for signals: {0}")]
     Signal(#[from] ctrlc::Error),
+    #[error(transparent)]
+    Json(#[from] serde_json::Error),
+    #[error("the switch is less than {RETENTION_DAYS} days ago; the old copies stay until then")]
+    TooEarly,
     #[error("no account uses this email address")]
     UnknownEmail,
 }
@@ -95,19 +136,127 @@ async fn run(config: &Path, command: Command) -> Result<(), Failure> {
             println!("{}v1/auth/reset-password?token={token}", config.public_url);
         }
         Command::AfterRestore => println!("{}", store.renew_id().await?),
+        Command::Content(command) => content(&config, &store, command).await?,
         Command::GenerateKey { .. } => {}
     }
     store.close().await?;
     Ok(())
 }
 
+async fn content(config: &Config, store: &Store, command: ContentCommand) -> Result<(), Failure> {
+    match command {
+        ContentCommand::Apply => {
+            store.set_content_target(config.content).await?;
+            println!("{}", summary(&store.content_status().await?));
+        }
+        ContentCommand::Status { json } => {
+            let status = store.content_status().await?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&status)?);
+            } else {
+                println!("{}", summary(&status));
+            }
+        }
+        ContentCommand::Switch { leave_unfinished } => {
+            let report = store
+                .switch_content(leave_unfinished, &ConversionLimits::default())
+                .await?;
+            println!("switched {} spaces", report.switched);
+            if report.left > 0 {
+                println!(
+                    "{} spaces stay as they are for now and switch by themselves once ready",
+                    report.left
+                );
+            }
+        }
+        ContentCommand::Pause => store.pause_content_change(true).await?,
+        ContentCommand::Resume => store.pause_content_change(false).await?,
+        ContentCommand::Finalize => {
+            let retention = Duration::from_secs(RETENTION_DAYS * 24 * 60 * 60);
+            let finalized = store.finalize_content(retention).await?;
+            if finalized.cleaned == 0 && finalized.kept > 0 {
+                return Err(Failure::TooEarly);
+            }
+            println!("deleted the old copies of {} spaces", finalized.cleaned);
+            if finalized.kept > 0 {
+                println!(
+                    "{} spaces switched less than {RETENTION_DAYS} days ago and keep theirs",
+                    finalized.kept
+                );
+            }
+            if finalized.cleaned > 0 && store.content().await?.content == ContentMode::Sealed {
+                println!(
+                    "backups made before the switch still hold content that this server can read; \
+                     delete them once you no longer need them"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+fn summary(status: &ContentStatus) -> String {
+    let mut lines = vec![format!(
+        "content: {}, target: {}{}",
+        status.content.as_str(),
+        status.target.as_str(),
+        if status.is_paused { " (paused)" } else { "" }
+    )];
+    lines.extend(status.problem.iter().map(|why| format!("stopped: {why}")));
+    lines.push(format!(
+        "spaces: {}, already {}: {}, ready to switch: {}",
+        status.spaces,
+        status.target.as_str(),
+        status.done,
+        status.ready
+    ));
+    for (reason, count) in status.reasons() {
+        lines.push(format!("  {count}: {}", reason.as_str()));
+    }
+    lines.push(format!("items not copied yet: {}", status.items_behind));
+    lines.push(format!("spaces with an old copy: {}", status.kept_copies));
+    if status.is_ready() {
+        lines.push("ready: run `flequit-server content switch`".into());
+    }
+    lines.join("\n")
+}
+
+/// 方式の変換を裏で進める。変換するものが無い間は、ときどき目標を見るだけ
+async fn convert(store: Store) {
+    let worker = Uuid::new_v4();
+    let limits = ConversionLimits::default();
+    let mut last = None;
+    loop {
+        match store.convert(worker, &limits).await {
+            Ok(progress) if progress.did_work => continue,
+            Ok(progress) if !progress.is_changing => {
+                last = None;
+                tokio::time::sleep(CONVERSION_INTERVAL).await;
+                continue;
+            }
+            Ok(_) => {}
+            Err(error) => tracing::error!(%error, "cannot convert the content"),
+        }
+        match store.content_status().await {
+            Ok(status) => {
+                let now = (status.is_ready(), status.reasons(), status.problem.clone());
+                if last.as_ref() != Some(&now) {
+                    tracing::info!(status = %summary(&status).replace('\n', "; "), "content change");
+                }
+                last = Some(now);
+            }
+            Err(error) => tracing::error!(%error, "cannot read the content status"),
+        }
+        tokio::time::sleep(CONVERSION_INTERVAL).await;
+    }
+}
+
 async fn serve(config: Config, store: Store) -> Result<(), Failure> {
-    store.check_content(config.content).await?;
+    store.set_content_target(config.content).await?;
     let router = http::router(
         store.clone(),
         config.public_url.clone(),
         config.registration,
-        config.content,
     )
     .await?;
     let listener = TcpListener::bind(config.listen).await?;
@@ -125,6 +274,7 @@ async fn serve(config: Config, store: Store) -> Result<(), Failure> {
             }
         }
     });
+    let converting = tokio::spawn(convert(store.clone()));
     let stop = stop_signal()?;
     axum::serve(listener, router)
         .with_graceful_shutdown(async move {
@@ -132,6 +282,7 @@ async fn serve(config: Config, store: Store) -> Result<(), Failure> {
         })
         .await?;
     purging.abort();
+    converting.abort();
     store.close().await?;
     tracing::info!("stopped");
     Ok(())

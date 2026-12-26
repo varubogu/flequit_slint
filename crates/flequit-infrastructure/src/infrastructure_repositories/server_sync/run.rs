@@ -18,11 +18,13 @@ use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_model::types::project_types::MemberRole;
 use flequit_repository::repositories::base_repository_trait::Repository;
 use flequit_sync::api::{Keys, PushItems, PushResult, SpaceSummary, SyncStatus};
-use flequit_sync::{AccessList, AccessListDraft, AccessMember, DocumentKind, KeyRing, Principal};
+use flequit_sync::{
+    AccessList, AccessListDraft, AccessMember, ContentMode, DocumentKind, KeyRing, Principal,
+};
 use flequit_types::errors::repository_error::RepositoryError;
 
 use super::incoming::Received;
-use super::keys::is_trusted;
+use super::keys::{is_signed_by_valid_device, is_trusted};
 use super::outgoing::{self, Missing};
 use super::state::{self, ServerState, SpaceState};
 use super::{clear_dir, is_owned, signed_id, to_values};
@@ -103,9 +105,11 @@ impl InfrastructureRepositories {
     ) -> Result<bool, ServerSyncError> {
         let connection = &run.identity.connection;
         let dir = self.server_dir()?;
-        let content = self.content_of(connection).await?;
+        self.content_of(connection).await?;
         let status = self.space_status(connection, run.store).await?;
         let mut state = load_state(&dir, run, &status)?;
+        state.note_modes(status.content, status.target);
+        state.save(&dir, &connection.device_id)?;
         let mut spaces = status.spaces;
         // 同じ文書の置き場がいくつか見えたら、今まで使っていたものを選ぶ
         spaces.sort_by_key(|space| !state.spaces.contains_key(&space.space_id.0));
@@ -152,8 +156,7 @@ impl InfrastructureRepositories {
                 continue;
             }
             let mut ring = None;
-            let may_follow = access.access.content == content
-                && self.may_follow(run, &access, &known, &state).await?;
+            let may_follow = self.may_follow(run, &access, &known, &state).await?;
             let is_open = match may_follow {
                 false => false,
                 true => match &access.access.key_epoch {
@@ -193,6 +196,10 @@ impl InfrastructureRepositories {
                 Ok(None) => {}
                 // 尋ねた後で消されたか、外された
                 Err(ServerSyncError::NotThere(_)) => continue,
+                Err(ServerSyncError::Outdated) => {
+                    clear_dir(&peer)?;
+                    return Ok(true);
+                }
                 Err(error) => return Err(error),
             }
             if let Some(space_state) = state.spaces.get_mut(&space.space_id.0)
@@ -259,7 +266,11 @@ impl InfrastructureRepositories {
                 .await;
             state.save(&dir, &connection.device_id)?;
             match settled {
-                Ok(is_changed) => is_again_needed |= is_changed,
+                Ok(is_changed) => {
+                    is_again_needed |= is_changed;
+                    self.take_part_in_change(run, target, &mut state).await?;
+                    state.save(&dir, &connection.device_id)?;
+                }
                 Err(ServerSyncError::Outdated) => is_again_needed = true,
                 Err(ServerSyncError::NotThere(what)) => {
                     tracing::info!(document = %target.doc_type.filename(), %what, "a space is gone");
@@ -268,6 +279,29 @@ impl InfrastructureRepositories {
             }
         }
         Ok(is_again_needed)
+    }
+
+    /// 方式の変更のためにサーバが頼んでいることがあれば行う
+    async fn take_part_in_change<S: SecretStore>(
+        &self,
+        run: &Run<'_, S>,
+        target: &Target,
+        state: &mut ServerState,
+    ) -> Result<(), ServerSyncError> {
+        let may_reveal = state.may_reveal();
+        let Some(need) = target.space.change else {
+            return Ok(());
+        };
+        let Some(space) = state.spaces.get_mut(&target.space.space_id.0) else {
+            return Ok(());
+        };
+        let Some(access) = space.access() else {
+            return Ok(());
+        };
+        if let Some(renewed) = self.answer_change(run, need, &access, may_reveal).await? {
+            space.access = Some(renewed.to_json());
+        }
+        Ok(())
     }
 
     async fn knowledge<S: SecretStore>(
@@ -443,7 +477,8 @@ impl InfrastructureRepositories {
     /// 一覧の示す方式と鍵に従ってよいか
     ///
     /// 前に確かめたものと同じか、所有者の署名があるときだけ従う。サーバが作った一覧を信じると、封をしない中身や、
-    /// サーバの知っている鍵で封をした中身を送ってしまう。
+    /// サーバの知っている鍵で封をした中身を送ってしまう。中身を見せない方式だったなら、`readable` の一覧には、
+    /// 所有者の失効していない鍵の署名か、（自分の置き場なら）自分の同意を求める。
     async fn may_follow<S: SecretStore>(
         &self,
         run: &Run<'_, S>,
@@ -460,6 +495,10 @@ impl InfrastructureRepositories {
             if (old.content, old.key_epoch) == (new.content, new.key_epoch) {
                 return Ok(true);
             }
+            // 前の方式の一覧をもう一度見せて、戻させることはできない
+            if access.seq <= before.seq {
+                return Ok(false);
+            }
             // 外された人も知っている、前の世代の鍵には戻らない
             if let (Some(old), Some(new)) = (&old.key_epoch, &new.key_epoch)
                 && new.epoch <= old.epoch
@@ -468,7 +507,12 @@ impl InfrastructureRepositories {
             }
         }
         let owner = access.access.owner;
-        if owner == run.me && before.is_none() {
+        let is_opening_up = access.access.content == ContentMode::Readable && !state.may_reveal();
+        let is_trusted = match is_opening_up {
+            true => is_signed_by_valid_device,
+            false => is_trusted,
+        };
+        if owner == run.me && before.is_none() && !is_opening_up {
             // 前の所有者の署名のままかもしれない。読むだけにし、送る前に自分の鍵で作り直す（`settle`）
             return Ok(true);
         }
@@ -873,7 +917,12 @@ impl InfrastructureRepositories {
                 let items = items.clone();
                 async move { client.leave(&token, space, PushItems { items }).await }
             })
-            .await?;
+            .await
+            .map_err(|error| match error {
+                // 方式が変わった。次の周で、新しい一覧に合わせて送り直す
+                ServerSyncError::ContentChanged => ServerSyncError::Outdated,
+                error => error,
+            })?;
         state.spaces.remove(&space.0);
         self.set_join_stage(&run.identity.user_id, &space.0, JoinStage::Left)
             .await?;
@@ -943,8 +992,10 @@ impl InfrastructureRepositories {
             for result in results {
                 match result {
                     PushResult::Stored(_) => report.sent_items += 1,
-                    // 送る間に鍵の世代が変わった。新しい鍵を受け取って封をし直す
-                    PushResult::Rejected(reason) if reason == "old_key" => {
+                    // 送る間に鍵の世代か方式が変わった。新しい一覧に合わせて、同じ記録の荷を送り直す
+                    PushResult::Rejected(reason)
+                        if reason == "old_key" || reason == "wrong_mode" =>
+                    {
                         return Err(ServerSyncError::Outdated);
                     }
                     PushResult::Rejected(reason) => {
@@ -1014,6 +1065,8 @@ fn load_state<S>(
         state = ServerState {
             store_id: Some(status.store_id),
             content: state.content,
+            target: state.target,
+            accepts_readable: state.accepts_readable,
             spaces: Default::default(),
         };
     }

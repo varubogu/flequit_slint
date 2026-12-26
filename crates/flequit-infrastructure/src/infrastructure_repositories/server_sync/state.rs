@@ -67,9 +67,16 @@ fn remove(path: &Path) -> Result<(), RepositoryError> {
 pub(super) struct ServerState {
     /// サーバのデータベースの識別子
     pub store_id: Option<Uuid>,
-    /// ログインしたときに見せた、中身の方式。サーバが後で違うことを言っても、置き場はこの方式でだけ作る
+    /// 置き場を作る方式。ログインしたときに見せたもの。サーバが後で `readable` と言っても、利用者が
+    /// 同意するまでは変えない
     #[serde(default)]
     pub content: Option<ContentMode>,
+    /// 最後に見た、運営者が変えようとしている先の方式
+    #[serde(default)]
+    pub target: Option<ContentMode>,
+    /// 運営者に中身を見せてよいと、利用者が決めた
+    #[serde(default)]
+    pub accepts_readable: bool,
     pub spaces: BTreeMap<Uuid, SpaceState>,
 }
 
@@ -128,6 +135,38 @@ impl SpaceState {
 }
 
 impl ServerState {
+    /// サーバの今の方式と目標を覚える。`readable` へは、同意があるときだけ従う
+    pub(super) fn note_modes(&mut self, content: ContentMode, target: ContentMode) {
+        self.target = Some(target);
+        if content == ContentMode::Sealed || self.accepts_readable {
+            self.content = Some(content);
+        }
+        if content == target {
+            // 変更が済んだか、取りやめになった。次に変えるときは、もう一度聞く
+            self.accepts_readable = false;
+        }
+    }
+
+    /// 自分の中身を運営者に見せてよいか
+    pub(super) fn may_reveal(&self) -> bool {
+        self.accepts_readable || self.content == Some(ContentMode::Readable)
+    }
+
+    /// 運営者が中身を読める方式に変えようとしていて、利用者がまだ同意していない
+    pub(super) fn asks_to_read(&self) -> bool {
+        self.target == Some(ContentMode::Readable) && !self.may_reveal()
+    }
+
+    /// 運営者には中身が読めないか。読める置き場が 1 つでもあれば `false`
+    pub(super) fn hides_content(&self) -> Option<bool> {
+        let has_readable = self
+            .spaces
+            .values()
+            .filter_map(SpaceState::access)
+            .any(|list| list.access.content == ContentMode::Readable);
+        self.content.map(|_| !self.may_reveal() && !has_readable)
+    }
+
     /// 壊れていれば、初めからにする
     pub(super) fn load(
         automerge_dir: &Path,
@@ -205,4 +244,40 @@ pub(crate) fn forget_received(
         state.save(automerge_dir, &device_id)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn content_opens_up_only_with_consent() {
+        use ContentMode::{Readable, Sealed};
+
+        let mut state = ServerState {
+            content: Some(Sealed),
+            ..ServerState::default()
+        };
+        // 命令の前も後も、同意するまでは変えない
+        for now in [Sealed, Readable] {
+            state.note_modes(now, Readable);
+            assert_eq!(state.content, Some(Sealed));
+            assert!(state.asks_to_read() && !state.may_reveal());
+        }
+        state.accepts_readable = true;
+        assert!(!state.asks_to_read() && state.may_reveal());
+        assert_eq!(state.hides_content(), Some(false));
+        state.note_modes(Readable, Readable);
+        assert_eq!(state.content, Some(Readable));
+        // 読めなくする方は、聞かずに従う
+        state.note_modes(Readable, Sealed);
+        assert_eq!(state.content, Some(Readable));
+        state.note_modes(Sealed, Sealed);
+        assert_eq!((state.content, state.may_reveal()), (Some(Sealed), false));
+        // 取りやめになった同意は、次の変更には使わない
+        state.note_modes(Sealed, Readable);
+        state.accepts_readable = true;
+        state.note_modes(Sealed, Sealed);
+        assert!(!state.may_reveal());
+    }
 }

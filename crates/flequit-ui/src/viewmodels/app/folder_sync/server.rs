@@ -272,6 +272,8 @@ where
             settings.set_server_content(content);
         }
         settings.set_server_lacks_recovery(status.lacks_recovery);
+        settings.set_server_is_hiding(status.is_hiding);
+        settings.set_server_asks_to_read(status.asks_to_read);
         settings.set_server_url(status.url.unwrap_or_default().into());
         settings.set_server_email(status.email.unwrap_or_default().into());
         settings.set_server_waiting(is_waiting);
@@ -469,6 +471,27 @@ where
                     report_error(&context.weak, error.code());
                 }
                 super::refresh(&context).await;
+            });
+        });
+    }
+
+    {
+        let context = context.clone();
+        actions.on_let_server_read(move || {
+            let context = context.clone();
+            context.runtime.clone().spawn(async move {
+                let result = {
+                    let _running = context.running.lock().await;
+                    server_sync::let_server_read(context.repositories.as_ref()).await
+                };
+                if let Err(error) = result {
+                    let error = ui_error(error);
+                    tracing::warn!(%error, "could not keep the consent");
+                    report_error(&context.weak, error.code());
+                    return;
+                }
+                // The sync gives the server what it needs.
+                sync(context, true).await;
             });
         });
     }

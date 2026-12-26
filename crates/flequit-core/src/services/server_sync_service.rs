@@ -32,6 +32,10 @@ pub struct ServerStatus {
     pub hides_content: Option<bool>,
     /// 運営者にも読めないサーバなのに、復旧鍵で中身を取り戻す用意が無い。復旧鍵を 1 度入力してもらう
     pub lacks_recovery: bool,
+    /// 運営者が、自分には中身が読めない方式に変えているところ
+    pub is_hiding: bool,
+    /// 運営者が中身を読める方式に変えようとしていて、同意を待っている
+    pub asks_to_read: bool,
 }
 
 /// ログインの結果
@@ -169,10 +173,13 @@ where
     R: InfrastructureRepositoriesTrait + Send + Sync,
 {
     if let Some(pending) = repositories.pending_join()? {
+        let privacy = repositories.server_privacy(&pending.identity().connection)?;
         return Ok(ServerStatus {
             confirmation_code: repositories.confirmation_code(&pending.root, &pending.public_key),
-            hides_content: repositories.server_hides_content(&pending.identity().connection)?,
+            hides_content: privacy.hides_content,
             lacks_recovery: false,
+            is_hiding: false,
+            asks_to_read: false,
             url: Some(pending.url),
             email: Some(pending.email),
         });
@@ -181,7 +188,7 @@ where
     let Some(link) = registration.servers.first() else {
         return Ok(ServerStatus::default());
     };
-    let hides_content = repositories.server_hides_content(&connection_of(link))?;
+    let privacy = repositories.server_privacy(&connection_of(link))?;
     let has_recovery = user.signing_root.as_deref().is_some_and(|root| {
         repositories.has_recovery_receive_key(&user.id, root, &user.signing_keys)
     });
@@ -189,9 +196,21 @@ where
         url: Some(link.url.clone()),
         email: link.email.clone(),
         confirmation_code: None,
-        hides_content,
-        lacks_recovery: hides_content == Some(true) && !has_recovery,
+        hides_content: privacy.hides_content,
+        lacks_recovery: (privacy.hides_content == Some(true) || privacy.is_about_to_hide)
+            && !has_recovery,
+        is_hiding: privacy.is_about_to_hide && privacy.hides_content == Some(false),
+        asks_to_read: privacy.asks_to_read,
     })
+}
+
+/// 運営者が中身を読める方式に変わることに同意する。準備は次の同期で行う
+pub async fn let_server_read<R>(repositories: &R) -> Result<(), ServerSyncError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    let (identity, _) = require_server(repositories).await?;
+    Ok(repositories.let_server_read(&identity.connection)?)
 }
 
 /// ログインを始める。戻り値の URL をブラウザで開き、[`finish_login`] に渡す
