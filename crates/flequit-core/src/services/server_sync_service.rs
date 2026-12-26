@@ -213,6 +213,20 @@ where
     Ok(repositories.let_server_read(&identity.connection)?)
 }
 
+/// ログイン方法を変えるページの URL。ブラウザで開くと、サーバがログインし直しを求める
+///
+/// 承認を待っている端末でも開ける。ページは端末の承認によらず、アカウントの人が使う。
+pub async fn account_page<R>(repositories: &R) -> Result<String, ServerSyncError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    let url = match repositories.pending_join()? {
+        Some(pending) => pending.url,
+        None => require_server(repositories).await?.0.connection.url,
+    };
+    Ok(format!("{}/account", url.trim_end_matches('/')))
+}
+
 /// ログインを始める。戻り値の URL をブラウザで開き、[`finish_login`] に渡す
 pub async fn begin_login<R>(
     repositories: &R,

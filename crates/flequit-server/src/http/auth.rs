@@ -99,13 +99,20 @@ impl FromRequestParts<App> for Watcher {
 #[derive(Serialize)]
 pub struct Methods {
     password: bool,
-    providers: [&'static str; 0],
+    passkey: bool,
+    providers: Vec<String>,
 }
 
-pub async fn methods() -> Reply<Methods> {
+pub async fn methods(State(App(app)): State<App>) -> Reply<Methods> {
     reply(Methods {
-        password: true,
-        providers: [],
+        password: app.login.has_passwords,
+        passkey: app.passkeys.is_some(),
+        providers: app
+            .providers
+            .all()
+            .iter()
+            .map(|provider| provider.name.clone())
+            .collect(),
     })
 }
 

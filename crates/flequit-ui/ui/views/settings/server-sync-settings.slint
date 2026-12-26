@@ -163,6 +163,13 @@ export component ServerSyncSection inherits VerticalLayout {
                 clicked => { Actions.disconnect-server(); }
             }
         }
+        HorizontalLayout {
+            alignment: start;
+            DialogButton {
+                label: @tr("Settings" => "Change how you log in");
+                clicked => { Actions.open-server-account(); }
+            }
+        }
         if SettingsState.server-ran: Note {
             text: @tr("Settings" => "Last sync: {0} changes added, {1} held back, {2} records sent.", SettingsState.server-applied, SettingsState.server-held, SettingsState.server-sent);
         }

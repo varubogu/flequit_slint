@@ -7,7 +7,9 @@ use std::time::Duration;
 use clap::{Parser, Subcommand};
 use flequit_server::config::{Config, ConfigError, generate_storage_key};
 use flequit_server::http;
-use flequit_server::store::{ContentStatus, ConversionLimits, Store, StoreError, normalize_email};
+use flequit_server::store::{
+    ContentStatus, ConversionLimits, LoginMethods, Store, StoreError, normalize_email,
+};
 use flequit_sync::ContentMode;
 use thiserror::Error;
 use tokio::net::TcpListener;
@@ -44,6 +46,14 @@ enum Command {
     Invite,
     /// Print a link that sets a new password, once, within a day.
     ResetPassword { email: String },
+    /// List the accounts and how they log in.
+    Accounts,
+    /// Sign out every device of an account. Use it when an identity provider has closed the account:
+    /// the server does not notice by itself. It does not stop the person from logging in again.
+    SignOut {
+        /// The email address, the name at the identity provider or the ID, as `accounts` lists them.
+        account: String,
+    },
     /// Run once after restoring a backup, before `serve`: devices then sync from the start.
     AfterRestore,
     /// Change whether the server can read the content (`content` in the configuration file).
@@ -93,6 +103,32 @@ enum Failure {
     TooEarly,
     #[error("no account uses this email address")]
     UnknownEmail,
+    #[error("this server takes no passwords (password_login = false)")]
+    NoPasswords,
+    #[error("no account has this name; see `flequit-server accounts`")]
+    UnknownAccount,
+    #[error("several accounts have this name; use the ID that `flequit-server accounts` lists")]
+    AmbiguousAccount,
+}
+
+fn ways(methods: &LoginMethods) -> String {
+    let password = methods
+        .email
+        .iter()
+        .map(|email| format!("password: {email}"));
+    let identities = methods
+        .identities
+        .iter()
+        .map(|identity| format!("{}: {}", identity.issuer, identity.label));
+    let passkeys = methods
+        .passkeys
+        .iter()
+        .map(|passkey| format!("passkey: {}", passkey.name));
+    password
+        .chain(identities)
+        .chain(passkeys)
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 #[tokio::main]
@@ -124,6 +160,9 @@ async fn run(config: &Path, command: Command) -> Result<(), Failure> {
     match command {
         Command::Serve => return serve(config, store).await,
         Command::Invite => println!("{}", store.create_invite().await?),
+        Command::ResetPassword { .. } if !config.login.has_passwords => {
+            return Err(Failure::NoPasswords);
+        }
         Command::ResetPassword { email } => {
             let email = normalize_email(&email).ok_or(Failure::UnknownEmail)?;
             let token = store
@@ -135,6 +174,16 @@ async fn run(config: &Path, command: Command) -> Result<(), Failure> {
                 })?;
             println!("{}v1/auth/reset-password?token={token}", config.public_url);
         }
+        Command::Accounts => {
+            for account in store.accounts().await? {
+                println!("{}  {}", account.id, ways(&account.methods));
+            }
+        }
+        Command::SignOut { account } => match store.accounts_named(&account).await?[..] {
+            [] => return Err(Failure::UnknownAccount),
+            [id] => println!("signed out {} devices", store.sign_out(id).await?),
+            _ => return Err(Failure::AmbiguousAccount),
+        },
         Command::AfterRestore => println!("{}", store.renew_id().await?),
         Command::Content(command) => content(&config, &store, command).await?,
         Command::GenerateKey { .. } => {}
@@ -262,7 +311,7 @@ async fn serve(config: Config, store: Store) -> Result<(), Failure> {
     let router = http::router(
         store.clone(),
         config.public_url.clone(),
-        config.registration,
+        config.login.clone(),
     )
     .await?;
     let listener = TcpListener::bind(config.listen).await?;

@@ -110,11 +110,34 @@ entity!(item_body, "item_bodies", {
 entity!(login_account, "login_accounts", {
     #[sea_orm(primary_key, auto_increment = false)]
     id: Uuid,
-    email: String,
-    password_hash: String,
+    email: Option<String>,
+    password_hash: Option<String>,
     user_id: Option<Uuid>,
     root: Option<Vec<u8>>,
     created_at: i64,
+});
+
+entity!(login_identity, "login_identities", {
+    #[sea_orm(primary_key, auto_increment = false)]
+    id: Uuid,
+    account_id: Uuid,
+    issuer: String,
+    subject: String,
+    label: String,
+    created_at: i64,
+    last_used_at: Option<i64>,
+});
+
+entity!(passkey, "passkeys", {
+    #[sea_orm(primary_key, auto_increment = false)]
+    id: Uuid,
+    account_id: Uuid,
+    credential_id: Vec<u8>,
+    public_key: Vec<u8>,
+    counter: i64,
+    name: String,
+    created_at: i64,
+    last_used_at: Option<i64>,
 });
 
 entity!(login_attempt, "login_attempts", {

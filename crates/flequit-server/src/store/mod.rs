@@ -12,6 +12,7 @@ mod devices;
 mod entities;
 mod error;
 mod items;
+mod login_methods;
 mod members;
 mod migration;
 mod notices;
@@ -32,7 +33,7 @@ use sea_orm::{
 use sea_orm_migration::MigratorTrait;
 use uuid::Uuid;
 
-pub use accounts::{AuthorizationGrant, LoginAccount, normalize_email};
+pub use accounts::{AuthorizationGrant, LoginAccount, Purpose, normalize_email};
 pub use calendar_feeds::CalendarFeedRecord;
 pub use cipher::StorageKey;
 pub use content::{ContentState, ContentStatus, Finalized, Unfinished, WaitingReason};
@@ -40,6 +41,10 @@ pub use conversion::{ChangeInfo, ConversionLimits, Progress, SwitchReport};
 pub use devices::PendingDevice;
 pub use error::StoreError;
 pub use items::{ItemPage, PageLimit, PushOutcome, RejectReason, StoredItem};
+pub use login_methods::{
+    AccountSummary, Identity, IdentityMethod, LoginMethods, Method, PasskeyMethod, StoredPasskey,
+    UsableMethods,
+};
 pub use members::MemberRequest;
 pub use notices::{Notice, Notices, Topic};
 pub use readable::{AssembledCopy, SpaceVersion, VisibleSpace};

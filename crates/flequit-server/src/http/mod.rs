@@ -1,12 +1,17 @@
 //! HTTP の API とログイン画面（`docs/ja/develop/design/api/api.md`）
 
+mod account;
 mod auth;
+mod browser;
 mod calendar;
 mod error;
 mod events;
+mod external;
 mod members;
 mod pages;
+mod passkeys;
 mod spaces;
+mod text;
 mod token;
 mod users;
 
@@ -26,9 +31,11 @@ use tokio::task::JoinHandle;
 use url::Url;
 
 use crate::calendar::Calendars;
-use crate::config::Registration;
+use crate::config::LoginSettings;
+use crate::passkeys::RelyingParty;
 use crate::password::Passwords;
-use crate::store::{Store, StoreError};
+use crate::providers::Providers;
+use crate::store::{Store, StoreError, UsableMethods};
 
 use error::ApiError;
 use events::Connections;
@@ -47,7 +54,12 @@ struct App(Arc<Shared>);
 struct Shared {
     store: Store,
     public_url: Url,
-    registration: Registration,
+    login: LoginSettings,
+    providers: Providers,
+    /// 公開 URL が IP アドレスなら無い
+    passkeys: Option<RelyingParty>,
+    /// 設定にある方法。最後の 1 つを外させないために使う
+    usable: UsableMethods,
     tokens: AccessTokens,
     passwords: Passwords,
     connections: Arc<Connections>,
@@ -65,7 +77,7 @@ impl Drop for Shared {
 pub async fn router(
     store: Store,
     public_url: Url,
-    registration: Registration,
+    login: LoginSettings,
 ) -> Result<Router, StoreError> {
     let connections = Arc::new(Connections::default());
     let delivery = tokio::spawn(events::deliver(
@@ -74,13 +86,32 @@ pub async fn router(
         store.notices(),
         store.relay_notices().await?,
     ));
+    let usable = UsableMethods {
+        has_passwords: login.has_passwords,
+        issuers: login
+            .providers
+            .iter()
+            .map(|provider| provider.issuer().to_string())
+            .collect(),
+        has_passkeys: RelyingParty::of(&public_url).is_some(),
+    };
+    let locked_out = store.locked_out(&usable).await?;
+    if locked_out > 0 {
+        tracing::warn!(
+            accounts = locked_out,
+            "accounts have no way to log in that the configuration still offers"
+        );
+    }
     let app = App(Arc::new(Shared {
         tokens: AccessTokens::new(store.token_key().await?, &public_url),
         passwords: Passwords::new()?,
         calendars: Calendars::new(store.clone()),
         store,
+        providers: Providers::new(login.providers.clone()),
+        passkeys: RelyingParty::of(&public_url),
+        usable,
         public_url,
-        registration,
+        login,
         connections,
         delivery,
     }));
@@ -98,6 +129,27 @@ pub async fn router(
         .route(
             "/v1/auth/reset-password",
             get(pages::reset_form).post(pages::reset),
+        )
+        .route("/v1/auth/external/{provider}", post(external::start))
+        .route("/v1/auth/callback/{provider}", get(external::callback))
+        .route("/v1/auth/external-register", post(external::register))
+        .route("/v1/auth/passkey.js", get(passkeys::script))
+        .route("/v1/auth/passkey", post(passkeys::log_in))
+        .route("/v1/auth/passkey/options", post(passkeys::login_options))
+        .route("/account", get(account::view))
+        .route("/account/leave", post(account::leave))
+        .route("/account/password", post(account::set_password))
+        .route("/account/password/remove", post(account::remove_password))
+        .route("/account/providers/{provider}", post(account::add_provider))
+        .route(
+            "/account/identities/{id}/remove",
+            post(account::remove_identity),
+        )
+        .route("/account/passkeys", post(passkeys::add))
+        .route("/account/passkeys/options", post(passkeys::add_options))
+        .route(
+            "/account/passkeys/{id}/remove",
+            post(account::remove_passkey),
         )
         .route("/v1/auth/token", post(auth::token))
         .route("/v1/auth/revoke", post(auth::revoke))
@@ -218,6 +270,6 @@ async fn server(State(App(app)): State<App>) -> Reply<ServerInfo> {
     reply(ServerInfo {
         sync_format: SYNC_FORMAT,
         content: app.store.content().await?.content,
-        registration: app.registration.as_str().into(),
+        registration: app.login.registration.as_str().into(),
     })
 }
