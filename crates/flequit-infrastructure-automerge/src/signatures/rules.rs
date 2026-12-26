@@ -12,7 +12,7 @@ use crate::infrastructure::document_manager::DocumentType;
 use crate::infrastructure::signing_roots::SIGNING_ROOTS_KEY;
 
 /// 文書の種類ごとの判定を返す
-pub fn document_rules(doc_type: &DocumentType) -> impl Fn(&IncomingChange) -> bool + use<> {
+pub fn document_rules(doc_type: &DocumentType) -> impl Fn(&IncomingChange<'_>) -> bool + use<> {
     let doc_type = doc_type.clone();
     move |change| accepts(&doc_type, change)
 }
@@ -28,12 +28,12 @@ fn accepts(doc_type: &DocumentType, change: &IncomingChange) -> bool {
         return true;
     }
     change.claims.iter().any(|claim| {
-        writes_only_as(claim, &change.before, &change.after)
+        writes_only_as(claim, change.before, change.after)
             && may_write(
                 doc_type,
-                &change.before,
-                &change.after,
-                &change.current,
+                change.before,
+                change.after,
+                change.current,
                 &claim.user,
             )
     })
@@ -188,19 +188,24 @@ mod tests {
         }
     }
 
+    /// テストの間だけ使うので、中身は解放しない
+    fn kept(state: Json) -> &'static Json {
+        Box::leak(Box::new(state))
+    }
+
     fn change(
         claims: Vec<ChangeClaim>,
         adopted_by: Vec<ChangeClaim>,
         before: Json,
         after: Json,
-    ) -> IncomingChange {
-        let adopted_states = adopted_by.iter().map(|_| after.clone()).collect();
+    ) -> IncomingChange<'static> {
+        let (before, after) = (kept(before), kept(after));
         IncomingChange {
             hash: [0; 32],
             claims,
+            adopted_states: adopted_by.iter().map(|_| after).collect(),
             adopted_by,
-            adopted_states,
-            current: before.clone(),
+            current: before,
             before,
             after,
         }
@@ -365,8 +370,8 @@ mod tests {
         after["tasks"] = json!({"t": {"updated_by": member.to_string()}});
         let mut pending = change(vec![claim(member)], vec![], before.clone(), after);
         assert!(!rules(&pending), "not a member yet");
-        pending.current = json!({"id": "p", "owner_id": owner.to_string(),
-                                 "members": {member.to_string(): {"role": "editor", "deleted": false}}});
+        pending.current = kept(json!({"id": "p", "owner_id": owner.to_string(),
+                                 "members": {member.to_string(): {"role": "editor", "deleted": false}}}));
         assert!(rules(&pending), "approved since");
     }
 

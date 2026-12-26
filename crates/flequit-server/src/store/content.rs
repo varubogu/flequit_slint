@@ -90,6 +90,8 @@ pub struct ContentStatus {
     pub items_behind: u64,
     /// 古い方式の本体が残っている置き場
     pub kept_copies: u64,
+    /// 予定表の配信。`sealed` へ切り替えると止まる
+    pub calendar_feeds: u64,
 }
 
 impl ContentStatus {
@@ -252,6 +254,7 @@ impl Store {
                 .filter(space_change::Column::Stage.eq(Stage::Switched.as_str()))
                 .count(&self.db)
                 .await?,
+            calendar_feeds: self.count_calendar_feeds().await?,
         };
         // 一覧の届いていない置き場は、だれも読めず、中身も無い
         let spaces = space::Entity::find()
@@ -382,6 +385,13 @@ impl Store {
             result.cleaned += 1;
         }
         self.forget_unused_key().await?;
+        let state = self.content().await?;
+        if result.kept == 0
+            && state.content == ContentMode::Sealed
+            && state.target == ContentMode::Sealed
+        {
+            self.forget_stopped_calendars().await?;
+        }
         Ok(result)
     }
 

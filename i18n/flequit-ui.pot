@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-12-26 03:25+0000\n"
+"POT-Creation-Date: 2026-12-26 06:59+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -812,6 +812,13 @@ msgstr ""
 
 #: crates/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
+msgid ""
+"The timezone of this device is unknown. Choose one in the date and time "
+"settings first."
+msgstr ""
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
 msgid "The server did not accept the request."
 msgstr ""
 
@@ -1451,10 +1458,12 @@ msgid "This device supports choosing any export folder."
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
 msgctxt "Settings"
 msgid "All tasks"
 msgstr ""
 
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
 #: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
 msgctxt "Settings"
 msgid "Search: {0}"
@@ -1485,6 +1494,7 @@ msgid "Up to date · events: {0}"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
 msgctxt "Settings"
 msgid "Use the current search for {0}"
 msgstr ""
@@ -1514,6 +1524,7 @@ msgid ""
 "are not included."
 msgstr ""
 
+#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
 #: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
 msgctxt "Settings"
 msgid ""
@@ -2197,6 +2208,151 @@ msgstr ""
 #: crates/flequit-ui/ui/views/settings/reminder-settings.slint
 msgctxt "Settings"
 msgid "Save reminder preset"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "No calendar app has fetched it yet"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Last fetched: {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid ""
+"Not handed out: the search names something that no longer exists. Use "
+"another search for this calendar."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "The server is still preparing it"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Not handed out: none of your projects is on the server."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Not handed out: the server cannot read your projects."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Some projects are missing: the server cannot read them."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Not handed out. Update the app to see why."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Make a new link for {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Calendar apps using the old link stop getting this calendar."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Replace the link"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Delete the link of {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Calendar links"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid ""
+"The sync server hands out the tasks a search finds at a secret link. "
+"Calendar apps, Google Calendar included, can subscribe to it, even while "
+"Flequit is not running."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid ""
+"Not available here: this server cannot read your tasks. Use the calendar "
+"export instead."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid ""
+"These links stop working soon: the people who run the server are changing it "
+"so that it cannot read your tasks."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Link for {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Copy the link into your calendar app now. It is not shown again."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Calendar link"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "I copied the link"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid ""
+"Anyone who has the link can read the titles and dates of these tasks, "
+"without logging in. Notes are not included."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid ""
+"The search box is empty, so a new link gets all tasks on the server. To "
+"choose tasks, search for them first."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "A new link gets the tasks of the current search: {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid ""
+"There are as many links as the server allows. Delete one to make another."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Name of the calendar link"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Make a calendar link"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/server-sync-settings.slint

@@ -203,6 +203,15 @@ export global Actions {
     // Stops writing the file. The file itself stays.
     callback remove-calendar-feed(string /* id */);
 
+    // --- Calendar links ---
+    // Has the sync server hand out the tasks of the current search.
+    callback add-server-calendar(string /* name */);
+    callback use-search-for-server-calendar(string /* id */);
+    // Makes a new link; the old one stops working.
+    callback rotate-server-calendar(string /* id */, string /* name */);
+    callback remove-server-calendar(string /* id */);
+    callback dismiss-server-calendar-link();
+
     // --- Project sharing ---
     // Picks a shared folder for an own project and shows its invite code.
     callback share-project(string /* project_id */);

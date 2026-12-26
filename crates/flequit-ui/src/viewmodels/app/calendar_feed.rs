@@ -19,11 +19,11 @@ use flequit_query::tasks::Library;
 use slint::{ComponentHandle, Model, ModelRc, VecModel, Weak};
 use tokio::runtime::Handle;
 
-use super::query::{settled_query, ui_lang};
+use super::query::{current_query, ui_lang};
 use super::{SharedState, report_error};
 use crate::adapters::datetime::DisplayTimezone;
 use crate::bindings::{Actions, AppWindow, CalendarFeedItem, CalendarFeedProblem, SettingsState};
-use crate::viewmodels::search::{EvalContext, Prepared, stored_text};
+use crate::viewmodels::search::{EvalContext, stored_text};
 use crate::viewmodels::settings::{CalendarFeed, SearchMemory};
 
 /// How often the files are brought up to date.
@@ -78,7 +78,7 @@ pub(super) fn bind(
         let context = context.clone();
         actions.on_add_calendar_feed(move |name| {
             let name = name.trim().to_string();
-            let query = match current_query(&context) {
+            let query = match current_query(&context.state) {
                 Some(query) if !name.is_empty() => query,
                 _ => return report_error(&context.weak, "input.validation-failed"),
             };
@@ -123,7 +123,7 @@ pub(super) fn bind(
     {
         let context = context.clone();
         actions.on_use_search_for_calendar_feed(move |id| {
-            let Some(query) = current_query(&context) else {
+            let Some(query) = current_query(&context.state) else {
                 return report_error(&context.weak, "input.validation-failed");
             };
             context.memory.set_calendar_feed_query(&id, query);
@@ -156,14 +156,6 @@ pub(super) fn bind(
             }
         }
     });
-}
-
-/// The search box's query in its stored form. `None` when a condition of it
-/// cannot be read, which would export tasks the user did not mean to.
-fn current_query(context: &Context) -> Option<String> {
-    let state = context.state.lock().expect("shared state poisoned");
-    let query = settled_query(&state);
-    Prepared::from_stored(&query, &state.search_index).map(|_| query)
 }
 
 fn eval_context(context: &Context) -> EvalContext {
@@ -310,7 +302,7 @@ mod tests {
     use flequit_model::models::task_projects::project::ProjectTree;
     use flequit_model::models::task_projects::task::TaskTree;
 
-    use super::super::query::build_index;
+    use super::super::query::{build_index, settled_query};
     use super::super::tests::{list_named, project_named, task_named};
     use super::*;
 

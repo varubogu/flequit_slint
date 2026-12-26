@@ -1,6 +1,6 @@
 # Web API 設計書
 
-Flequit の同期サーバ（認証、②の結び付け、端末の承認、置き場と荷の送受信、共有、読めない方式の鍵の受け渡し、方式の変更まで実装済み。更新の通知も実装済み。予定表は設計のみ）の API の一覧。同期の仕組みは [`../data/server-sync.md`](../data/server-sync.md)。
+Flequit の同期サーバ（認証、②の結び付け、端末の承認、置き場と荷の送受信、共有、読めない方式の鍵の受け渡し、方式の変更まで実装済み。更新の通知と予定表の配信も実装済み）の API の一覧。同期の仕組みは [`../data/server-sync.md`](../data/server-sync.md)。
 
 ## 1. 基本設計
 
@@ -53,6 +53,10 @@ Web ではリフレッシュトークンを `HttpOnly` のクッキーで受け�
 | `POST /v1/calendar-feeds/{id}/rotate` | トークンの再発行 | - | `url` |
 | `DELETE /v1/calendar-feeds/{id}` | 配信の失効 | - | - |
 | `GET /calendar/{token}.ics` | 配信（認証ヘッダー無し） | - | iCalendar |
+
+- `problem` は `condition`・`not_ready`・`no_projects`・`sealed`・`incomplete` のどれか。問題が無ければ付けない。意味と
+  配信の応答は [`../data/calendar-delivery.md`](../data/calendar-delivery.md) を参照
+- `created_at` と `last_fetched_at` は UNIX 時刻のミリ秒
 
 ## 3. 同期 API
 

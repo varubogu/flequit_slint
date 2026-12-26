@@ -1,6 +1,7 @@
 //! HTTP の API とログイン画面（`docs/ja/develop/design/api/api.md`）
 
 mod auth;
+mod calendar;
 mod error;
 mod events;
 mod members;
@@ -16,7 +17,7 @@ use axum::extract::{DefaultBodyLimit, FromRequest, Request, State};
 use axum::http::{HeaderValue, Method, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::Response;
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use flequit_sync::api::{SYNC_FORMAT, ServerInfo, Success};
 use serde::Serialize;
@@ -24,6 +25,7 @@ use serde::de::DeserializeOwned;
 use tokio::task::JoinHandle;
 use url::Url;
 
+use crate::calendar::Calendars;
 use crate::config::Registration;
 use crate::password::Passwords;
 use crate::store::{Store, StoreError};
@@ -49,6 +51,7 @@ struct Shared {
     tokens: AccessTokens,
     passwords: Passwords,
     connections: Arc<Connections>,
+    calendars: Calendars,
     delivery: JoinHandle<()>,
 }
 
@@ -74,6 +77,7 @@ pub async fn router(
     let app = App(Arc::new(Shared {
         tokens: AccessTokens::new(store.token_key().await?, &public_url),
         passwords: Passwords::new()?,
+        calendars: Calendars::new(store.clone()),
         store,
         public_url,
         registration,
@@ -149,30 +153,41 @@ pub async fn router(
             "/v1/spaces/{id}/member-requests/{user_id}/{root}",
             delete(members::remove_request),
         )
+        .route(
+            "/v1/calendar-feeds",
+            get(calendar::list).post(calendar::create),
+        )
+        .route(
+            "/v1/calendar-feeds/{id}",
+            put(calendar::change).delete(calendar::remove),
+        )
+        .route("/v1/calendar-feeds/{id}/rotate", post(calendar::rotate))
+        .route("/calendar/{file}", get(calendar::fetch))
         .fallback(async || ApiError::from(StoreError::NotFound))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
         .layer(middleware::from_fn(finish))
         .with_state(app))
 }
 
-/// 応答をどこにも残させず、要求を記録する。URL の `?` より後には秘密が入るので記録しない
+/// 応答をどこにも残させず、要求を記録する。URL の秘密（`?` より後と、予定表のトークン）は記録しない
 async fn finish(method: Method, uri: Uri, request: Request, next: Next) -> Response {
     let started = Instant::now();
     let mut response = next.run(request).await;
     let headers = response.headers_mut();
-    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers
+        .entry(header::CACHE_CONTROL)
+        .or_insert(HeaderValue::from_static("no-store"));
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
     );
     // パスワードの再設定の URL などを、ほかのサイトへ渡さない
-    headers.insert(
-        header::REFERRER_POLICY,
-        HeaderValue::from_static("same-origin"),
-    );
+    headers
+        .entry(header::REFERRER_POLICY)
+        .or_insert(HeaderValue::from_static("same-origin"));
     tracing::info!(
         %method,
-        path = uri.path(),
+        path = calendar::without_token(uri.path()),
         status = response.status().as_u16(),
         elapsed_ms = started.elapsed().as_millis() as u64,
     );

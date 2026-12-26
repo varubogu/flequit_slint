@@ -28,6 +28,7 @@ use super::entities::{
 use super::items::new_body;
 use super::notices::Topic;
 use super::principals::key_list;
+use super::readable::forget_assembled;
 use super::space_keys::{check_size, delete_keys, insert_wraps, previous_keys, recipients};
 use super::spaces::{check_writers, current_access, parse_access, role_in, write_access};
 use super::{Store, StoreError, StoredItem, from_db, lock_space, now_ms, to_db};
@@ -1055,6 +1056,8 @@ impl Store {
             .await?;
         write_access(txn, &list).await?;
         if work.target == ContentMode::Sealed {
+            // サーバが読める写しを残さない。戻したときは、荷からもう一度組み立てる
+            forget_assembled(txn, work.space).await?;
             // 前に封をしていたときの鍵が残っているかもしれない
             delete_keys(txn, work.space).await?;
             let owner = list.access.owner;

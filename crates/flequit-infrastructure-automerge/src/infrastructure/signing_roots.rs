@@ -7,13 +7,15 @@
 //!
 //! 設計: `docs/ja/develop/design/data/folder-sync.md`「メンバーの起点」
 
+use automerge::Automerge;
 use chrono::{DateTime, Utc};
 use flequit_model::types::id_types::UserId;
 use flequit_types::errors::repository_error::RepositoryError;
 use serde::{Deserialize, Serialize};
 
-use super::collection::Collection;
+use super::collection::{Collection, read_collection};
 use super::document::Document;
+use crate::errors::automerge_error::AutomergeError;
 
 /// ドキュメント直下のキー
 pub(crate) const SIGNING_ROOTS_KEY: &str = "signing_roots";
@@ -42,4 +44,9 @@ pub async fn write_signing_roots(
     entries: &[SigningRoot],
 ) -> Result<(), RepositoryError> {
     Ok(document.put_entries(&SIGNING_ROOTS, entries).await?)
+}
+
+/// メモリの中の文書にある起点
+pub fn signing_roots_in(doc: &Automerge) -> Result<Vec<SigningRoot>, AutomergeError> {
+    read_collection(doc, &SIGNING_ROOTS)
 }

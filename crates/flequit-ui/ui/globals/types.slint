@@ -666,6 +666,34 @@ export struct CalendarFeedItem {
     problem: CalendarFeedProblem,
 }
 
+// Why the server does not hand out a calendar, or leaves something out.
+export enum ServerCalendarProblem {
+    none,
+    // The search names something that no longer exists.
+    condition,
+    // The server has not put the projects together yet.
+    not-ready,
+    // None of the user's projects is on the server.
+    no-projects,
+    // The server cannot read the projects.
+    sealed,
+    // The server cannot read some of the projects.
+    incomplete,
+    // Something this version of the app does not know about.
+    unknown,
+}
+
+// A search whose tasks the sync server hands out as a calendar.
+export struct ServerCalendarItem {
+    id: string,
+    name: string,
+    // The search as the search box shows it; empty for every task.
+    query: string,
+    // When a calendar app last fetched it; empty when none has.
+    last-fetched: string,
+    problem: ServerCalendarProblem,
+}
+
 // Whether the people who run a sync server can read what is on it.
 export enum ServerContent { unknown, readable, sealed }
 

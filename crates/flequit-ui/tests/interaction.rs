@@ -23,10 +23,10 @@ use flequit_ui::bindings::{
     PendingDeviceItem, ProjectItem, QuarantineItem, QueryEdit, RecurrenceEnd,
     RecurrenceMonthlyMode, RecurrencePresetSetting, RecurrenceState, RecurrenceUnit,
     RecurrenceWeekOfMonth, ReminderItem, ReminderPresetSetting, ReminderUnit, ScheduleDay,
-    ScheduleEdge, ScheduleScale, SearchSuggestion, SearchSuggestionKind, ServerContent,
-    ServerProjectItem, SettingsCategory, SettingsState, SharedProjectItem, StatusFilterItem,
-    SubTaskItem, SyncProjectItem, TagItem, TagManagerStart, TaskItem, TaskListItem, TaskPriority,
-    TaskSort, TaskStatus, TaskView, Theme, ThemeMode,
+    ScheduleEdge, ScheduleScale, SearchSuggestion, SearchSuggestionKind, ServerCalendarItem,
+    ServerCalendarProblem, ServerContent, ServerProjectItem, SettingsCategory, SettingsState,
+    SharedProjectItem, StatusFilterItem, SubTaskItem, SyncProjectItem, TagItem, TagManagerStart,
+    TaskItem, TaskListItem, TaskPriority, TaskSort, TaskStatus, TaskView, Theme, ThemeMode,
 };
 use i_slint_backend_testing::ElementHandle;
 use slint::{Brush, Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -3810,6 +3810,88 @@ fn the_calendar_export_controls_reach_their_handlers() {
     assert_eq!(*calls.borrow(), ["search f1", "remove f1", "add Home"]);
 }
 
+/// A link reads without a login, so replacing one asks first and a new one
+/// stays on the screen until the user has it.
+fn the_calendar_link_controls_reach_their_handlers() {
+    let window = window_with_content();
+    let calls = Rc::new(RefCell::new(Vec::<String>::new()));
+    {
+        let actions = window.global::<Actions>();
+        let seen = Rc::clone(&calls);
+        actions.on_add_server_calendar(move |name| seen.borrow_mut().push(format!("add {name}")));
+        let seen = Rc::clone(&calls);
+        actions.on_use_search_for_server_calendar(move |id| {
+            seen.borrow_mut().push(format!("search {id}"))
+        });
+        let seen = Rc::clone(&calls);
+        actions.on_rotate_server_calendar(move |id, name| {
+            seen.borrow_mut().push(format!("rotate {id} {name}"))
+        });
+        let seen = Rc::clone(&calls);
+        actions.on_remove_server_calendar(move |id| seen.borrow_mut().push(format!("remove {id}")));
+        let seen = Rc::clone(&calls);
+        actions
+            .on_dismiss_server_calendar_link(move || seen.borrow_mut().push("dismiss".to_string()));
+    }
+    let settings = window.global::<SettingsState>();
+    settings.set_server_calendars(ModelRc::new(VecModel::from(vec![ServerCalendarItem {
+        id: "c1".into(),
+        name: "Work".into(),
+        query: "@Work".into(),
+        last_fetched: "".into(),
+        problem: ServerCalendarProblem::NoProjects,
+    }])));
+    settings.set_selected_category(SettingsCategory::DataSync);
+    settings.set_open(true);
+    settle();
+    assert!(
+        !activate(&window, "Delete the link of Work"),
+        "there are no links without a server"
+    );
+
+    settings.set_server_url("https://sync.example/".into());
+    settings.set_server_content(ServerContent::Readable);
+    settings.set_server_calendar_link("https://sync.example/calendar/x.ics".into());
+    settle();
+    scroll_settings_to(&window, "Delete the link of Work");
+    assert!(activate(&window, "Use the current search for Work"));
+    assert!(activate(&window, "Make a new link for Work"));
+    settle();
+    assert_eq!(calls.borrow().len(), 1, "replacing a link asks first");
+    assert!(activate(&window, "Replace the link"));
+    settle();
+    assert!(activate(&window, "Delete the link of Work"));
+
+    scroll_settings_to(&window, "Make a calendar link");
+    assert!(activate(&window, "I copied the link"));
+    activate(&window, "Make a calendar link");
+    assert_eq!(calls.borrow().len(), 4, "a link needs a name");
+    set_value(&window, "Name of the calendar link", "Home");
+    settings.set_server_calendars_full(true);
+    settle();
+    activate(&window, "Make a calendar link");
+    assert_eq!(calls.borrow().len(), 4, "the server allows no more");
+    settings.set_server_calendars_full(false);
+    settle();
+    scroll_settings_to(&window, "Make a calendar link");
+    assert!(activate(&window, "Make a calendar link"));
+    assert_eq!(
+        *calls.borrow(),
+        [
+            "search c1",
+            "rotate c1 Work",
+            "remove c1",
+            "dismiss",
+            "add Home"
+        ]
+    );
+
+    // A server that cannot read the tasks makes none.
+    settings.set_server_content(ServerContent::Sealed);
+    settle();
+    assert!(!activate(&window, "Make a calendar link"));
+}
+
 fn the_project_sharing_controls_reach_their_handlers() {
     let window = window_with_content();
     let calls = Rc::new(RefCell::new(Vec::<String>::new()));
@@ -4583,6 +4665,7 @@ fn the_shell_responds_to_user_actions() {
     the_project_sharing_controls_reach_their_handlers();
     sharing_through_the_server_reaches_its_handlers();
     the_calendar_export_controls_reach_their_handlers();
+    the_calendar_link_controls_reach_their_handlers();
     the_data_sync_settings_reach_their_handlers();
     recurrence_presets_reach_their_handlers();
     the_font_picker_lists_what_the_platform_reported();

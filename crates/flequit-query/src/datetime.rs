@@ -36,6 +36,15 @@ impl DisplayTimezone {
             value => Tz::from_str(value).map_or(Self::System, Self::Named),
         }
     }
+
+    /// A timezone by its name. `None` for the system's own and for names
+    /// nothing is known about: elsewhere they would mean another timezone.
+    pub fn named(value: &str) -> Option<Self> {
+        match Self::from_setting(value) {
+            Self::System => None,
+            timezone => Some(timezone),
+        }
+    }
 }
 
 /// Splits a UTC instant into the calendar fields of the display timezone.

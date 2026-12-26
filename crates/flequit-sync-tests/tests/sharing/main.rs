@@ -1,5 +1,6 @@
 //! 本物のサーバと、別々の人の端末での、プロジェクトの共有のテスト
 
+mod calendars;
 mod changing_modes;
 #[path = "../two_devices/support.rs"]
 #[allow(dead_code)]
@@ -534,6 +535,9 @@ async fn a_project_shared_through_a_folder_moves_to_the_server(content: ContentM
     ann.sync().await;
     bob.sync().await;
     assert_eq!(name_of(&bob, &project).await, "Now on the server");
+    if content == ContentMode::Readable {
+        calendars::shows_a_task_of(&server, &bob, &project).await;
+    }
 }
 
 /// ほかの人が勝手に作った置き場には、何も送らない

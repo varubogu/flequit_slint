@@ -15,7 +15,7 @@ pub mod lexer;
 pub mod normalize;
 pub mod parser;
 pub mod resolve;
-mod stored;
+pub mod stored;
 pub mod vocabulary;
 
 pub use stored::{settle, stored_text};

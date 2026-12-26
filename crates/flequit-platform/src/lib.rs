@@ -96,6 +96,12 @@ pub trait Platform: Send + Sync {
         Err(PlatformError::Unsupported("credential store"))
     }
 
+    /// The IANA name of the system's timezone, such as `Asia/Tokyo`; `None`
+    /// when the system does not tell.
+    fn timezone_name(&self) -> Option<String> {
+        iana_time_zone::get_timezone().ok()
+    }
+
     /// Font families installed on the system, sorted and deduplicated.
     ///
     /// Enumerating them touches the filesystem, so callers must treat this as

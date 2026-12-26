@@ -2968,6 +2968,136 @@ msgctxt "Settings"
 msgid "Choose a folder and export"
 msgstr "フォルダを選んで書き出す"
 
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "No calendar app has fetched it yet"
+msgstr "まだどのカレンダーアプリも取りに来ていません"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Last fetched: {0}"
+msgstr "最後に取りに来た日時: {0}"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Not handed out: the search names something that no longer exists. Use another search for this calendar."
+msgstr "配信を止めています。検索条件が、もう無いものを指しています。別の検索をこのカレンダーに使ってください。"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "The server is still preparing it"
+msgstr "サーバが準備しています"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Not handed out: none of your projects is on the server."
+msgstr "配信を止めています。サーバに載っているプロジェクトがありません。"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Not handed out: the server cannot read your projects."
+msgstr "配信を止めています。サーバがプロジェクトの中身を読めません。"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Some projects are missing: the server cannot read them."
+msgstr "サーバが中身を読めないプロジェクトの分が欠けています。"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Not handed out. Update the app to see why."
+msgstr "配信を止めています。理由を見るにはアプリを更新してください。"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Make a new link for {0}"
+msgstr "{0} のリンクを作り直す"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Calendar apps using the old link stop getting this calendar."
+msgstr "前のリンクを使っているカレンダーアプリには、このカレンダーが届かなくなります。"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Replace the link"
+msgstr "リンクを作り直す"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Delete the link of {0}"
+msgstr "{0} のリンクを削除"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Calendar links"
+msgstr "カレンダーのリンク"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "The sync server hands out the tasks a search finds at a secret link. Calendar apps, Google Calendar included, can subscribe to it, even while Flequit is not running."
+msgstr "検索で見つかるタスクを、同期サーバが秘密のリンクで配信します。Google カレンダーなどのカレンダーアプリで購読でき、Flequit を起動していない間も届きます。"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Not available here: this server cannot read your tasks. Use the calendar export instead."
+msgstr "このサーバはタスクの中身を読めないため、使えません。代わりにカレンダーの書き出しを使ってください。"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "These links stop working soon: the people who run the server are changing it so that it cannot read your tasks."
+msgstr "これらのリンクはまもなく使えなくなります。サーバの運営者が、サーバがタスクの中身を読めない方式に変えています。"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Link for {0}"
+msgstr "{0} のリンク"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Copy the link into your calendar app now. It is not shown again."
+msgstr "今、カレンダーアプリにコピーしてください。もう一度は表示されません。"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Calendar link"
+msgstr "カレンダーのリンク"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "I copied the link"
+msgstr "リンクをコピーした"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Anyone who has the link can read the titles and dates of these tasks, without logging in. Notes are not included."
+msgstr "リンクを知っている人はだれでも、ログインせずにこれらのタスクのタイトルと日時を読めます。メモは含みません。"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "The search box is empty, so a new link gets all tasks on the server. To choose tasks, search for them first."
+msgstr "検索欄が空なので、新しいリンクはサーバにあるすべてのタスクを配信します。タスクを選ぶには、先に検索してください。"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "A new link gets the tasks of the current search: {0}"
+msgstr "新しいリンクは今の検索のタスクを配信します: {0}"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "There are as many links as the server allows. Delete one to make another."
+msgstr "リンクの数がサーバの上限に達しています。新しく作るには、どれかを削除してください。"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Name of the calendar link"
+msgstr "カレンダーのリンクの名前"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Make a calendar link"
+msgstr "カレンダーのリンクを作る"
+
 #: crates/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
 msgid "This server address cannot be used. It has to start with https://."
@@ -2997,6 +3127,11 @@ msgstr "このアカウントは、この端末に登録された別のユーザ
 msgctxt "Error"
 msgid "The server did not accept the request."
 msgstr "サーバが要求を受け付けませんでした。"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "The timezone of this device is unknown. Choose one in the date and time settings first."
+msgstr "この端末のタイムゾーンが分かりません。先に日付と時刻の設定で選んでください。"
 
 #: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"

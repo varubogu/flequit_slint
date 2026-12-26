@@ -5,10 +5,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use flequit_sync::api::{
-    AccessLists, AddKeyWraps, Added, AskForApproval, AskToJoin, Challenge, CreateSpace,
-    CreatedSpace, DeviceRequests, Done, Failure, Keys, LinkRequest, Me, MemberRequests, ModeChange,
-    ModeChangeStep, PushItems, PushResults, PutAccess, ReceivedItems, RevokeRequest, SYNC_FORMAT,
-    ServerInfo, SpaceKeys, Success, SyncStatus, TokenRequest, Tokens,
+    AccessLists, AddKeyWraps, Added, AskForApproval, AskToJoin, CalendarFeedSettings,
+    CalendarFeedUrl, CalendarFeeds, Challenge, CreateSpace, CreatedSpace, DeviceRequests, Done,
+    Failure, Keys, LinkRequest, Me, MemberRequests, ModeChange, ModeChangeStep, NewCalendarFeed,
+    PushItems, PushResults, PutAccess, ReceivedItems, RevokeRequest, SYNC_FORMAT, ServerInfo,
+    SpaceKeys, Success, SyncStatus, TokenRequest, Tokens,
 };
 use flequit_sync::{Principal, SpaceId};
 use serde::Serialize;
@@ -83,6 +84,7 @@ pub struct Client {
 enum Method<B> {
     Get,
     Post(B),
+    Put(B),
     Delete,
 }
 
@@ -360,6 +362,42 @@ impl Client {
         self.post(&keys_path(person), Some(token), keys).await
     }
 
+    pub async fn calendar_feeds(&self, token: &str) -> Result<CalendarFeeds, RemoteError> {
+        self.get("v1/calendar-feeds", Some(token)).await
+    }
+
+    pub async fn create_calendar_feed(
+        &self,
+        token: &str,
+        settings: CalendarFeedSettings,
+    ) -> Result<NewCalendarFeed, RemoteError> {
+        self.post("v1/calendar-feeds", Some(token), settings).await
+    }
+
+    pub async fn change_calendar_feed(
+        &self,
+        token: &str,
+        id: Uuid,
+        settings: CalendarFeedSettings,
+    ) -> Result<(), RemoteError> {
+        let path = format!("v1/calendar-feeds/{id}");
+        let _: Done = self.call(Method::Put(settings), &path, Some(token)).await?;
+        Ok(())
+    }
+
+    pub async fn rotate_calendar_feed(
+        &self,
+        token: &str,
+        id: Uuid,
+    ) -> Result<CalendarFeedUrl, RemoteError> {
+        let path = format!("v1/calendar-feeds/{id}/rotate");
+        self.post(&path, Some(token), Done {}).await
+    }
+
+    pub async fn delete_calendar_feed(&self, token: &str, id: Uuid) -> Result<(), RemoteError> {
+        self.delete(&format!("v1/calendar-feeds/{id}"), token).await
+    }
+
     async fn get<T: DeserializeOwned + Send + 'static>(
         &self,
         path: &str,
@@ -413,13 +451,12 @@ fn send<B: Serialize, T: DeserializeOwned>(
     let response = match method {
         Method::Get => with_token(agent.get(url), authorization).call(),
         Method::Delete => with_token(agent.delete(url), authorization).call(),
-        Method::Post(body) => {
-            let body = serde_json::to_vec(&body)
-                .map_err(|e| RemoteError::Unexpected(format!("request: {e}")))?;
-            with_token(agent.post(url), authorization)
-                .content_type("application/json")
-                .send(&body[..])
-        }
+        Method::Post(body) => with_token(agent.post(url), authorization)
+            .content_type("application/json")
+            .send(&json(&body)?[..]),
+        Method::Put(body) => with_token(agent.put(url), authorization)
+            .content_type("application/json")
+            .send(&json(&body)?[..]),
     };
     let mut response = response.map_err(|e| RemoteError::Unreachable(e.to_string()))?;
     let status = response.status().as_u16();
@@ -436,6 +473,10 @@ fn send<B: Serialize, T: DeserializeOwned>(
             .map_err(|e| RemoteError::Unexpected(e.to_string()));
     }
     Err(failure(status, &text))
+}
+
+fn json(body: &impl Serialize) -> Result<Vec<u8>, RemoteError> {
+    serde_json::to_vec(body).map_err(|e| RemoteError::Unexpected(format!("request: {e}")))
 }
 
 fn with_token<B>(

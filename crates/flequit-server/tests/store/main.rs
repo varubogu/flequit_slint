@@ -3,6 +3,7 @@
 //! PostgreSQL の分は、feature `postgres` を付けて `FLEQUIT_TEST_POSTGRES_URL` を渡したときだけ走る
 //! （`./scripts/test-server-postgres.sh`）。それ以外では「ignored」と表示される。
 
+mod calendars;
 #[macro_use]
 mod support;
 
@@ -21,6 +22,11 @@ use flequit_sync::{
 };
 use sea_orm::{ConnectionTrait, Database, Statement};
 
+use calendars::{
+    a_document_continues_from_its_copy, a_document_of_another_project_is_not_read,
+    calendar_settings_are_checked_and_belong_to_one_person,
+    changes_wait_for_the_approval_of_their_author, nothing_in_the_database_gives_a_calendar_away,
+};
 use support::{DOC, Person, TestDatabase, Writer, all_items, push, shared_space};
 
 on_both_databases!(
@@ -48,6 +54,11 @@ on_both_databases!(
     readers_never_miss_an_item_while_others_write,
     the_store_opens_only_with_its_key,
     a_restored_store_gets_a_new_identity,
+    calendar_settings_are_checked_and_belong_to_one_person,
+    nothing_in_the_database_gives_a_calendar_away,
+    a_document_continues_from_its_copy,
+    changes_wait_for_the_approval_of_their_author,
+    a_document_of_another_project_is_not_read,
 );
 
 async fn items_come_back_in_order_and_unchanged(database: &TestDatabase) {

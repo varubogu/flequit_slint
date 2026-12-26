@@ -1163,6 +1163,14 @@ fn publish_counts(window: &AppWindow, rows: &[Row<'_>], context: &EvalContext) {
     }
 }
 
+/// The search box's query in its stored form. `None` when a condition of it
+/// cannot be read, which would find tasks the user did not mean.
+pub(super) fn current_query(state: &Mutex<SharedState>) -> Option<String> {
+    let state = state.lock().expect("shared state poisoned");
+    let query = settled_query(&state);
+    Prepared::from_stored(&query, &state.search_index).map(|_| query)
+}
+
 #[cfg(test)]
 mod tests {
     use chrono::TimeZone;
