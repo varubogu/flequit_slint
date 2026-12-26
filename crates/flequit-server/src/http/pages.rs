@@ -1,6 +1,7 @@
 //! ブラウザで開くログイン画面
 //!
-//! スクリプトもクッキーも使わない。端末から受け取った値はフォームの隠し項目で持ち回り、送られるたびに確かめ直す。
+//! 端末から受け取った値はフォームの隠し項目で持ち回り、送られるたびに確かめ直す。パスワードでのログインには
+//! スクリプトもクッキーも要らない。クッキーは外部の ID プロバイダとパスキーでだけ、スクリプトはパスキーでだけ使う。
 
 use std::fmt::Write;
 
@@ -13,7 +14,8 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 use uuid::Uuid;
 
-use super::{App, Shared};
+use super::text::Text;
+use super::{App, Shared, account, external, passkeys};
 use crate::config::Registration;
 use crate::password;
 use crate::store::{AuthorizationGrant, StoreError, normalize_email};
@@ -38,7 +40,7 @@ pub struct Authorization {
 
 impl Authorization {
     /// 正しければ、コードを渡す先を返す。違うときは、どこへも戻さずに画面で断る
-    fn redirect(&self) -> Option<Url> {
+    pub fn redirect(&self) -> Option<Url> {
         let is_challenge = self.code_challenge_method == "S256"
             && self.code_challenge.len() == 43
             && self
@@ -75,22 +77,14 @@ impl Authorization {
     }
 
     fn hidden_fields(&self) -> String {
-        let mut html = String::new();
-        for (name, value) in [
+        hidden(&[
             ("redirect_uri", self.redirect_uri.as_str()),
             ("state", &self.state),
             ("code_challenge", &self.code_challenge),
             ("code_challenge_method", &self.code_challenge_method),
             ("device_id", &self.device_id.to_string()),
             ("device_name", &self.device_name),
-        ] {
-            let _ = write!(
-                html,
-                r#"<input type="hidden" name="{name}" value="{}">"#,
-                escape(value)
-            );
-        }
-        html
+        ])
     }
 
     /// 同じ値のまま `path` の画面へ移るリンク
@@ -107,6 +101,74 @@ impl Authorization {
     }
 }
 
+fn hidden(fields: &[(&str, &str)]) -> String {
+    let mut html = String::new();
+    for (name, value) in fields {
+        let _ = write!(
+            html,
+            r#"<input type="hidden" name="{name}" value="{}">"#,
+            escape(value)
+        );
+    }
+    html
+}
+
+/// ログインした後に進む所
+#[derive(Clone, Serialize, Deserialize)]
+pub enum Destination {
+    /// 認可コードを持ってアプリへ戻る
+    App(Authorization),
+    /// アカウントのページ
+    Account,
+}
+
+/// フォームの隠し項目にした [`Destination`]
+#[derive(Deserialize)]
+pub struct DestinationFields {
+    #[serde(default)]
+    destination: String,
+    #[serde(flatten)]
+    authorization: Option<Authorization>,
+}
+
+impl DestinationFields {
+    /// 正しくなければ `None`。画面で断る
+    pub fn read(self) -> Option<Destination> {
+        match (&*self.destination, self.authorization) {
+            ("account", None) => Some(Destination::Account),
+            ("", Some(authorization)) if authorization.redirect().is_some() => {
+                Some(Destination::App(authorization))
+            }
+            _ => None,
+        }
+    }
+}
+
+impl Destination {
+    pub fn hidden_fields(&self) -> String {
+        match self {
+            Self::App(authorization) => authorization.hidden_fields(),
+            Self::Account => hidden(&[("destination", "account")]),
+        }
+    }
+
+    /// ログインし終えた人を送り出す
+    pub async fn arrive(&self, app: &Shared, account: Uuid) -> Result<Response, StoreError> {
+        match self {
+            Self::App(authorization) => {
+                // 預けている間に変わることは無いが、確かめた先にだけ戻す
+                let redirect = authorization
+                    .redirect()
+                    .ok_or_else(|| StoreError::Corrupt("a login leads nowhere".into()))?;
+                let grant = authorization.grant(account);
+                let code = app.store.create_authorization_code(&grant).await?;
+                Ok(return_to_app(redirect, &code, &authorization.state))
+            }
+            Self::Account => account::open(app, account).await,
+        }
+    }
+}
+
 pub async fn login_form(
     State(App(app)): State<App>,
     headers: HeaderMap,
@@ -115,7 +177,7 @@ pub async fn login_form(
     let text = Text::of(&headers);
     match query {
         Ok(Query(authorization)) if authorization.redirect().is_some() => {
-            login_page(text, &app, &authorization, "", None)
+            login_page(text, &app, &Destination::App(authorization), "", None)
         }
         _ => refused(text),
     }
@@ -126,7 +188,7 @@ pub struct LoginFields {
     email: String,
     password: String,
     #[serde(flatten)]
-    authorization: Authorization,
+    destination: DestinationFields,
 }
 
 pub async fn login(
@@ -138,7 +200,11 @@ pub async fn login(
     let Some(fields) = accept(&app, &headers, form) else {
         return refused(text);
     };
-    let Some(redirect) = fields.authorization.redirect() else {
+    let Some(destination) = fields
+        .destination
+        .read()
+        .filter(|_| app.login.has_passwords)
+    else {
         return refused(text);
     };
     let outcome = async {
@@ -157,21 +223,21 @@ pub async fn login(
             .filter(|_| is_right)
             .ok_or(StoreError::BadCredentials)?;
         app.store.clear_attempts(&email).await?;
-        app.store
-            .create_authorization_code(&fields.authorization.grant(account.id))
-            .await
+        destination.arrive(&app, account.id).await
     }
     .await;
     match outcome {
-        Ok(code) => return_to_app(redirect, &code, &fields.authorization.state),
-        Err(error) => login_page(
-            text,
-            &app,
-            &fields.authorization,
-            &fields.email,
-            Some(error),
-        ),
+        Ok(response) => response,
+        Err(error) => {
+            let message = describe(text, error, text.wrong_login);
+            login_page(text, &app, &destination, &fields.email, Some(message))
+        }
     }
+}
+
+/// メールアドレスとパスワードで登録できる
+fn can_register(app: &Shared) -> bool {
+    app.login.has_passwords && app.login.registration != Registration::Closed
 }
 
 pub async fn register_form(
@@ -181,9 +247,7 @@ pub async fn register_form(
 ) -> Response {
     let text = Text::of(&headers);
     match query {
-        Ok(Query(authorization))
-            if authorization.redirect().is_some() && app.registration != Registration::Closed =>
-        {
+        Ok(Query(authorization)) if authorization.redirect().is_some() && can_register(&app) => {
             register_page(text, &app, &authorization, "", "", None)
         }
         _ => refused(text),
@@ -212,7 +276,10 @@ pub async fn register(
     let Some(redirect) = fields.authorization.redirect() else {
         return refused(text);
     };
-    let invite = match app.registration {
+    if !can_register(&app) {
+        return refused(text);
+    }
+    let invite = match app.login.registration {
         Registration::Closed => return refused(text),
         Registration::Open => None,
         Registration::Invite => Some(fields.invite.trim()),
@@ -238,7 +305,7 @@ pub async fn register(
             &fields.authorization,
             &fields.email,
             &fields.invite,
-            Some(error),
+            Some(describe(text, error, text.wrong_invite)),
         ),
     }
 }
@@ -249,13 +316,14 @@ pub struct ResetQuery {
 }
 
 pub async fn reset_form(
+    State(App(app)): State<App>,
     headers: HeaderMap,
     query: Result<Query<ResetQuery>, QueryRejection>,
 ) -> Response {
     let text = Text::of(&headers);
     match query {
-        Ok(Query(query)) => reset_page(text, &query.token, None),
-        Err(_) => refused(text),
+        Ok(Query(query)) if app.login.has_passwords => reset_page(text, &query.token, None),
+        _ => refused(text),
     }
 }
 
@@ -271,7 +339,7 @@ pub async fn reset(
     form: Result<Form<ResetFields>, FormRejection>,
 ) -> Response {
     let text = Text::of(&headers);
-    let Some(fields) = accept(&app, &headers, form) else {
+    let Some(fields) = accept(&app, &headers, form).filter(|_| app.login.has_passwords) else {
         return refused(text);
     };
     let outcome = async {
@@ -289,12 +357,19 @@ pub async fn reset(
             text.reset_title,
             &format!("<p>{}</p>", text.reset_done),
         ),
-        Err(error) => reset_page(text, &fields.token, Some(error)),
+        Err(error) => {
+            let message = describe(text, error, text.wrong_reset);
+            reset_page(text, &fields.token, Some(message))
+        }
     }
 }
 
 /// 自分の画面から送られたフォームだけを受け取る
-fn accept<T>(app: &Shared, headers: &HeaderMap, form: Result<Form<T>, FormRejection>) -> Option<T> {
+pub fn accept<T>(
+    app: &Shared,
+    headers: &HeaderMap,
+    form: Result<Form<T>, FormRejection>,
+) -> Option<T> {
     let is_ours = headers
         .get(header::ORIGIN)
         .is_none_or(|origin| *origin == app.public_url.origin().ascii_serialization());
@@ -309,35 +384,65 @@ fn return_to_app(mut redirect: Url, code: &str, state: &str) -> Response {
     Redirect::to(redirect.as_str()).into_response()
 }
 
-fn login_page(
+/// 画面に出す失敗。状態と、文
+pub type Problem = (StatusCode, String);
+
+pub fn login_page(
     text: &Text,
     app: &Shared,
-    authorization: &Authorization,
+    destination: &Destination,
     email: &str,
-    error: Option<StoreError>,
+    problem: Option<Problem>,
 ) -> Response {
-    let (status, message) = describe(text, error, text.wrong_login);
-    let register = match app.registration {
-        Registration::Closed => String::new(),
-        _ => format!(
+    let (status, message) = alert(problem);
+    let hidden = destination.hidden_fields();
+    let mut ways = external::buttons(text, app, &hidden);
+    let passkey = passkeys::login_button(text, app, &hidden);
+    ways.push_str(&passkey);
+    let password = match app.login.has_passwords {
+        true => format!(
+            r#"{or}<form method="post" action="/v1/auth/authorize">{hidden}
+<label>{email_label}<input type="email" name="email" value="{email}" autocomplete="username" required autofocus></label>
+<label>{password_label}<input type="password" name="password" autocomplete="current-password" required></label>
+<button>{submit}</button></form>"#,
+            or = divider(text, &ways),
+            email_label = text.email,
+            email = escape(email),
+            password_label = text.password,
+            submit = text.login,
+        ),
+        false => String::new(),
+    };
+    let register = match destination {
+        Destination::App(authorization) if can_register(app) => format!(
             r#"<p><a href="{}">{}</a></p>"#,
             authorization.link("/v1/auth/register"),
             text.go_register
         ),
+        _ => String::new(),
     };
-    let body = format!(
-        r#"{message}<form method="post" action="/v1/auth/authorize">{hidden}
-<label>{email_label}<input type="email" name="email" value="{email}" autocomplete="username" required autofocus></label>
-<label>{password_label}<input type="password" name="password" autocomplete="current-password" required></label>
-<button>{submit}</button></form>{register}<p class="note">{forgot}</p>"#,
-        hidden = authorization.hidden_fields(),
-        email_label = text.email,
-        email = escape(email),
-        password_label = text.password,
-        submit = text.login,
-        forgot = text.forgot,
-    );
-    page(status, text, text.login, &body)
+    let forgot = match app.login.has_passwords {
+        true => format!(r#"<p class="note">{}</p>"#, text.forgot),
+        false => String::new(),
+    };
+    let intro = match destination {
+        Destination::App(_) => String::new(),
+        Destination::Account => format!("<p>{}</p>", text.account_note),
+    };
+    let body = format!("{intro}{message}{ways}{password}{register}{forgot}");
+    if passkey.is_empty() {
+        page(status, text, text.login, &body)
+    } else {
+        page_with_passkeys(app, status, text, text.login, &body)
+    }
+}
+
+/// パスワードの上に、ほかの方法が並ぶときの区切り
+fn divider(text: &Text, ways: &str) -> String {
+    match ways {
+        "" => String::new(),
+        _ => format!(r#"<p class="or">{}</p>"#, text.or),
+    }
 }
 
 fn register_page(
@@ -346,15 +451,11 @@ fn register_page(
     authorization: &Authorization,
     email: &str,
     invite: &str,
-    error: Option<StoreError>,
+    problem: Option<Problem>,
 ) -> Response {
-    let (status, message) = describe(text, error, text.wrong_invite);
-    let invite = match app.registration {
-        Registration::Invite => format!(
-            r#"<label>{}<input type="text" name="invite" value="{}" autocomplete="off" required></label>"#,
-            text.invite,
-            escape(invite)
-        ),
+    let (status, message) = alert(problem);
+    let invite = match app.login.registration {
+        Registration::Invite => invite_field(text, invite),
         _ => String::new(),
     };
     let body = format!(
@@ -373,8 +474,16 @@ fn register_page(
     page(status, text, text.register, &body)
 }
 
-fn reset_page(text: &Text, token: &str, error: Option<StoreError>) -> Response {
-    let (status, message) = describe(text, error, text.wrong_reset);
+pub fn invite_field(text: &Text, invite: &str) -> String {
+    format!(
+        r#"<label>{}<input type="text" name="invite" value="{}" autocomplete="off" required></label>"#,
+        text.invite,
+        escape(invite)
+    )
+}
+
+fn reset_page(text: &Text, token: &str, problem: Option<Problem>) -> Response {
+    let (status, message) = alert(problem);
     let body = format!(
         r#"{message}<form method="post" action="/v1/auth/reset-password">
 <input type="hidden" name="token" value="{token}">
@@ -387,7 +496,7 @@ fn reset_page(text: &Text, token: &str, error: Option<StoreError>) -> Response {
     page(status, text, text.reset_title, &body)
 }
 
-fn new_password_field(text: &Text, label: &str) -> String {
+pub fn new_password_field(text: &Text, label: &str) -> String {
     format!(
         r#"<label>{label}<input type="password" name="password" autocomplete="new-password" minlength="{}" maxlength="{}" required></label><p class="note">{}</p>"#,
         password::MIN_LENGTH,
@@ -397,14 +506,12 @@ fn new_password_field(text: &Text, label: &str) -> String {
 }
 
 /// 失敗を画面の言葉にする。`credentials` は、入力した値が違うときの文
-fn describe(text: &Text, error: Option<StoreError>, credentials: &str) -> (StatusCode, String) {
-    let Some(error) = error else {
-        return (StatusCode::OK, String::new());
-    };
-    let (status, message) = match error {
+pub fn describe(text: &Text, error: StoreError, credentials: &str) -> Problem {
+    match error {
         StoreError::BadCredentials => (StatusCode::UNAUTHORIZED, credentials.to_string()),
         StoreError::Invalid(message) => (StatusCode::BAD_REQUEST, message),
-        StoreError::AlreadyInUse(_) => (StatusCode::CONFLICT, text.email_taken.to_string()),
+        StoreError::AlreadyInUse("email") => (StatusCode::CONFLICT, text.email_taken.to_string()),
+        StoreError::AlreadyInUse(_) => (StatusCode::CONFLICT, text.login_taken.to_string()),
         StoreError::TooManyAttempts(wait) => (
             StatusCode::TOO_MANY_REQUESTS,
             text.wait
@@ -417,14 +524,21 @@ fn describe(text: &Text, error: Option<StoreError>, credentials: &str) -> (Statu
                 text.server_error.to_string(),
             )
         }
-    };
-    (
-        status,
-        format!(r#"<p class="error" role="alert">{}</p>"#, escape(&message)),
-    )
+    }
 }
 
-fn refused(text: &Text) -> Response {
+/// 画面の状態と、失敗の文の囲み
+pub fn alert(problem: Option<Problem>) -> (StatusCode, String) {
+    match problem {
+        None => (StatusCode::OK, String::new()),
+        Some((status, message)) => (
+            status,
+            format!(r#"<p class="error" role="alert">{}</p>"#, escape(&message)),
+        ),
+    }
+}
+
+pub fn refused(text: &Text) -> Response {
     page(
         StatusCode::BAD_REQUEST,
         text,
@@ -440,26 +554,61 @@ h1{font-size:1.4rem}\
 label{display:block;margin-top:1rem}\
 input{display:block;box-sizing:border-box;width:100%;font:inherit;padding:.5rem;margin-top:.25rem}\
 button{font:inherit;width:100%;padding:.6rem;margin-top:1.5rem}\
+.or{text-align:center;margin:1.5rem 0 0}\
+ul{list-style:none;padding:0}\
+li{display:flex;gap:1rem;align-items:center;justify-content:space-between;margin-top:.5rem;overflow-wrap:anywhere}\
+li form{flex:none}li button{width:auto;margin:0;padding:.3rem .8rem}\
+h2{font-size:1.1rem;margin-top:2rem}\
 .note{font-size:.85rem;opacity:.75}\
 .error{border-left:4px solid #c62828;padding-left:.75rem}";
 
-fn page(status: StatusCode, text: &Text, title: &str, body: &str) -> Response {
+pub fn page(status: StatusCode, text: &Text, title: &str, body: &str) -> Response {
+    render(status, text, title, body, "", "")
+}
+
+/// パスキーのスクリプト 1 つだけを動かせる画面
+pub fn page_with_passkeys(
+    app: &Shared,
+    status: StatusCode,
+    text: &Text,
+    title: &str,
+    body: &str,
+) -> Response {
+    let script = format!("{}{}", app.public_url, passkeys::SCRIPT_PATH);
+    let policy = format!("; script-src {script}; connect-src 'self'");
+    let tag = format!(
+        r#"<script src="/{}" defer></script>"#,
+        passkeys::SCRIPT_PATH
+    );
+    render(status, text, title, body, &policy, &tag)
+}
+
+fn render(
+    status: StatusCode,
+    text: &Text,
+    title: &str,
+    body: &str,
+    extra_policy: &str,
+    script: &str,
+) -> Response {
     let html = format!(
-        r#"<!DOCTYPE html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{title} - Flequit</title><style>{STYLE}</style></head><body><h1>{title}</h1>{body}</body></html>"#,
+        r#"<!DOCTYPE html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{title} - Flequit</title><style>{STYLE}</style>{script}</head><body><h1>{title}</h1>{body}</body></html>"#,
         lang = text.lang
     );
-    let mut response = (status, Html(html)).into_response();
     // `form-action` は指定しない。送信の後に端末（ループバック）へ戻るのを止めるブラウザがあるため
-    response.headers_mut().insert(
-        header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static(
-            "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
-        ),
+    let policy = format!(
+        "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'{extra_policy}"
     );
+    let mut response = (status, Html(html)).into_response();
+    if let Ok(policy) = HeaderValue::from_str(&policy) {
+        response
+            .headers_mut()
+            .insert(header::CONTENT_SECURITY_POLICY, policy);
+    }
     response
 }
 
-fn escape(value: &str) -> String {
+pub fn escape(value: &str) -> String {
     let mut escaped = String::with_capacity(value.len());
     for c in value.chars() {
         match c {
@@ -473,96 +622,6 @@ fn escape(value: &str) -> String {
     }
     escaped
 }
-
-/// 画面の言葉
-struct Text {
-    lang: &'static str,
-    login: &'static str,
-    register: &'static str,
-    email: &'static str,
-    password: &'static str,
-    new_password: &'static str,
-    invite: &'static str,
-    go_register: &'static str,
-    go_login: &'static str,
-    forgot: &'static str,
-    password_hint: &'static str,
-    email_malformed: &'static str,
-    email_taken: &'static str,
-    wrong_login: &'static str,
-    wrong_invite: &'static str,
-    wrong_reset: &'static str,
-    wait: &'static str,
-    server_error: &'static str,
-    reset_title: &'static str,
-    reset_submit: &'static str,
-    reset_done: &'static str,
-    refused_title: &'static str,
-    refused: &'static str,
-}
-
-impl Text {
-    /// ブラウザが最初に挙げた言語が日本語なら日本語、ほかは英語
-    fn of(headers: &HeaderMap) -> &'static Self {
-        let is_japanese = headers
-            .get(header::ACCEPT_LANGUAGE)
-            .and_then(|value| value.to_str().ok())
-            .is_some_and(|value| value.trim_start().to_lowercase().starts_with("ja"));
-        if is_japanese { &JA } else { &EN }
-    }
-}
-
-static JA: Text = Text {
-    lang: "ja",
-    login: "ログイン",
-    register: "アカウントを作る",
-    email: "メールアドレス",
-    password: "パスワード",
-    new_password: "新しいパスワード",
-    invite: "招待コード",
-    go_register: "アカウントを作る",
-    go_login: "すでにアカウントがある",
-    forgot: "パスワードを忘れたときは、サーバの管理者に再設定の URL を出してもらってください。",
-    password_hint: "パスワードは 10 文字以上 200 文字以下にしてください。",
-    email_malformed: "メールアドレスの形が正しくありません。",
-    email_taken: "このメールアドレスはすでに登録されています。",
-    wrong_login: "メールアドレスかパスワードが違います。",
-    wrong_invite: "招待コードが違うか、期限が切れています。",
-    wrong_reset: "この URL はすでに使われたか、期限が切れています。",
-    wait: "失敗が続いたため、しばらく受け付けません。約 {minutes} 分後にやり直してください。",
-    server_error: "サーバで問題が起きました。しばらくしてからやり直してください。",
-    reset_title: "パスワードの再設定",
-    reset_submit: "変更する",
-    reset_done: "パスワードを変更し、すべての端末をサインアウトさせました。アプリに戻ってログインしてください。",
-    refused_title: "開けません",
-    refused: "この画面は Flequit のアプリから開いてください。",
-};
-
-static EN: Text = Text {
-    lang: "en",
-    login: "Log in",
-    register: "Create an account",
-    email: "Email address",
-    password: "Password",
-    new_password: "New password",
-    invite: "Invitation code",
-    go_register: "Create an account",
-    go_login: "I already have an account",
-    forgot: "Forgot your password? Ask the administrator of this server for a reset link.",
-    password_hint: "Use a password of 10 to 200 characters.",
-    email_malformed: "That does not look like an email address.",
-    email_taken: "This email address is already registered.",
-    wrong_login: "The email address or the password is wrong.",
-    wrong_invite: "The invitation code is wrong or has expired.",
-    wrong_reset: "This link was already used or has expired.",
-    wait: "Too many failed attempts. Try again in about {minutes} min.",
-    server_error: "Something went wrong on the server. Try again later.",
-    reset_title: "Reset your password",
-    reset_submit: "Change password",
-    reset_done: "Your password was changed and every device was signed out. Go back to the app and log in.",
-    refused_title: "Cannot open this page",
-    refused: "Open this page from the Flequit app.",
-};
 
 #[cfg(test)]
 mod tests {

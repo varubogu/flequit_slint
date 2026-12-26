@@ -3,6 +3,7 @@
 
 mod client;
 mod events;
+mod login_methods;
 #[path = "../store/support.rs"]
 #[macro_use]
 #[allow(dead_code)]
@@ -27,6 +28,12 @@ use client::{Device, PASSWORD, REDIRECT, SERVER, Server, code_from, to_values};
 use events::{
     a_change_reaches_devices_on_another_server, a_connection_ends_with_its_login_or_approval,
     a_stopping_server_lets_go, changes_reach_everyone_who_reads_them, people_hear_of_requests,
+};
+use login_methods::{
+    a_login_that_does_not_fit_is_refused, a_passkey_is_only_good_where_it_was_asked_for,
+    a_passkey_logs_in, a_server_can_do_without_passwords, operators_see_and_sign_out_accounts,
+    people_register_and_log_in_with_a_provider, providers_follow_the_registration_setting,
+    ways_to_log_in_come_and_go,
 };
 use support::{DOC, Person, TestDatabase, Writer, shared_space};
 
@@ -59,6 +66,14 @@ on_both_databases!(
     a_connection_ends_with_its_login_or_approval,
     a_change_reaches_devices_on_another_server,
     a_stopping_server_lets_go,
+    people_register_and_log_in_with_a_provider,
+    a_login_that_does_not_fit_is_refused,
+    providers_follow_the_registration_setting,
+    ways_to_log_in_come_and_go,
+    a_passkey_logs_in,
+    a_passkey_is_only_good_where_it_was_asked_for,
+    a_server_can_do_without_passwords,
+    operators_see_and_sign_out_accounts,
 );
 
 const EMAIL: &str = "ann@example.com";
@@ -748,7 +763,7 @@ async fn the_server_introduces_itself(database: &TestDatabase) {
     );
     assert_eq!(
         get("/v1/auth/methods").await.data(),
-        json!({ "password": true, "providers": [] })
+        json!({ "password": true, "passkey": true, "providers": [] })
     );
     // 失敗はどれも同じ形
     assert_eq!(

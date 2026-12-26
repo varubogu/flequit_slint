@@ -27,14 +27,20 @@ Flequit の同期サーバ（認証、②の結び付け、端末の承認、置
 ## 2. 認証 API
 
 ログインはサーバのログイン画面をブラウザで開く OAuth 2.0 の認可コード + PKCE（RFC 8252）に一本化する。
-アプリはパスワードを送らない。方式の理由は [`../data/authentication.md`](../data/authentication.md) を参照。
+アプリはパスワードを送らない。方式の理由は [`../data/authentication.md`](../data/authentication.md)、
+外部の IdP・パスキー・アカウントのページは [`../data/external-login.md`](../data/external-login.md) を参照。
 
 | エンドポイント | 説明 | 主リクエスト | 主レスポンス |
 | --- | --- | --- | --- |
-| `GET /v1/auth/methods` | 使えるログイン方法 | - | `password`（bool）, `providers[]`（設定した IdP の名前。今は常に空） |
+| `GET /v1/auth/methods` | 使えるログイン方法 | - | `password`（bool）, `passkey`（bool）, `providers[]`（設定した IdP の名前） |
 | `GET /v1/auth/authorize` | ログイン画面（ブラウザで開く） | `redirect_uri`, `state`, `code_challenge`, `code_challenge_method=S256`, `device_id`（サーバとのつながりごとの ID）, `device_name` | `redirect_uri?code=…&state=…` へリダイレクト |
 | `GET /v1/auth/register` | アカウントを作る画面（ログイン画面から移る） | `authorize` と同じ | 同上 |
 | `GET /v1/auth/reset-password` | パスワードの再設定の画面（管理者が URL を出す） | `token` | - |
+| `POST /v1/auth/external/{IdP の名前}` | IdP でのログインを始める（ログイン画面のボタン） | `authorize` と同じ値、または `destination=account` | IdP へリダイレクト |
+| `GET /v1/auth/callback/{IdP の名前}` | IdP から戻る所 | `state`, `code` | `authorize` の戻り先かアカウントのページへリダイレクト。アカウントが無ければ、作るかを確かめる画面 |
+| `POST /v1/auth/external-register` | 確かめる画面から、アカウントを作る | `newcomer`（画面が持つ値）, `invite` | `authorize` の戻り先へリダイレクト |
+| `POST /v1/auth/passkey/options`、`POST /v1/auth/passkey`、`GET /v1/auth/passkey.js` | パスキーでのログイン（ログイン画面が使う） | - | `authorize` の戻り先かアカウントのページへリダイレクト |
+| `GET /account` | アカウントのページ（ブラウザで開く。ログインし直しを求める） | - | ログイン方法の追加と削除の画面。操作は `POST /account/…` |
 | `POST /v1/auth/token` | トークンの発行・更新 | `grant_type`（`authorization_code` / `refresh_token`）, `code` + `code_verifier` または `refresh_token` | `access_token`, `refresh_token`, `expires_in`, `user_id`（②を結び付けるまでは null） |
 | `POST /v1/auth/revoke` | サインアウト | `refresh_token` | - |
 | `GET /v1/auth/sessions` | ログイン中の端末の一覧 | - | `sessions[{ id, device_id, device_name, last_used_at, is_current }]` |
@@ -68,7 +74,7 @@ Web ではリフレッシュトークンを `HttpOnly` のクッキーで受け�
 | `GET /v1/server` | サーバの情報（ログイン不要） | - | 対応する同期の形式の版, 新しい置き場の方式, 登録の受け付け, 上限 |
 | `POST /v1/users/challenge` | ②を結び付けるための一度きりの値 | - | `nonce` |
 | `POST /v1/users/link` | ②と端末鍵を結び付ける | `user_id`, `root`, `public_key`, `nonce`, `sig`, `keys`（鍵の一覧の項目） | 次の行と同じ |
-| `GET /v1/users/me` | 自分の結び付き | - | `user_id`, `root`, `is_approved`（この端末が承認済みか）, `email` |
+| `GET /v1/users/me` | 自分の結び付き | - | `user_id`, `root`, `is_approved`（この端末が承認済みか）, `email`（ログインの名前。アドレスの無い人は IdP での名前かパスキーの名前） |
 | `GET /v1/users/{user_id}/{root}/keys` | ②の鍵の一覧（共有相手・参加の依頼の相手だけ） | - | `keys` |
 | `POST /v1/users/{user_id}/{root}/keys` | ほかの人の鍵の項目を届ける（登録していないメンバーの荷を所有者が載せるため） | `keys` | `added`（増えた数） |
 | `GET /v1/users/me/keys` | 自分の②の鍵の一覧 | - | `keys` |
@@ -100,8 +106,7 @@ Web ではリフレッシュトークンを `HttpOnly` のクッキーで受け�
 `GET /v1/sync/events`（Server-Sent Events）。イベントは `changed` だけで、中身は無い。
 詳しくは [`../data/server-events.md`](../data/server-events.md)。
 
-Web のための API（`/v1/web/…`）と、外部の IdP・パスキーの経路は、それぞれの設計
-（[`../data/web-app.md`](../data/web-app.md)、[`../data/external-login.md`](../data/external-login.md)）に従い、実装するときにここへ足す。
+Web のための API（`/v1/web/…`）は設計（[`../data/web-app.md`](../data/web-app.md)）に従い、実装するときにここへ足す。
 
 ## 4. エラー処理
 

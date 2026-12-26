@@ -9,6 +9,7 @@ use sea_orm::sea_query::{Expr, ExprTrait};
 use sea_orm::{
     ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, Set, SqlErr, TransactionTrait,
 };
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -26,13 +27,21 @@ const FREE_ATTEMPTS: i64 = 5;
 const FIRST_DELAY: Duration = Duration::from_secs(30);
 const LONGEST_DELAY: Duration = Duration::from_secs(15 * 60);
 
-/// 1 度だけ使える値の使い道
+/// 短い間だけ使える値の使い道。[`Purpose::AccountPage`] のほかは 1 度しか使えない
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Purpose {
+pub enum Purpose {
     Invite,
     PasswordReset,
     AuthorizationCode,
     Link,
+    /// 外部の ID プロバイダへ送り出したログイン（`state`）
+    ExternalLogin,
+    /// 外部の ID プロバイダで確かめ終えて、アカウントを作るかを尋ねている人
+    NewAccount,
+    /// パスキーで確かめる値（challenge）
+    Passkey,
+    /// アカウントのページ。直前にログインし直した人だけが開ける
+    AccountPage,
 }
 
 impl Purpose {
@@ -42,6 +51,10 @@ impl Purpose {
             Self::PasswordReset => "password_reset",
             Self::AuthorizationCode => "authorization_code",
             Self::Link => "link",
+            Self::ExternalLogin => "external_login",
+            Self::NewAccount => "new_account",
+            Self::Passkey => "passkey",
+            Self::AccountPage => "account_page",
         }
     }
 }
@@ -93,8 +106,8 @@ impl Store {
         }
         login_account::Entity::insert(login_account::ActiveModel {
             id: Set(id),
-            email: Set(email.into()),
-            password_hash: Set(password_hash.into()),
+            email: Set(Some(email.into())),
+            password_hash: Set(Some(password_hash.into())),
             user_id: Set(None),
             root: Set(None),
             created_at: Set(now_ms()),
@@ -109,23 +122,16 @@ impl Store {
         Ok(id)
     }
 
-    /// アカウントのメールアドレス。端末の設定に出す
-    pub async fn email_of(&self, account: Uuid) -> Result<String, StoreError> {
-        login_account::Entity::find_by_id(account)
-            .one(&self.db)
-            .await?
-            .map(|row| row.email)
-            .ok_or(StoreError::BadCredentials)
-    }
-
     pub async fn login_account(&self, email: &str) -> Result<Option<LoginAccount>, StoreError> {
         Ok(login_account::Entity::find()
             .filter(login_account::Column::Email.eq(email))
             .one(&self.db)
             .await?
-            .map(|row| LoginAccount {
-                id: row.id,
-                password_hash: row.password_hash,
+            .and_then(|row| {
+                Some(LoginAccount {
+                    id: row.id,
+                    password_hash: row.password_hash?,
+                })
             }))
     }
 
@@ -211,11 +217,14 @@ impl Store {
             .filter(session::Column::AccountId.eq(account))
             .exec(&txn)
             .await?;
+        close_account_pages(&txn, account).await?;
         let email = login_account::Entity::find_by_id(account)
             .one(&txn)
             .await?
             .ok_or(StoreError::BadCredentials)?
-            .email;
+            .email
+            // URL を出した後で、パスワードでのログインを外していた
+            .ok_or(StoreError::BadCredentials)?;
         login_attempt::Entity::delete_by_id(token_hash(&email))
             .exec(&txn)
             .await?;
@@ -238,6 +247,74 @@ impl Store {
         )
         .await
     }
+}
+
+impl Store {
+    /// `value` を預かり、`lifetime` の間だけ引き換えられる値を返す
+    pub async fn hand_out(
+        &self,
+        purpose: Purpose,
+        value: &impl Serialize,
+        lifetime: Duration,
+    ) -> Result<String, StoreError> {
+        let payload = serde_json::to_string(value)
+            .map_err(|e| StoreError::Invalid(format!("{}: {e}", purpose.as_str())))?;
+        put_token(&self.db, purpose, &payload, lifetime).await
+    }
+
+    /// 預けたものを受け取る。2 度目は受け取れない
+    pub async fn take_back<T: DeserializeOwned>(
+        &self,
+        purpose: Purpose,
+        token: &str,
+    ) -> Result<T, StoreError> {
+        let txn = self.db.begin().await?;
+        let payload = take_token(&txn, purpose, token).await?;
+        txn.commit().await?;
+        read_payload(purpose, &payload)
+    }
+
+    /// 預けたものを、預けたまま見る
+    pub async fn look_at<T: DeserializeOwned>(
+        &self,
+        purpose: Purpose,
+        token: &str,
+    ) -> Result<T, StoreError> {
+        let row = one_time_token::Entity::find_by_id(token_hash(token))
+            .one(&self.db)
+            .await?
+            .filter(|row| row.purpose == purpose.as_str() && row.expires_at > now_ms())
+            .ok_or(StoreError::BadCredentials)?;
+        read_payload(purpose, &row.payload)
+    }
+
+    /// 預けたものがあれば捨てる
+    pub async fn discard(&self, purpose: Purpose, token: &str) -> Result<(), StoreError> {
+        one_time_token::Entity::delete_by_id(token_hash(token))
+            .filter(one_time_token::Column::Purpose.eq(purpose.as_str()))
+            .exec(&self.db)
+            .await?;
+        Ok(())
+    }
+}
+
+fn read_payload<T: DeserializeOwned>(purpose: Purpose, payload: &str) -> Result<T, StoreError> {
+    serde_json::from_str(payload)
+        .map_err(|e| StoreError::Corrupt(format!("{}: {e}", purpose.as_str())))
+}
+
+/// 開いているアカウントのページを使えなくする
+pub(super) async fn close_account_pages(
+    txn: &impl ConnectionTrait,
+    account: Uuid,
+) -> Result<(), StoreError> {
+    let payload = serde_json::to_string(&account).unwrap_or_default();
+    one_time_token::Entity::delete_many()
+        .filter(one_time_token::Column::Purpose.eq(Purpose::AccountPage.as_str()))
+        .filter(one_time_token::Column::Payload.eq(payload))
+        .exec(txn)
+        .await?;
+    Ok(())
 }
 
 fn delay_after(failures: i64) -> Duration {

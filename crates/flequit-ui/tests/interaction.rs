@@ -3612,6 +3612,7 @@ fn the_sync_server_controls_reach_their_handlers() {
             seen.borrow_mut().push(format!("recovery {code}"))
         });
         actions.on_disconnect_server(log("disconnect"));
+        actions.on_open_server_account(log("account page"));
         actions.on_sync_folder_now(log("sync"));
         let seen = Rc::clone(&calls);
         actions.on_connect_server(move |url| seen.borrow_mut().push(format!("connect {url}")));
@@ -3718,6 +3719,8 @@ fn the_sync_server_controls_reach_their_handlers() {
     scroll_settings_to(&window, "Delete Team from the server");
     assert!(activate(&window, "Delete Team from the server"));
     settle();
+    scroll_settings_to(&window, "Change how you log in");
+    assert!(activate(&window, "Change how you log in"));
     scroll_settings_to(&window, "Log out of the server");
     assert!(activate(&window, "Log out of the server"));
 
@@ -3749,6 +3752,7 @@ fn the_sync_server_controls_reach_their_handlers() {
             "let them read",
             "project p1 true",
             "project p2 false",
+            "account page",
             "disconnect",
             "connect https://sync.example/",
             "approve r1 123456",

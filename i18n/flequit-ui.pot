@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-12-26 06:59+0000\n"
+"POT-Creation-Date: 2026-12-26 12:22+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2492,6 +2492,11 @@ msgstr ""
 #: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "Log out of the server"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Change how you log in"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/server-sync-settings.slint

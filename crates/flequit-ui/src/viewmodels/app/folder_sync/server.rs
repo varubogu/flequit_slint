@@ -582,6 +582,24 @@ where
 
     {
         let context = context.clone();
+        actions.on_open_server_account(move || {
+            let context = context.clone();
+            context.runtime.clone().spawn(async move {
+                match server_sync::account_page(context.repositories.as_ref()).await {
+                    Ok(page) => {
+                        if let Err(error) = context.platform.open_url(&page) {
+                            tracing::warn!(%error, "could not open the account page");
+                            report_error(&context.weak, "platform.failed");
+                        }
+                    }
+                    Err(error) => show_problem(&context, error, "no account page"),
+                }
+            });
+        });
+    }
+
+    {
+        let context = context.clone();
         actions.on_set_project_on_server(move |project_id, on_server| {
             let context = context.clone();
             let Ok(project_id) = ProjectId::try_from_str(&project_id) else {

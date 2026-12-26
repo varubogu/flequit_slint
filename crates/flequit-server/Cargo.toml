@@ -50,6 +50,10 @@ sea-orm = { version = "2", features = ["sqlx-sqlite", "runtime-tokio-rustls", "m
 sea-orm-migration = { version = "2", default-features = false, features = ["sqlx-sqlite", "runtime-tokio-rustls"] }
 serde.workspace = true
 serde_json.workspace = true
+# Checks the signatures of passkeys. rustls builds it already.
+ring = "0.17"
+# With `ring`, as in flequit-infrastructure-remote.
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 sha2 = "0.10"
 # Creates files that only the owner may read, for the storage key.
 tempfile.workspace = true
@@ -58,6 +62,8 @@ tokio = { workspace = true, features = ["net", "rt"] }
 toml = "1"
 tracing.workspace = true
 tracing-subscriber.workspace = true
+# Asks the identity providers who logged in. The same client as the app's.
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
 url = "2"
 uuid.workspace = true
 

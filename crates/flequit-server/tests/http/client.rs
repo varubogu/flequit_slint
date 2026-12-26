@@ -1,5 +1,6 @@
 //! ブラウザとアプリの役をするテスト用の端末。通信はせず、サーバの処理を直接呼ぶ
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use axum::Router;
@@ -8,7 +9,7 @@ use axum::http::{Method, Request, Response, StatusCode, header};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use flequit_infrastructure_automerge::signatures::{KeyEntry, ReceiveKey, SecretKey};
-use flequit_server::config::Registration;
+use flequit_server::config::{LoginSettings, Registration};
 use flequit_server::http;
 use flequit_server::store::Store;
 use flequit_sync::{ContentMode, LinkProof, Principal};
@@ -29,6 +30,8 @@ pub const REDIRECT: &str = "http://127.0.0.1:49152/callback";
 pub struct Answer {
     pub status: StatusCode,
     pub location: Option<Url>,
+    /// 付けられたクッキー（`名前=値`）
+    pub cookies: Vec<String>,
     pub text: String,
 }
 
@@ -65,7 +68,11 @@ impl Server {
         content: ContentMode,
     ) -> Self {
         store.set_content_target(content).await.unwrap();
-        let router = http::router(store.clone(), Url::parse(SERVER).unwrap(), registration)
+        Self::with_login(store, LoginSettings::passwords(registration)).await
+    }
+
+    pub async fn with_login(store: Store, login: LoginSettings) -> Self {
+        let router = http::router(store.clone(), Url::parse(SERVER).unwrap(), login)
             .await
             .unwrap();
         Self { store, router }
@@ -79,10 +86,29 @@ impl Server {
             .headers()
             .get(header::LOCATION)
             .map(|url| Url::parse(url.to_str().unwrap()).unwrap());
+        let cookies = response
+            .headers()
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .map(|cookie| {
+                let cookie = cookie.to_str().unwrap();
+                for part in [
+                    "__Host-",
+                    "; Path=/;",
+                    "; HttpOnly",
+                    "; SameSite=Lax",
+                    "; Secure",
+                ] {
+                    assert!(cookie.contains(part), "{cookie}");
+                }
+                cookie.split(';').next().unwrap().to_string()
+            })
+            .collect();
         let body = response.into_body().collect().await.unwrap().to_bytes();
         Answer {
             status,
             location,
+            cookies,
             text: String::from_utf8(body.to_vec()).unwrap(),
         }
     }
@@ -128,6 +154,76 @@ impl Server {
             None => Body::empty(),
         };
         self.send(request.body(body).unwrap()).await
+    }
+}
+
+/// クッキーを持つブラウザ
+pub struct Browser {
+    server: Server,
+    cookies: BTreeMap<String, String>,
+}
+
+impl Browser {
+    pub fn new(server: &Server) -> Self {
+        Self {
+            server: server.clone(),
+            cookies: BTreeMap::new(),
+        }
+    }
+
+    async fn send(&mut self, request: axum::http::request::Builder, body: Body) -> Answer {
+        let cookies: Vec<String> = self
+            .cookies
+            .iter()
+            .map(|(name, value)| format!("{name}={value}"))
+            .collect();
+        let request = request.header(header::COOKIE, cookies.join("; "));
+        let answer = self.server.send(request.body(body).unwrap()).await;
+        for cookie in &answer.cookies {
+            let (name, value) = cookie.split_once('=').unwrap();
+            self.cookies.insert(name.into(), value.into());
+        }
+        answer
+    }
+
+    pub async fn open(&mut self, path: &str) -> Answer {
+        self.send(Request::get(path), Body::empty()).await
+    }
+
+    /// `url` へ移る。このサーバの URL だけ
+    pub async fn follow(&mut self, url: &Url) -> Answer {
+        assert!(url.as_str().starts_with(SERVER), "{url}");
+        self.open(&url[url::Position::BeforePath..]).await
+    }
+
+    pub async fn submit(&mut self, path: &str, fields: &[(&str, &str)]) -> Answer {
+        self.submit_from("https://sync.example", path, fields).await
+    }
+
+    pub async fn submit_from(
+        &mut self,
+        origin: &str,
+        path: &str,
+        fields: &[(&str, &str)],
+    ) -> Answer {
+        let form = Serializer::new(String::new()).extend_pairs(fields).finish();
+        let request = Request::post(path)
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header(header::ORIGIN, origin);
+        self.send(request, Body::from(form)).await
+    }
+
+    /// `device` のためのログインとして送る
+    pub async fn submit_for(
+        &mut self,
+        device: &Device,
+        path: &str,
+        input: &[(&str, &str)],
+    ) -> Answer {
+        let authorization = device.authorization();
+        let mut fields: Vec<(&str, &str)> = input.to_vec();
+        fields.extend(authorization.iter().map(|(name, value)| (*name, &**value)));
+        self.submit(path, &fields).await
     }
 }
 

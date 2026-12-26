@@ -32,7 +32,7 @@ async fn describe(store: &Store, session: &Session) -> Result<Me, StoreError> {
         user_id: session.principal.map(|principal| principal.user.as_str()),
         root: session.principal.map(|principal| principal.root.to_hex()),
         is_approved: session.is_approved,
-        email: store.email_of(session.account).await?,
+        email: store.name_of(session.account).await?,
     })
 }
 

@@ -3197,6 +3197,11 @@ msgstr "サーバからログアウト"
 
 #: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
+msgid "Change how you log in"
+msgstr "ログイン方法を変える"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
 msgid "Last sync: {0} changes added, {1} held back, {2} records sent."
 msgstr "前回の同期: {0} 件を取り込み、{1} 件を保留し、{2} 件を送りました。"
 

@@ -2572,6 +2572,8 @@ dependencies = [
  "getrandom 0.3.4",
  "hex",
  "http-body-util",
+ "ring",
+ "rustls",
  "sea-orm",
  "sea-orm-migration",
  "serde",
@@ -2584,6 +2586,7 @@ dependencies = [
  "tower",
  "tracing",
  "tracing-subscriber",
+ "ureq",
  "url",
  "uuid",
 ]

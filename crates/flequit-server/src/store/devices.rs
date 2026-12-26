@@ -230,7 +230,7 @@ impl Store {
 }
 
 /// アカウントへの書き込みを、トランザクションが終わるまで独り占めする（`lock_space` と同じやり方）
-async fn lock_account(
+pub(super) async fn lock_account(
     txn: &impl ConnectionTrait,
     id: Uuid,
 ) -> Result<login_account::Model, StoreError> {
