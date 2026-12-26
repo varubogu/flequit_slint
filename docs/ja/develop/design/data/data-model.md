@@ -72,7 +72,8 @@ Tauri 版にあった「IPC レイヤーでのシリアライズ」は存在し�
 - ユーザータイムゾーンの取得元: 設定値 `general.timezone`
   （`"system"` 設定時は OS のタイムゾーンにフォールバック）
 - フォーマット関数は `timezone: &Tz` を引数で受け取る（暗黙のグローバル参照をしない）
-- 変換は Adapter（`crates/flequit-ui/src/adapters/datetime.rs`）でのみ行う
+- 変換の計算は `crates/flequit-query/src/datetime.rs` に置き、UI からは Adapter
+  （`crates/flequit-ui/src/adapters/datetime.rs`）を通して使う
 - `.slint` 側では整形済み文字列を受け取るだけとし、日時計算をしない
 
 ### テストのルール

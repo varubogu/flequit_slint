@@ -14,15 +14,16 @@ use std::time::Duration;
 
 use chrono::Utc;
 use flequit_platform::{Capability, FileHandle, Platform, PlatformResult};
+use flequit_query::calendar::{self, Event, file_name, render};
+use flequit_query::tasks::Library;
 use slint::{ComponentHandle, Model, ModelRc, VecModel, Weak};
 use tokio::runtime::Handle;
 
-use super::query::{settled_query, stored_query_tasks, stored_query_text, ui_lang};
+use super::query::{settled_query, ui_lang};
 use super::{SharedState, report_error};
 use crate::adapters::datetime::DisplayTimezone;
 use crate::bindings::{Actions, AppWindow, CalendarFeedItem, CalendarFeedProblem, SettingsState};
-use crate::viewmodels::calendar_feed::{Event, events_of, file_name, render};
-use crate::viewmodels::search::EvalContext;
+use crate::viewmodels::search::{EvalContext, Prepared, stored_text};
 use crate::viewmodels::settings::{CalendarFeed, SearchMemory};
 
 /// How often the files are brought up to date.
@@ -162,7 +163,7 @@ pub(super) fn bind(
 fn current_query(context: &Context) -> Option<String> {
     let state = context.state.lock().expect("shared state poisoned");
     let query = settled_query(&state);
-    stored_query_tasks(&state, &query, &eval_context(context)).map(|_| query)
+    Prepared::from_stored(&query, &state.search_index).map(|_| query)
 }
 
 fn eval_context(context: &Context) -> EvalContext {
@@ -220,15 +221,13 @@ fn is_loaded(state: &SharedState) -> bool {
             .all(|project| state.tags_by_project.contains_key(&project.id))
 }
 
-/// The events of the tasks `query` finds, in a fixed order. `None` when the
-/// query cannot be read.
+/// The events of the tasks `query` finds. `None` when it cannot be read.
 fn events_for(state: &SharedState, query: &str, context: &EvalContext) -> Option<Vec<Event>> {
-    let mut events: Vec<Event> = stored_query_tasks(state, query, context)?
-        .into_iter()
-        .flat_map(|(task, parent)| events_of(task, parent, context.timezone, &context.now))
-        .collect();
-    events.sort_by(|a, b| (a.start, &a.uid).cmp(&(b.start, &b.uid)));
-    Some(events)
+    let library = Library {
+        projects: &state.trees,
+        tag_names: &state.tag_names,
+    };
+    calendar::events_for(&library, query, &state.search_index, context)
 }
 
 /// Writes `contents` unless the file already says so. Returns whether it did.
@@ -283,7 +282,7 @@ fn publish(context: &Context, feeds: Vec<CalendarFeed>, outcomes: HashMap<String
                         None => (0, CalendarFeedProblem::Waiting),
                     };
                     CalendarFeedItem {
-                        query: stored_query_text(&state, &feed.query, lang).into(),
+                        query: stored_text(&feed.query, &state.search_index, lang).into(),
                         id: feed.id.into(),
                         name: feed.name.into(),
                         file: feed.file.into(),

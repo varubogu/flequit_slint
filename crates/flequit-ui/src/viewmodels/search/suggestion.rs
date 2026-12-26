@@ -274,7 +274,7 @@ fn split_kind(typed: &str) -> Option<(RefKind, &str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::viewmodels::search::resolve::tests::index;
+    use crate::viewmodels::search::tests::index;
 
     fn labels(typed: &str) -> Vec<String> {
         let token = ActiveToken {

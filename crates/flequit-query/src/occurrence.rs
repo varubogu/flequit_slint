@@ -20,9 +20,7 @@ use flequit_model::types::datetime_calendar_types::{
     AdjustmentDirection, AdjustmentTarget, DateRelation, DayOfWeek, RecurrenceUnit, WeekOfMonth,
 };
 
-use crate::adapters::datetime::{
-    DateTimeParts, DisplayTimezone, from_display_parts, to_display_parts,
-};
+use crate::datetime::{DateTimeParts, DisplayTimezone, from_display_parts, to_display_parts};
 
 /// How many periods are examined before giving up.
 ///

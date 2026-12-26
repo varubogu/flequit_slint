@@ -54,7 +54,7 @@ pub enum Expr {
 
 impl Expr {
     /// Binding strength, for writing the tree back with the fewest parentheses.
-    pub(super) fn precedence(&self) -> u8 {
+    pub fn precedence(&self) -> u8 {
         match self {
             Self::Or(_) => 1,
             Self::And(_) => 2,
@@ -270,7 +270,7 @@ fn combine(mut items: Vec<Expr>, group: fn(Vec<Expr>) -> Expr) -> Option<Expr> {
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// Renders a tree compactly for assertions: `&(a,|(b,c))`, `!x`.

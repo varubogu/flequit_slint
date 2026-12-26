@@ -8,11 +8,9 @@
 use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Utc};
-use flequit_model::models::task_projects::project::ProjectTree;
-use flequit_model::models::task_projects::task::TaskTree;
-use flequit_model::models::task_projects::task_list::TaskListTree;
 use flequit_model::types::id_types::{ProjectId, TaskListId};
 use flequit_model::types::task_types::TaskStatus as DomainStatus;
+use flequit_query::tasks::{self, Row};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use super::{
@@ -24,16 +22,15 @@ use crate::adapters::datetime::{
     DateTimeDisplaySettings, DateTimeParts, DisplayTimezone, format_due, from_display_parts,
     to_display_parts,
 };
-use crate::adapters::task::{Placement, live_children, to_task_item};
+use crate::adapters::task::{Placement, to_task_item};
 use crate::bindings::{
     Actions, AddTargetItem, AddTargetProjectItem, AppState, AppWindow, FilterHighlight, FilterKind,
     I18n, QueryEdit, SearchSuggestion, SearchSuggestionKind, TaskItem, TaskView,
 };
 use crate::viewmodels::ordering;
 use crate::viewmodels::search::{
-    DueSpec, EvalContext, Highlight, ItemKey, Lang, ListEntry, NameIndex, Prepared, ProjectEntry,
-    Reference, SearchSession, SearchUnit, Segment, StatusKey, Suggestion, SuggestionKind,
-    UnitStatus, UnitText, tag_key,
+    self, DueSpec, EvalContext, Highlight, ItemKey, Lang, NameIndex, Prepared, Reference, Segment,
+    StatusKey, Suggestion, SuggestionKind, lang_of, tag_key,
 };
 use crate::viewmodels::settings::RECENT_ADD_TARGETS;
 
@@ -268,7 +265,7 @@ pub(super) fn bind(window: &AppWindow, state: &Arc<Mutex<SharedState>>, timezone
 
 /// The search vocabulary for the current UI language.
 pub(super) fn ui_lang(window: &AppWindow) -> Lang {
-    Lang::from_locale(window.global::<I18n>().get_current_locale().as_str())
+    lang_of(window.global::<I18n>().get_current_locale().as_str())
 }
 
 /// Brings the search box up to date with freshly loaded data.
@@ -300,35 +297,7 @@ pub(super) fn set_users(
 }
 
 pub(super) fn build_index(state: &SharedState) -> NameIndex {
-    let projects = state
-        .trees
-        .iter()
-        .filter(|tree| !tree.deleted)
-        .map(|tree| ProjectEntry {
-            id: tree.id.as_str(),
-            name: tree.name.clone(),
-            color: tree.color.clone().unwrap_or_default(),
-            list_count: tree
-                .task_lists
-                .iter()
-                .filter(|list| !list.deleted && !list.is_archived)
-                .count(),
-            archived: tree.is_archived,
-        })
-        .collect();
-    let lists = state
-        .trees
-        .iter()
-        .filter(|tree| !tree.deleted)
-        .flat_map(|tree| tree.task_lists.iter())
-        .filter(|list| !list.deleted && !list.is_archived)
-        .map(|list| ListEntry {
-            id: list.id.as_str(),
-            project_id: list.project_id.as_str(),
-            name: list.name.clone(),
-        })
-        .collect();
-    NameIndex::new(projects, lists, state.users.clone())
+    tasks::build_index(&state.trees, state.users.clone())
 }
 
 fn tag_names(state: &SharedState) -> Vec<String> {
@@ -872,129 +841,6 @@ pub(super) fn note_task_added(state: &Arc<Mutex<SharedState>>, target: &str, tas
 
 // -- Task list --------------------------------------------------------------
 
-fn unit_status(status: &DomainStatus) -> UnitStatus {
-    match status {
-        DomainStatus::NotStarted => UnitStatus::NotStarted,
-        DomainStatus::InProgress => UnitStatus::InProgress,
-        DomainStatus::Waiting => UnitStatus::Waiting,
-        DomainStatus::Completed => UnitStatus::Completed,
-        DomainStatus::Cancelled => UnitStatus::Cancelled,
-    }
-}
-
-/// One task of a [`Row`], with the owned values its search unit borrows.
-struct Node<'a> {
-    task: &'a TaskTree,
-    /// The tasks above it, top-level first.
-    ancestors: Vec<&'a TaskTree>,
-    ancestor_texts: Vec<UnitText<'a>>,
-    /// Its own tags and those of every task above it.
-    tags: Vec<&'a str>,
-    assignees: Vec<String>,
-    /// Indexes of its live subtasks in [`Row::nodes`].
-    children: Vec<usize>,
-}
-
-/// A top-level task and every live task below it, in display order.
-struct Row<'a> {
-    project_id: String,
-    /// Empty when the task is directly under the project.
-    list_id: String,
-    /// The top-level task first, then each subtask after its parent.
-    nodes: Vec<Node<'a>>,
-    /// Titles and notes of every subtask, for the top-level task's `@subtask:`.
-    descendant_texts: Vec<UnitText<'a>>,
-}
-
-impl<'a> Row<'a> {
-    fn new(
-        state: &'a SharedState,
-        project: &'a ProjectTree,
-        list: Option<&'a TaskListTree>,
-        task: &'a TaskTree,
-    ) -> Self {
-        let mut row = Self {
-            project_id: project.id.as_str(),
-            list_id: list.map(|list| list.id.as_str()).unwrap_or_default(),
-            nodes: Vec::new(),
-            descendant_texts: Vec::new(),
-        };
-        row.push(state, task, Vec::new(), &[]);
-        row.descendant_texts = row.nodes[1..]
-            .iter()
-            .map(|node| UnitText {
-                title: &node.task.title,
-                notes: node.task.description.as_deref(),
-            })
-            .collect();
-        row
-    }
-
-    fn push(
-        &mut self,
-        state: &'a SharedState,
-        task: &'a TaskTree,
-        ancestors: Vec<&'a TaskTree>,
-        inherited_tags: &[&'a str],
-    ) -> usize {
-        let mut tags = state.tag_names_of(task);
-        tags.extend(inherited_tags.iter().copied());
-        let index = self.nodes.len();
-        self.nodes.push(Node {
-            task,
-            ancestor_texts: ancestors
-                .iter()
-                .map(|ancestor| UnitText {
-                    title: &ancestor.title,
-                    notes: ancestor.description.as_deref(),
-                })
-                .collect(),
-            ancestors: ancestors.clone(),
-            tags: tags.clone(),
-            assignees: task
-                .assigned_user_ids
-                .iter()
-                .map(|id| id.as_str())
-                .collect(),
-            children: Vec::new(),
-        });
-        let mut below = ancestors;
-        below.push(task);
-        for child in live_children(task) {
-            let child_index = self.push(state, child, below.clone(), &tags);
-            self.nodes[index].children.push(child_index);
-        }
-        index
-    }
-
-    fn unit(&self, index: usize) -> SearchUnit<'_> {
-        let node = &self.nodes[index];
-        SearchUnit {
-            project_id: &self.project_id,
-            list_id: &self.list_id,
-            title: &node.task.title,
-            notes: node.task.description.as_deref(),
-            ancestors: &node.ancestor_texts,
-            descendants: if index == 0 {
-                &self.descendant_texts
-            } else {
-                &[]
-            },
-            due: node.task.plan_end_date.as_ref(),
-            status: unit_status(&node.task.status),
-            assignees: &node.assignees,
-            tags: &node.tags,
-        }
-    }
-
-    /// Whether each task of the row matches, by position in [`Self::nodes`].
-    fn evaluate(&self, query: &Prepared, context: &EvalContext) -> Vec<bool> {
-        (0..self.nodes.len())
-            .map(|index| query.matches(&self.unit(index), context))
-            .collect()
-    }
-}
-
 /// What the search makes of one row, and how to publish it.
 struct Listing<'s, 'a> {
     row: &'s Row<'a>,
@@ -1187,7 +1033,7 @@ pub(super) fn shows_cards(view: TaskView) -> bool {
 fn sorted_rows(state: &SharedState) -> Vec<Row<'_>> {
     let mut rows: Vec<Row<'_>> = state
         .live_tasks()
-        .map(|(project, list, task)| Row::new(state, project, list, task))
+        .map(|(project, list, task)| Row::new(&state.tag_names, project, list, task))
         .collect();
     // Stable, so the stored order stays the tiebreaker in every mode.
     rows.sort_by(|a, b| ordering::compare(a.nodes[0].task, b.nodes[0].task, state.task_sort));
@@ -1229,56 +1075,9 @@ fn for_each_listing<'r, 'a>(
     filtering
 }
 
-/// The tasks a stored query finds, at any depth, each with its parent.
-///
-/// Independent of what the window shows: archived projects never take part and
-/// completed tasks do unless the query says otherwise. `None` when a condition
-/// cannot be read, e.g. it names a deleted project. The search box ignores
-/// such a condition, which here would hand out tasks the user never chose.
-pub(super) fn stored_query_tasks<'a>(
-    state: &'a SharedState,
-    canonical: &str,
-    context: &EvalContext,
-) -> Option<Vec<(&'a TaskTree, Option<&'a TaskTree>)>> {
-    let index = &state.search_index;
-    let mut search = SearchSession::default();
-    search.restore(canonical, index, Lang::En);
-    let view = search.view(index, &[], Lang::En);
-    if !view.unresolved.is_empty() || view.syntax_issue {
-        return None;
-    }
-    let query = search.prepared(index);
-    let mut found = Vec::new();
-    for (project, list, task) in state.live_tasks() {
-        if project.is_archived {
-            continue;
-        }
-        let row = Row::new(state, project, list, task);
-        let matches = row.evaluate(&query, context);
-        found.extend(
-            row.nodes
-                .iter()
-                .zip(matches)
-                .filter(|(_, matched)| *matched)
-                .map(|(node, _)| (node.task, node.ancestors.last().copied())),
-        );
-    }
-    Some(found)
-}
-
-/// The search box's query to keep apart from it. A name still being typed is
-/// settled first, so renaming what it names does not break the copy.
+/// The search box's query to keep apart from it.
 pub(super) fn settled_query(state: &SharedState) -> String {
-    let mut search = SearchSession::default();
-    search.restore(&state.search.canonical(), &state.search_index, Lang::En);
-    search.canonical()
-}
-
-/// A stored query as the search box would show it.
-pub(super) fn stored_query_text(state: &SharedState, canonical: &str, lang: Lang) -> String {
-    let mut search = SearchSession::default();
-    search.restore(canonical, &state.search_index, lang);
-    search.text()
+    search::settle(&state.search.canonical(), &state.search_index)
 }
 
 /// A task at any depth as the detail pane shows it, built from the cached
@@ -1370,6 +1169,7 @@ mod tests {
 
     use super::super::tests::{list_named, project_named, task_named};
     use super::*;
+    use flequit_model::models::task_projects::task::TaskTree;
 
     /// Work (Inbox, Later) and Home (Errands), with list ids pointing back at
     /// their projects as loaded data does.
@@ -1551,7 +1351,7 @@ mod tests {
 
         let mut items = Vec::new();
         for (project, list, task) in state.live_tasks() {
-            let row = Row::new(state, project, list, task);
+            let row = Row::new(&state.tag_names, project, list, task);
             let matches = row.evaluate(&prepared, &context);
             let reaches = reaches(&row, &matches);
             if !reaches[0] {

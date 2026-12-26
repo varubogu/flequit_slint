@@ -50,17 +50,18 @@
 
 ## 計算の置き場所
 
-検索の構文と評価、繰り返しの展開、`.ics` の生成は、今は `flequit-ui` にある。サーバは UI にも core にも依存できない
-ため、**純粋な計算だけを新しいクレート `flequit-query` へ移し**、端末とサーバの両方から使う。
+検索の構文と評価、繰り返しの展開、`.ics` の生成は、純粋な計算だけのクレート `flequit-query` に置き、端末とサーバの
+両方から使う（サーバは UI にも core にも依存できないため）。条件に当たるタスクを探す所と、タスクの木の組み立ても共通にする。
 
-| 移すもの | 今の場所（`flequit-ui/src/viewmodels/`） |
+| 計算 | 場所（`flequit-query/src/`） |
 | --- | --- |
-| クエリの文書・字句・構文・評価、期限の条件 | `search/`（候補の表示と、検索欄の操作は残す） |
-| 次の回の計算と、未来の回の展開 | `recurrence/occurrence.rs`、`schedule/span.rs` の計算の部分 |
-| 予定への変換と `.ics` | `calendar_feed/` |
+| クエリの文書・字句・構文・評価、期限の条件 | `search/`（候補の表示と、検索欄の操作は `flequit-ui`） |
+| 次の回の計算と、未来の回の展開 | `occurrence.rs`、`span.rs` |
+| 予定への変換と `.ics` | `calendar/` |
+| 平らなタスクから木を作る | `tree.rs` |
+| 条件に当たるタスクを探す | `tasks.rs` |
 
 - 依存は `flequit-types → flequit-model → flequit-query`。`flequit-core` の下に置き、Slint・Tokio・データベースを使わない
-- 動きを変えない移動として、配信より先に別のコミットで行う。今のテストも一緒に移す
 
 ## サーバでの文書の組み立て
 

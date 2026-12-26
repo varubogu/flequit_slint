@@ -6,7 +6,7 @@
 //! while the business-day corrections a rule may carry are preserved untouched
 //! rather than dropped, since nothing in this UI can rebuild them.
 
-pub mod occurrence;
+pub use flequit_query::occurrence;
 
 use chrono::{DateTime, TimeDelta, Utc};
 use flequit_model::models::task_projects::recurrence_details::RecurrenceDetails;
