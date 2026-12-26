@@ -31,7 +31,7 @@ Flequit の同期サーバ（認証、②の結び付け、端末の承認、置
 
 | エンドポイント | 説明 | 主リクエスト | 主レスポンス |
 | --- | --- | --- | --- |
-| `GET /v1/auth/methods` | 使えるログイン方法 | - | `password`（bool）, `providers[]`（`google` / `github` / `apple`） |
+| `GET /v1/auth/methods` | 使えるログイン方法 | - | `password`（bool）, `providers[]`（設定した IdP の名前。今は常に空） |
 | `GET /v1/auth/authorize` | ログイン画面（ブラウザで開く） | `redirect_uri`, `state`, `code_challenge`, `code_challenge_method=S256`, `device_id`（サーバとのつながりごとの ID）, `device_name` | `redirect_uri?code=…&state=…` へリダイレクト |
 | `GET /v1/auth/register` | アカウントを作る画面（ログイン画面から移る） | `authorize` と同じ | 同上 |
 | `GET /v1/auth/reset-password` | パスワードの再設定の画面（管理者が URL を出す） | `token` | - |
@@ -47,7 +47,9 @@ Web ではリフレッシュトークンを `HttpOnly` のクッキーで受け�
 
 | エンドポイント | 説明 | 主リクエスト | 主レスポンス |
 | --- | --- | --- | --- |
-| `POST /v1/calendar-feeds` | 配信 URL の発行 | 配信の範囲 | `id`, `url`（トークン入り。この応答でだけ返す） |
+| `GET /v1/calendar-feeds` | 配信の一覧 | - | `feeds[{ id, name, query, timezone, created_at, last_fetched_at, problem }]` |
+| `PUT /v1/calendar-feeds/{id}` | 名前と条件の変更 | `name`, `query`, `timezone` | - |
+| `POST /v1/calendar-feeds` | 配信 URL の発行 | `name`, `query`, `timezone` | `id`, `url`（トークン入り。この応答でだけ返す） |
 | `POST /v1/calendar-feeds/{id}/rotate` | トークンの再発行 | - | `url` |
 | `DELETE /v1/calendar-feeds/{id}` | 配信の失効 | - | - |
 | `GET /calendar/{token}.ics` | 配信（認証ヘッダー無し） | - | iCalendar |
@@ -88,6 +90,14 @@ Web ではリフレッシュトークンを `HttpOnly` のクッキーで受け�
 - 荷を送る要求は、一部だけ受け付けることがある。拒んだ荷より後の、同じ鍵の荷も拒む（連番が続かないため）
 - 読めない置き場と存在しない置き場は区別せず、どちらも 404 を返す
 - 承認されていない端末が使えるのは、認証、②の結び付け、自分の鍵の一覧、端末の承認の依頼だけ
+
+### 更新の通知（設計のみ）
+
+`GET /v1/sync/events`（Server-Sent Events）。イベントは `changed` だけで、中身は無い。
+詳しくは [`../data/server-events.md`](../data/server-events.md)。
+
+Web のための API（`/v1/web/…`）と、外部の IdP・パスキーの経路は、それぞれの設計
+（[`../data/web-app.md`](../data/web-app.md)、[`../data/external-login.md`](../data/external-login.md)）に従い、実装するときにここへ足す。
 
 ## 4. エラー処理
 
