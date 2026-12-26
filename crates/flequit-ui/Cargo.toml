@@ -10,6 +10,7 @@ flequit-core.workspace = true
 flequit-infrastructure.workspace = true
 flequit-model.workspace = true
 flequit-platform.workspace = true
+flequit-query.workspace = true
 flequit-types.workspace = true
 
 # Same feature set as flequit-app, so host builds share one Slint compilation.
@@ -20,7 +21,6 @@ chrono-tz.workspace = true
 uuid.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true }
-unicode-normalization.workspace = true
 tracing.workspace = true
 
 [target.'cfg(not(target_os = "android"))'.dependencies]

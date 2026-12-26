@@ -13,7 +13,7 @@ Project-specific guidance for Codex in this repository. Claude Code uses `CLAUDE
 - Use **Cargo only**; there is no Node.js / Bun / npm in this repo.
 - Always cap cargo workers: `cargo test -j 4`.
 - Keep crate dependency order:
-  `flequit-types -> flequit-model -> flequit-repository -> flequit-core ->
+  `flequit-types -> flequit-model -> flequit-query -> flequit-repository -> flequit-core ->
   flequit-infrastructure-* -> flequit-infrastructure -> flequit-ui -> flequit-app`
   (`flequit-platform` is a leaf crate depending only on `flequit-types`).
 - Keep `#[cfg(target_os = ...)]` **inside `flequit-platform` only**.

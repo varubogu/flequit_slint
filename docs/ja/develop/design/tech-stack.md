@@ -84,6 +84,7 @@ OS 連携 API はプラットフォームごとに可否と実装が異なるた
 | `flequit-types` | ID 型・enum 等の基本型 |
 | `flequit-platform` | プラットフォーム抽象化（パス解決・通知・ダイアログ・Capability 判定） |
 | `flequit-model` | ドメインモデル構造体 |
+| `flequit-query` | 検索の構文と評価、繰り返しの展開、タスクの木、`.ics` の生成。アプリと同期サーバの共通部分で、純粋な計算だけを置く |
 | `flequit-repository` | Repository トレイト（契約） |
 | `flequit-core` | ドメインロジック（facade / service） |
 | `flequit-infrastructure-sqlite` | SQLite 永続化実装 |
@@ -104,7 +105,7 @@ OS 連携 API はプラットフォームごとに可否と実装が異なるた
 ```text
 flequit-types
   ├→ flequit-platform ─────────────────────┐
-  └→ flequit-model                         │
+  └→ flequit-model → flequit-query         │
        → flequit-repository                │
          → flequit-core                    │
            → flequit-infrastructure-*  ←────┤
@@ -118,6 +119,7 @@ flequit-types
 - `flequit-sync` は `flequit-infrastructure-automerge`（署名）に、`flequit-server` は `flequit-sync` に依存する。
   `flequit-infrastructure-remote` も `flequit-sync` に依存する。
   どれも UI・core・アプリ用の SQLite には依存せず、アプリは `flequit-server` に依存しない。
+- `flequit-query` は `flequit-model` にだけ依存し、Slint・Tokio・データベースを使わない。
 - 逆方向の依存は禁止。`cargo tree` と CI の依存チェック（`scripts/check-crate-deps.sh`）で検証する。
 
 ## プロジェクト構造

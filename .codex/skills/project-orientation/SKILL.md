@@ -36,7 +36,7 @@ Details: `docs/ja/develop/design/tech-stack.md`.
 ```
 flequit-types
   ├→ flequit-platform                     (leaf: OS abstraction)
-  └→ flequit-model → flequit-repository → flequit-core
+  └→ flequit-model → flequit-query → flequit-repository → flequit-core
        → flequit-infrastructure-{sqlite,automerge} → flequit-infrastructure
          → flequit-ui (Slint + ViewModel) → flequit-app (binary)
 ```

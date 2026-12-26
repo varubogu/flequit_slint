@@ -16,6 +16,7 @@ use flequit_model::models::task_projects::project::ProjectTree;
 use flequit_model::models::task_projects::task::{PartialTask, TaskTree};
 use flequit_model::types::id_types::{ProjectId, TaskId, UserId};
 use flequit_model::types::task_types::TaskStatus as DomainStatus;
+use flequit_query::tasks::live_children;
 use slint::{Brush, Color, ComponentHandle, ModelRc, SharedString, VecModel, Weak};
 use tokio::runtime::Handle;
 
@@ -27,7 +28,6 @@ use super::{
 use crate::UiError;
 use crate::adapters::color::parse_hex;
 use crate::adapters::datetime::{DateTimeDisplaySettings, DisplayTimezone};
-use crate::adapters::task::live_children;
 use crate::bindings::{
     Actions, AppState, AppWindow, CalendarBlock, CalendarChip, GanttRow, GanttRowKind, GanttSpan,
     ScheduleDay, ScheduleEdge, ScheduleScale, SettingsState as UiSettingsState, TaskView,

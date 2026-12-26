@@ -22,6 +22,8 @@ flequit-core (ドメインロジック: facade / service)
     ↓
 flequit-repository (Repository trait)
     ↓
+flequit-query (検索・繰り返し・予定表の純粋な計算)
+    ↓
 flequit-model
     ↓
 flequit-types
@@ -34,14 +36,15 @@ flequit-platform (横断: flequit-types のみに依存)
 | クレート | 依存可能先 |
 | --- | --- |
 | `flequit-app` | `flequit-ui`, `flequit-infrastructure`, `flequit-settings`, `flequit-platform` |
-| `flequit-ui` | `flequit-core`, `flequit-infrastructure`, `flequit-platform`, `flequit-model`, `flequit-types` |
+| `flequit-ui` | `flequit-core`, `flequit-infrastructure`, `flequit-platform`, `flequit-query`, `flequit-model`, `flequit-types` |
 | `flequit-infrastructure` | `flequit-infrastructure-*`, `flequit-sync`, `flequit-core`, `flequit-repository`, `flequit-model`, `flequit-types` |
 | `flequit-infrastructure-*` | `flequit-repository`, `flequit-model`, `flequit-types`, `flequit-platform` |
 | `flequit-infrastructure-remote` | `flequit-sync` |
 | `flequit-sync` | `flequit-infrastructure-automerge`, `flequit-model`, `flequit-types` |
-| `flequit-server` | `flequit-sync`, `flequit-infrastructure-automerge`, `flequit-model`, `flequit-types` |
-| `flequit-core` | `flequit-repository`, `flequit-model`, `flequit-types` |
+| `flequit-server` | `flequit-sync`, `flequit-infrastructure-automerge`, `flequit-query`, `flequit-model`, `flequit-types` |
+| `flequit-core` | `flequit-repository`, `flequit-query`, `flequit-model`, `flequit-types` |
 | `flequit-repository` | `flequit-model`, `flequit-types` |
+| `flequit-query` | `flequit-model` |
 | `flequit-model` | `flequit-types` |
 | `flequit-platform` | `flequit-types` |
 
