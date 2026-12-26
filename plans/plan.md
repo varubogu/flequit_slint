@@ -551,9 +551,11 @@
   - [x] サーバでの文書の組み立て（ディスクを使わない `verify_incoming`、組み立て済みの文書の保存）
   - [x] 配信の API、設定画面、`content status` の件数。`flequit-sync-tests` の `tests/sharing/calendars.rs` で確かめる
 - [ ] 段階 7b の実機での確認（Google カレンダー等での購読、設定画面、en / ja、狭い幅）
-- [ ] 段階 7c: 外部ログイン（`external-login.md`）
-  - [ ] アカウントに複数のログイン方法を持たせ、アカウントのページを作る
-  - [ ] 汎用 OIDC と GitHub、続けてパスキー
+- [x] 段階 7c: 外部ログイン（`external-login.md`）。`flequit-server` の `tests/http/login_methods.rs` と
+      `scripts/test-server-browser.cjs` で確かめる
+  - [x] アカウントに複数のログイン方法を持たせ、アカウントのページを作る
+  - [x] 汎用 OIDC と GitHub、続けてパスキー
+- [ ] 段階 7c の実機での確認（本物の Google か Keycloak と GitHub、本物のパスキー、設定のボタン、en / ja）
 - [ ] 段階 7d: Web（`web-app.md`）
   - [ ] 始める前に、日本語の表示と入力・読み込み・スマートフォンを今の `flequit-web` で確かめる。駄目なら画面の作り方から見直す
   - [ ] core と UI から `sea-orm` と `tokio` のランタイムへの直接の依存を外す

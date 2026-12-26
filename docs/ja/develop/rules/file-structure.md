@@ -52,7 +52,7 @@
 │   ├── flequit-sync/                # アプリと同期サーバの共通部分（荷、アクセスの一覧、封）
 │   ├── flequit-server/              # 同期サーバ
 │   │   ├── src/store/               # 保存と読み書きの判定（SQLite / PostgreSQL）
-│   │   ├── src/http/                # API とログイン画面
+│   │   ├── src/http/                # API、ログインとアカウントの画面
 │   │   └── tests/{store,http,content}/  # 両方のデータベースで走る同じテスト
 │   ├── flequit-sync-tests/          # サーバを挟んだ 2 台の同期と 3 人の共有のテスト
 │   ├── flequit-testing/             # テスト用ヘルパ（データビルダー）
@@ -103,6 +103,7 @@
 ├── scripts/
 │   ├── check-crate-deps.sh          # 依存方向・cfg 隔離・依存ツリーが 1 つであることの検証
 │   ├── test-server-postgres.sh      # 同期サーバのテスト（PostgreSQL 込み）
+│   ├── test-server-browser.cjs      # 同期サーバのログインを本物のブラウザで確かめる
 │   ├── test-prepare.sh              # テスト用 SQLite DB / ディレクトリ準備
 │   └── sync-agent-skills.sh         # エージェント設定の同期
 ├── plans/                           # 移植計画・設計判断の記録

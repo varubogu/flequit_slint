@@ -1,6 +1,7 @@
 //! 表を作る。SQLite と PostgreSQL で同じ定義を使う
 
 use sea_orm_migration::prelude::*;
+use sea_orm_migration::sea_orm::{DbBackend, TransactionTrait};
 
 pub struct Migrator;
 
@@ -15,6 +16,7 @@ impl MigratorTrait for Migrator {
             Box::new(SealedSchema),
             Box::new(ContentChangeSchema),
             Box::new(CalendarSchema),
+            Box::new(LoginMethodSchema),
         ]
     }
 }
@@ -600,5 +602,201 @@ impl MigrationTrait for CalendarSchema {
                 .await?;
         }
         Ok(())
+    }
+}
+
+/// 1 つのアカウントに複数のログイン方法。パスワードの無いアカウントもある
+struct LoginMethodSchema;
+
+impl MigrationName for LoginMethodSchema {
+    fn name(&self) -> &str {
+        "m20261226_000007_login_methods"
+    }
+}
+
+/// SQLite は列の `NOT NULL` を外せないので、表を作り直して入れ替える
+///
+/// 元の表を消すと、そこを指すセッションも一緒に消える（外部キーの `CASCADE`）。端末をサインアウトさせない
+/// ように、先に写しておいて戻す。
+async fn rebuild_accounts(db: &impl ConnectionTrait) -> Result<(), DbErr> {
+    // 指される側が先
+    const DEPENDENTS: [&str; 3] = ["sessions", "refresh_tokens", "device_requests"];
+    const COLUMNS: &str = "id, email, password_hash, user_id, root, created_at";
+
+    db.execute(
+        Table::create()
+            .table("login_accounts_new")
+            .col(uuid("id").primary_key().take())
+            .col(ColumnDef::new("email").text().unique_key())
+            .col(ColumnDef::new("password_hash").text())
+            .col(ColumnDef::new("user_id").uuid())
+            .col(ColumnDef::new("root").blob())
+            .col(integer("created_at")),
+    )
+    .await?;
+    db.execute_unprepared(&format!(
+        "INSERT INTO login_accounts_new ({COLUMNS}) SELECT {COLUMNS} FROM login_accounts"
+    ))
+    .await?;
+    for table in DEPENDENTS {
+        db.execute_unprepared(&format!(
+            "CREATE TABLE {table}_kept AS SELECT * FROM {table}"
+        ))
+        .await?;
+    }
+    db.execute_unprepared("DROP TABLE login_accounts").await?;
+    db.execute_unprepared("ALTER TABLE login_accounts_new RENAME TO login_accounts")
+        .await?;
+    db.execute_unprepared(
+        "CREATE UNIQUE INDEX login_accounts_by_person ON login_accounts (user_id, root)",
+    )
+    .await?;
+    for table in DEPENDENTS {
+        db.execute_unprepared(&format!("INSERT INTO {table} SELECT * FROM {table}_kept"))
+            .await?;
+        db.execute_unprepared(&format!("DROP TABLE {table}_kept"))
+            .await?;
+    }
+    Ok(())
+}
+
+/// アカウントを消すと一緒に消える
+fn of_account(table: &'static str) -> ForeignKeyCreateStatement {
+    ForeignKey::create()
+        .from(table, "account_id")
+        .to("login_accounts", "id")
+        .on_delete(ForeignKeyAction::Cascade)
+        .take()
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for LoginMethodSchema {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        if manager.get_database_backend() == DbBackend::Sqlite {
+            let txn = manager.get_connection().begin().await?;
+            rebuild_accounts(&txn).await?;
+            txn.commit().await?;
+        } else {
+            for column in ["email", "password_hash"] {
+                manager
+                    .get_connection()
+                    .execute_unprepared(&format!(
+                        "ALTER TABLE login_accounts ALTER COLUMN {column} DROP NOT NULL"
+                    ))
+                    .await?;
+            }
+        }
+        for table in [
+            // 外部の ID プロバイダの利用者
+            Table::create()
+                .table("login_identities")
+                .col(uuid("id").primary_key().take())
+                .col(uuid("account_id"))
+                .col(text("issuer"))
+                // 発行者の中で変わらない ID
+                .col(text("subject"))
+                // 画面に出す名前。見分けるのには使わない
+                .col(text("label"))
+                .col(integer("created_at"))
+                .col(ColumnDef::new("last_used_at").big_integer())
+                .foreign_key(&mut of_account("login_identities"))
+                .take(),
+            Table::create()
+                .table("passkeys")
+                .col(uuid("id").primary_key().take())
+                .col(uuid("account_id"))
+                .col(blob("credential_id").unique_key().take())
+                // SubjectPublicKeyInfo（DER）
+                .col(blob("public_key"))
+                .col(integer("counter"))
+                .col(text("name"))
+                .col(integer("created_at"))
+                .col(ColumnDef::new("last_used_at").big_integer())
+                .foreign_key(&mut of_account("passkeys"))
+                .take(),
+        ] {
+            manager.create_table(table).await?;
+        }
+        for index in [
+            Index::create()
+                .name("login_identities_by_subject")
+                .table("login_identities")
+                .col("issuer")
+                .col("subject")
+                .unique()
+                .take(),
+            Index::create()
+                .name("login_identities_by_account")
+                .table("login_identities")
+                .col("account_id")
+                .take(),
+            Index::create()
+                .name("passkeys_by_account")
+                .table("passkeys")
+                .col("account_id")
+                .take(),
+        ] {
+            manager.create_index(index).await?;
+        }
+        Ok(())
+    }
+
+    /// `login_accounts` の列は戻さない。パスワードの無いアカウントが残っていることがあるため
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        for table in ["passkeys", "login_identities"] {
+            manager
+                .drop_table(Table::drop().table(table).take())
+                .await?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use sea_orm_migration::sea_orm::{ConnectOptions, Database};
+
+    use super::*;
+
+    /// 表を作り直しても、ログイン中の端末は残る
+    #[tokio::test]
+    async fn accounts_keep_their_sessions() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("server.db");
+        let mut options = ConnectOptions::new(format!("sqlite://{}", path.display()));
+        options.map_sqlx_sqlite_opts(|options| options.create_if_missing(true).foreign_keys(true));
+        let db = Database::connect(options).await.unwrap();
+        Migrator::up(&db, Some(6)).await.unwrap();
+        for sql in [
+            "INSERT INTO login_accounts VALUES (x'01', 'ann@example.com', 'hash', x'02', x'03', 4)",
+            "INSERT INTO sessions VALUES (x'05', x'01', x'06', 'laptop', NULL, 7, 8, 9)",
+            "INSERT INTO refresh_tokens VALUES (x'0a', x'05', 0, 11)",
+            "INSERT INTO device_requests VALUES (x'05', 12, 'key')",
+        ] {
+            db.execute_unprepared(sql).await.unwrap();
+        }
+        Migrator::up(&db, None).await.unwrap();
+
+        let run = async |sql: &str| {
+            db.execute_unprepared(sql)
+                .await
+                .map(|done| done.rows_affected())
+        };
+        for sql in [
+            "UPDATE login_accounts SET created_at = 5 WHERE email = 'ann@example.com' AND root = x'03'",
+            "UPDATE sessions SET last_used_at = 9 WHERE account_id = x'01' AND device_name = 'laptop'",
+            "UPDATE refresh_tokens SET created_at = 12 WHERE session_id = x'05'",
+            "UPDATE device_requests SET created_at = 13 WHERE session_id = x'05'",
+        ] {
+            assert_eq!(run(sql).await.unwrap(), 1, "{sql}");
+        }
+        // 決まりも残る
+        let twin = "INSERT INTO login_accounts VALUES (x'10', NULL, NULL, x'02', x'03', 4)";
+        assert!(run(twin).await.is_err());
+        let lost = "INSERT INTO sessions VALUES (x'11', x'99', x'06', 'x', NULL, 7, 8, 9)";
+        assert!(run(lost).await.is_err());
+        run("DELETE FROM login_accounts").await.unwrap();
+        assert_eq!(run("DELETE FROM sessions").await.unwrap(), 0);
+        db.close().await.unwrap();
     }
 }

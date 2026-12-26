@@ -5,8 +5,8 @@
 [`data-security.md`](./data-security.md)、サーバの API は [`../api/api.md`](../api/api.md) を参照。
 
 - 決定日: 2026-12-19
-- 状態: ①②の登録と署名は実装済み。サーバのログイン（メールアドレス + パスワード）はデスクトップのアプリから使える。
-  モバイルと Web からのログイン、外部の IdP は未実装（GitHub Issue #49）。サーバでの同期の設計は
+- 状態: ①②の登録と署名は実装済み。サーバのログイン（メールアドレス + パスワード、外部の IdP、パスキー）は
+  デスクトップのアプリから使える。モバイルと Web からのログインは未実装（GitHub Issue #49）。サーバでの同期の設計は
   [`server-sync.md`](./server-sync.md)（2026-12-25）
 
 ## 方針
@@ -76,12 +76,12 @@
 
 - サーバが用意するログイン画面を**既定のブラウザで開く**。アプリはパスワードを受け取らない
   - メールアドレス + パスワード。サーバは Argon2id でハッシュ化して保存する
-  - 汎用の OpenID Connect（Google、Keycloak 等）と GitHub、パスキー（設計のみ、[`external-login.md`](./external-login.md)）。
+  - 汎用の OpenID Connect（Google、Keycloak 等）と GitHub、パスキー（[`external-login.md`](./external-login.md)）。
     サーバが IdP のクライアントになる。Apple は後回し
-  - どちらの方法でも、アプリから見ると「Flequit のサーバに対する OAuth 2.0 の認可コード + PKCE」の 1 通り。
+  - どの方法でも、アプリから見ると「Flequit のサーバに対する OAuth 2.0 の認可コード + PKCE」の 1 通り。
     方法の追加や多要素認証の導入でアプリを変えなくてよい
 - セルフホストのため外部の IdP は必須にしない。IdP を設定していないサーバではメールアドレス +
-  パスワードだけを出す。使える方法はサーバに問い合わせる（`GET /v1/auth/methods`）
+  パスワードと、パスキーだけを出す。使える方法はサーバに問い合わせる（`GET /v1/auth/methods`）
 
 ### アプリへの戻り方（RFC 8252）
 

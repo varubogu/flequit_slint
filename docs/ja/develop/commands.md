@@ -90,11 +90,44 @@ content = "readable"                   # 運営者が中身を読める readable
 | 起動 | `serve` |
 | 登録の招待コードを作る | `invite` |
 | パスワードの再設定の URL を作る | `reset-password {メールアドレス}` |
+| アカウントとログイン方法の一覧 | `accounts` |
+| アカウントのすべての端末をサインアウトさせる | `sign-out {メールアドレス・IdP での名前・ID}` |
 | バックアップから戻した後、起動の前に 1 度だけ | `after-restore` |
 
 - 設定ファイルの場所は `--config` で変える
 - `content` は使い始めた後でも変えられる（次の項）
 - PostgreSQL を使う実行ファイルは `--features postgres` を付けてビルドする
+
+### 外部のログインとパスキー
+
+設定ファイルに、使う IdP を並べる。仕組みは [`external-login.md`](design/data/external-login.md)。
+
+```toml
+password_login = true                  # false でパスワードでの登録とログインを閉じる（IdP が要る）
+
+[[providers]]
+kind = "oidc"                          # OpenID Connect（Google、Keycloak、Authentik 等）
+name = "google"                        # URL に使う。英小文字・数字・ハイフン。後から変えない
+label = "Google"                       # ボタンの名前
+issuer = "https://accounts.google.com" # IdP の示す issuer と 1 文字も違わないこと
+client_id = "…"
+client_secret_file = "google.secret"
+open_registration = false              # true で、この IdP の人は招待なしで登録できる
+
+[[providers]]
+kind = "github"
+name = "github"
+label = "GitHub"
+client_id = "…"
+client_secret_file = "github.secret"
+```
+
+- IdP には、戻り先の URL として `{public_url}/v1/auth/callback/{name}` を登録する
+- `open_registration = true` は、社内の人しかログインできない IdP にだけ使う。Google や GitHub では、だれでも登録できてしまう
+- IdP でアカウントを止めても、ログイン中の端末は切れない。`sign-out` で切る（またログインできる人は入り直せる）
+- 使っている人のいる IdP を設定から消すと、それでしか入れない人の数を起動のときに警告する
+- パスキーに設定は要らない。**`public_url` のホスト名を変えると、登録済みのパスキーはすべて使えなくなる。**
+  ホスト名が IP アドレスのサーバでは使えない（手元で試すときは `http://localhost:8080` にする）
 
 ### 中身の方式を変える
 
@@ -165,6 +198,18 @@ sync.example.com {
 - `FLEQUIT_TEST_POSTGRES_URL`（例: `postgres://postgres:password@localhost/postgres`）があればそのサーバを使う。
   テストごとにデータベースを作って消すので、データベースを作れるユーザーを渡す
 - 無ければ、インストール済みの PostgreSQL から一時のサーバを起動し、終わったら消す（Linux / macOS）
+
+### テスト（ブラウザ）
+
+サーバのログイン画面とアカウントのページを、本物のブラウザ（Chromium の仮想の認証器つき）と一時の IdP で確かめる。
+Node.js の Playwright と Chromium が要る。CI では走らない。
+
+```bash
+cargo build -p flequit-server
+node scripts/test-server-browser.cjs
+```
+
+後ろにフォルダを付けると、画面の画像をそこに残す。
 
 ## モバイルビルド
 

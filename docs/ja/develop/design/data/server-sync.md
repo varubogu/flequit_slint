@@ -277,7 +277,7 @@ API の一覧は [`../api/api.md`](../api/api.md) を参照。
 | 6（済） | 方式の変換と切り替え | [`server-content-modes.md`](./server-content-modes.md)「確かめること」が両方向・両方のデータベースで通る |
 | 7a（済） | 更新の通知 | [`server-events.md`](./server-events.md)「確かめること」が通る |
 | 7b（済） | 予定表の配信（#47 の段階 2） | [`calendar-delivery.md`](./calendar-delivery.md)「確かめること」が通る |
-| 7c | 外部の IdP とパスキー | [`external-login.md`](./external-login.md)「確かめること」が通る |
+| 7c（済） | 外部の IdP とパスキー | [`external-login.md`](./external-login.md)「確かめること」が通る |
 | 7d | Web | [`web-app.md`](./web-app.md)「始める前に確かめること」に合格し、「確かめること」が通る |
 
 方式の差は荷の本体の扱いだけに閉じ込め、段階 1 から本体に方式と鍵の世代を持たせる。段階 5・6 で保存の形を

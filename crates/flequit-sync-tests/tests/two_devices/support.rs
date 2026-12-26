@@ -20,7 +20,7 @@ use flequit_infrastructure::{InfrastructureRepositories, UnifiedConfig};
 use flequit_model::models::task_projects::project::Project;
 use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_repository::repositories::base_repository_trait::Repository;
-use flequit_server::config::Registration;
+use flequit_server::config::{LoginSettings, Registration};
 use flequit_server::http;
 use flequit_server::store::{StorageKey, Store};
 use flequit_sync::AccessList;
@@ -138,7 +138,9 @@ async fn serve(
 ) -> JoinHandle<()> {
     let url = Url::parse(url).unwrap();
     store.set_content_target(content).await.unwrap();
-    let router = http::router(store, url, Registration::Open).await.unwrap();
+    let router = http::router(store, url, LoginSettings::passwords(Registration::Open))
+        .await
+        .unwrap();
     let tampering = tampering.clone();
     let router = router.layer(middleware::from_fn(move |request, next| {
         tampering.clone().pass(request, next)
@@ -432,5 +434,12 @@ pub async fn waiting(server: &Server) -> (Device, Device, ProjectId) {
     let b = Device::new("B").await;
     let outcome = b.log_in(server, "authorize").await.unwrap();
     assert!(matches!(outcome, LoginOutcome::WaitingForApproval));
+    for device in [&a, &b] {
+        let page = server_sync::account_page(&device.repositories)
+            .await
+            .unwrap();
+        assert!(page.starts_with("http://127.0.0.1:") && page.ends_with("/account"));
+        assert!(!page.ends_with("//account"), "{page}");
+    }
     (a, b, project)
 }

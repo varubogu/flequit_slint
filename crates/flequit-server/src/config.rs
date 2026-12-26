@@ -9,8 +9,9 @@ use std::{fs, io};
 use flequit_sync::ContentMode;
 use serde::Deserialize;
 use thiserror::Error;
-use url::{Host, Url};
+use url::Url;
 
+use crate::providers::{ClientSecret, Provider, ProviderKind, is_loopback, is_trustworthy};
 use crate::secret::random_bytes;
 use crate::store::StorageKey;
 
@@ -45,6 +46,26 @@ impl Registration {
     }
 }
 
+/// ログインと登録のしかた
+#[derive(Clone, Debug)]
+pub struct LoginSettings {
+    pub registration: Registration,
+    /// メールアドレスとパスワードでの登録とログインを受け付ける
+    pub has_passwords: bool,
+    pub providers: Vec<Provider>,
+}
+
+impl LoginSettings {
+    /// パスワードだけを使う
+    pub fn passwords(registration: Registration) -> Self {
+        Self {
+            registration,
+            has_passwords: true,
+            providers: Vec::new(),
+        }
+    }
+}
+
 /// 確かめ終えた設定
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -52,7 +73,7 @@ pub struct Config {
     pub listen: SocketAddr,
     pub database_url: String,
     pub storage_key: StorageKey,
-    pub registration: Registration,
+    pub login: LoginSettings,
     /// 中身の方式の目標。変えると、変換してから運営者の命令で切り替える
     pub content: ContentMode,
 }
@@ -70,6 +91,79 @@ struct File {
     content: ContentMode,
     #[serde(default)]
     registration: Registration,
+    #[serde(default = "default_password_login")]
+    password_login: bool,
+    #[serde(default)]
+    providers: Vec<ProviderSection>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProviderSection {
+    kind: Kind,
+    name: String,
+    label: Option<String>,
+    issuer: Option<String>,
+    client_id: String,
+    client_secret_file: PathBuf,
+    #[serde(default)]
+    open_registration: bool,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Kind {
+    Oidc,
+    GitHub,
+}
+
+impl ProviderSection {
+    /// `is_local`: このコンピュータからだけ使うサーバ。試すときのために、発行者にも `http` を許す
+    fn read(self, folder: &Path, is_local: bool) -> Result<Provider, ConfigError> {
+        let invalid = |message: &str| {
+            Err(ConfigError::Invalid(format!(
+                "provider {:?}: {message}",
+                self.name
+            )))
+        };
+        let is_name = (1..=32).contains(&self.name.len())
+            && self
+                .name
+                .bytes()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-');
+        if !is_name {
+            return invalid("a name is up to 32 small letters, digits and hyphens");
+        }
+        let kind = match (self.kind, self.issuer) {
+            (Kind::Oidc, Some(issuer)) => {
+                let is_right = Url::parse(&issuer).is_ok_and(|url| {
+                    is_trustworthy(&url, is_local)
+                        && url.query().is_none()
+                        && url.fragment().is_none()
+                });
+                if !is_right {
+                    return invalid("issuer must be a URL that starts with https://");
+                }
+                ProviderKind::Oidc { issuer }
+            }
+            (Kind::GitHub, None) => ProviderKind::github(),
+            (Kind::Oidc, None) => return invalid("issuer is missing"),
+            (Kind::GitHub, Some(_)) => return invalid("issuer is only for kind = \"oidc\""),
+        };
+        let secret = read(&folder.join(self.client_secret_file))?;
+        Ok(Provider {
+            label: self.label.unwrap_or_else(|| self.name.clone()),
+            name: self.name,
+            kind,
+            client_id: self.client_id,
+            client_secret: ClientSecret::new(secret.trim()),
+            is_open: self.open_registration,
+        })
+    }
+}
+
+fn default_password_login() -> bool {
+    true
 }
 
 fn default_listen() -> SocketAddr {
@@ -111,23 +205,34 @@ impl Config {
             (None, Some(path)) => read(&folder.join(path))?.trim().to_string(),
             _ => return invalid("set either database_url or database_url_file"),
         };
+        let providers = file
+            .providers
+            .into_iter()
+            .map(|section| section.read(folder, is_local))
+            .collect::<Result<Vec<_>, _>>()?;
+        for (index, provider) in providers.iter().enumerate() {
+            let is_twin = |other: &Provider| {
+                other.name == provider.name || other.issuer() == provider.issuer()
+            };
+            if providers[..index].iter().any(is_twin) {
+                return invalid("two providers have the same name or issuer");
+            }
+        }
+        if !file.password_login && providers.is_empty() {
+            return invalid("nobody could log in: set password_login = true or add a provider");
+        }
         Ok(Self {
             public_url,
             listen: file.listen,
             database_url,
             storage_key: read_storage_key(&folder.join(file.storage_key_file))?,
-            registration: file.registration,
+            login: LoginSettings {
+                registration: file.registration,
+                has_passwords: file.password_login,
+                providers,
+            },
             content: file.content,
         })
-    }
-}
-
-fn is_loopback(url: &Url) -> bool {
-    match url.host() {
-        Some(Host::Ipv4(ip)) => ip.is_loopback(),
-        Some(Host::Ipv6(ip)) => ip.is_loopback(),
-        Some(Host::Domain(name)) => name == "localhost",
-        None => false,
     }
 }
 
@@ -188,7 +293,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(config.database_url, "postgres://secret");
-        assert_eq!(config.registration, Registration::Invite);
+        assert_eq!(config.login.registration, Registration::Invite);
         assert_eq!(config.content, ContentMode::Readable);
         assert!(config.listen.ip().is_loopback());
     }
@@ -218,6 +323,44 @@ mod tests {
             "database_url = \"a\"\nregistraton = \"open\"",
         ] {
             assert!(load(&format!("{rest}{line}\n")).is_err(), "{line}");
+        }
+    }
+
+    #[test]
+    fn providers_are_read_with_their_secrets() {
+        let with = |rest: &str| {
+            load(&format!(
+                "public_url = \"https://sync.example\"\ndatabase_url = \"a\"\n\
+                 storage_key_file = \"storage.key\"\n{rest}"
+            ))
+        };
+        let google = "[[providers]]\nkind = \"oidc\"\nname = \"google\"\nlabel = \"Google\"\n\
+                      issuer = \"https://accounts.google.com\"\nclient_id = \"id\"\n\
+                      client_secret_file = \"database\"\n";
+        let github = "[[providers]]\nkind = \"github\"\nname = \"github\"\nclient_id = \"id\"\n\
+                      client_secret_file = \"database\"\nopen_registration = true\n";
+        let login = with(&format!("password_login = false\n{google}{github}"))
+            .unwrap()
+            .login;
+        assert!(!login.has_passwords);
+        let [first, second] = &login.providers[..] else {
+            panic!("{login:?}");
+        };
+        assert_eq!(first.issuer(), "https://accounts.google.com");
+        assert_eq!((&*first.label, first.is_open), ("Google", false));
+        assert_eq!(second.issuer(), "https://github.com");
+        assert_eq!((&*second.label, second.is_open), ("github", true));
+
+        for wrong in [
+            "password_login = false\n".to_string(),
+            format!("{google}{google}"),
+            google.replace("https://", "http://"),
+            google.replace("issuer", "# issuer"),
+            google.replace("\"google\"", "\"Google/x\""),
+            google.replace("\"database\"", "\"missing\""),
+            github.replace("name", "issuer = \"https://x\"\nname"),
+        ] {
+            assert!(with(&wrong).is_err(), "{wrong}");
         }
     }
 
