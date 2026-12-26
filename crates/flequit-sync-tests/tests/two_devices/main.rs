@@ -6,13 +6,15 @@ mod support;
 
 use std::collections::HashSet;
 use std::fs;
+use std::time::Duration;
 
 use flequit_core::facades::account_facades;
 use flequit_core::facades::server_sync_facades::{
-    self as server_sync, LoginOutcome, ServerSyncError,
+    self as server_sync, LoginOutcome, ServerNotices, ServerSyncError,
 };
 use flequit_core::ports::signing::SecretStore;
 use flequit_repository::repositories::base_repository_trait::Repository;
+use tokio::time::timeout;
 
 use support::{ContentMode, Device, Server, paired, waiting};
 
@@ -29,6 +31,8 @@ in_both_modes! {
     signing_out_forgets_the_token_and_logging_in_again_goes_on
     a_lost_login_asks_to_log_in_again
     a_restarted_device_goes_on
+    changes_are_signalled
+    a_waiting_device_hears_of_its_approval
 }
 
 type Name = Option<&'static str>;
@@ -69,6 +73,73 @@ async fn changes_travel_both_ways(content: ContentMode) {
         let report = device.sync().await.unwrap();
         assert_eq!(report, Default::default());
     }
+}
+
+/// 合図が 2 秒以内に届くか
+async fn hears(notices: &mut impl ServerNotices) -> bool {
+    timeout(Duration::from_secs(2), notices.changed())
+        .await
+        .expect("nothing came in time")
+}
+
+async fn hears_nothing(notices: &mut impl ServerNotices) {
+    let heard = timeout(Duration::from_millis(500), notices.changed()).await;
+    assert!(heard.is_err(), "{heard:?}");
+}
+
+async fn changes_are_signalled(content: ContentMode) {
+    let mut server = Server::start(content).await;
+    let (a, b, project) = paired(&server).await;
+    // やり取りを終わらせておく
+    for device in [&b, &a, &b] {
+        device.sync().await;
+    }
+    let mut to_a = a.listen().await;
+    let mut to_b = b.listen().await;
+
+    a.rename(&project, "From A").await;
+    a.sync().await;
+    assert!(hears(&mut to_b).await);
+    b.sync().await;
+    name_on(&b, &project, Some("From A")).await;
+    // 自分の書き込みと、受け取っただけの同期では鳴らない
+    hears_nothing(&mut to_a).await;
+
+    // 切れている間の分は、つなぎ直した後の同期で届く
+    server.stop().await;
+    assert!(!hears(&mut to_b).await);
+    server.resume().await;
+    a.rename(&project, "Meanwhile").await;
+    a.sync().await;
+    let mut to_b = b.listen().await;
+    b.sync().await;
+    name_on(&b, &project, Some("Meanwhile")).await;
+
+    // サインアウトすると終わる
+    server_sync::sign_out(&b.repositories, &b.store)
+        .await
+        .unwrap();
+    assert!(!hears(&mut to_b).await);
+    let gone = server_sync::notices(&b.repositories, &b.store).await;
+    assert!(gone.unwrap().is_none());
+}
+
+async fn a_waiting_device_hears_of_its_approval(content: ContentMode) {
+    let server = Server::start(content).await;
+    let (a, b, project) = waiting(&server).await;
+    let mut to_b = b.listen().await;
+    let code = b.confirmation_code().await.unwrap();
+    let pending = server_sync::pending_devices(&a.repositories, &a.store)
+        .await
+        .unwrap();
+    server_sync::approve_device(&a.repositories, &a.store, &pending[0].id, &code)
+        .await
+        .unwrap();
+    // 読めるものが変わったので、つなぎ直す
+    assert!(!hears(&mut to_b).await);
+    b.listen().await;
+    b.sync().await;
+    assert!(b.project_name(&project).await.is_some());
 }
 
 async fn edits_made_apart_come_together(content: ContentMode) {

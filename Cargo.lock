@@ -2553,6 +2553,7 @@ dependencies = [
  "flequit-model",
  "flequit-sync",
  "fs4",
+ "futures-util",
  "getrandom 0.3.4",
  "hex",
  "http-body-util",

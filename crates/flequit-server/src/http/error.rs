@@ -1,5 +1,7 @@
+use std::time::Duration;
+
 use axum::Json;
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use flequit_sync::api::Failure;
 
@@ -11,6 +13,7 @@ pub struct ApiError {
     status: StatusCode,
     code: &'static str,
     message: String,
+    retry_after: Option<Duration>,
 }
 
 impl ApiError {
@@ -19,6 +22,7 @@ impl ApiError {
             status,
             code,
             message: message.into(),
+            retry_after: None,
         }
     }
 
@@ -36,6 +40,18 @@ impl ApiError {
             "AUTH_001",
             StoreError::BadCredentials.to_string(),
         )
+    }
+
+    /// 今は受けられない。`retry_after` だけ待ってもらう
+    pub fn unavailable(retry_after: Duration) -> Self {
+        Self {
+            retry_after: Some(retry_after),
+            ..Self::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "GENERAL_006",
+                "the server is busy",
+            )
+        }
     }
 
     pub fn expired() -> Self {
@@ -82,6 +98,14 @@ impl From<StoreError> for ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        (self.status, Json(Failure::new(self.code, self.message))).into_response()
+        let wait = self
+            .retry_after
+            .map(|wait| [(header::RETRY_AFTER, wait.as_secs().to_string())]);
+        (
+            self.status,
+            wait,
+            Json(Failure::new(self.code, self.message)),
+        )
+            .into_response()
     }
 }

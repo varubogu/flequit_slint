@@ -641,6 +641,29 @@ where
     Ok(Some(report))
 }
 
+/// サーバの更新の合図を受け取り始める。承認を待っている間も、その結果を知るために使える。
+/// サーバを使っていなければ `None`
+///
+/// 合図は中身を持たない。受け取ったら [`sync_now`] を行う。つなぐまでに届いた分は合図にならないので、
+/// つながった後にも 1 度行う。
+pub async fn notices<R, S>(
+    repositories: &R,
+    store: &S,
+) -> Result<Option<R::Notices>, ServerSyncError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+    S: SecretStore,
+{
+    let connection = match repositories.pending_join()? {
+        Some(pending) => pending.identity().connection,
+        None => match linked_server(repositories).await? {
+            Some((identity, _)) => identity.connection,
+            None => return Ok(None),
+        },
+    };
+    Ok(Some(repositories.server_notices(&connection, store).await?))
+}
+
 /// まとめて断られたら 1 つずつ送る。サーバが受け取らない項目（失効した鍵の承認）が、ほかを止めないようにする
 async fn send_keys<R, S>(
     repositories: &R,

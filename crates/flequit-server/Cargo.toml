@@ -40,6 +40,7 @@ clap = { version = "4", features = ["derive"] }
 ctrlc = { version = "3", features = ["termination"] }
 # The free disk space, before copying everything it keeps.
 fs4 = "1"
+futures-util = { version = "0.3", default-features = false }
 getrandom = "0.3"
 hex = "0.4"
 sea-orm = { version = "2", features = ["sqlx-sqlite", "runtime-tokio-rustls", "macros", "with-uuid"] }

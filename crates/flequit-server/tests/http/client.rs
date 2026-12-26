@@ -1,5 +1,7 @@
 //! ブラウザとアプリの役をするテスト用の端末。通信はせず、サーバの処理を直接呼ぶ
 
+use std::time::Duration;
+
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Method, Request, Response, StatusCode, header};
@@ -13,6 +15,7 @@ use flequit_sync::{ContentMode, LinkProof, Principal};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use tokio::time::timeout;
 use tower::ServiceExt;
 use url::Url;
 use url::form_urlencoded::Serializer;
@@ -326,4 +329,60 @@ pub fn code_from(answer: &Answer) -> String {
     };
     assert_eq!(value("state").as_deref(), Some("the state"));
     value("code").unwrap()
+}
+
+/// 開いている更新の通知
+pub struct Listening(Body);
+
+/// 届くはずのものを待つ上限
+const PATIENCE: Duration = Duration::from_secs(5);
+
+impl Device {
+    pub async fn try_listen(&self) -> Response<Body> {
+        let request = Request::get("/v1/sync/events")
+            .header(header::AUTHORIZATION, format!("Bearer {}", self.access))
+            .body(Body::empty())
+            .unwrap();
+        self.server.router.clone().oneshot(request).await.unwrap()
+    }
+
+    /// 更新の通知を開き、通ったことが分かるまで待つ
+    pub async fn listen(&self) -> Listening {
+        let response = self.try_listen().await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let headers = response.headers();
+        assert_eq!(headers[header::CONTENT_TYPE], "text/event-stream");
+        assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+        assert_eq!(headers["x-accel-buffering"], "no");
+        let mut listening = Listening(response.into_body());
+        assert_eq!(listening.next().await.as_deref(), Some(": ready\n\n"));
+        listening
+    }
+}
+
+impl Listening {
+    async fn next(&mut self) -> Option<String> {
+        let frame = timeout(PATIENCE, self.0.frame())
+            .await
+            .expect("nothing came")?;
+        let data = frame.unwrap().into_data().unwrap();
+        Some(String::from_utf8(data.to_vec()).unwrap())
+    }
+
+    /// 合図が届く
+    pub async fn hears(&mut self) {
+        let event = self.next().await;
+        assert_eq!(event.as_deref(), Some("event: changed\ndata: {}\n\n"));
+    }
+
+    /// しばらく待っても、何も届かず、閉じもしない
+    pub async fn hears_nothing(&mut self) {
+        let frame = timeout(Duration::from_millis(300), self.0.frame()).await;
+        assert!(frame.is_err(), "{frame:?}");
+    }
+
+    /// サーバが閉じる
+    pub async fn ends(mut self) {
+        assert_eq!(self.next().await, None);
+    }
 }

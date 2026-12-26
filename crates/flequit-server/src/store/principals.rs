@@ -11,6 +11,7 @@ use sea_orm::{
 };
 
 use super::entities::{key_entry, principal, principal_key};
+use super::notices::Topic;
 use super::{Store, StoreError, fixed, now_ms, to_db};
 
 impl Store {
@@ -25,7 +26,8 @@ impl Store {
     ) -> Result<usize, StoreError> {
         let txn = self.db.begin().await?;
         let added = insert_key_entries(&txn, principal, entries).await?;
-        txn.commit().await?;
+        self.commit(txn, (added > 0).then_some(Topic::Person(*principal)))
+            .await?;
         Ok(added)
     }
 

@@ -19,6 +19,7 @@ use uuid::Uuid;
 
 use super::conversion::{ConversionLimits, Stage, SwitchReport, delete_bodies, is_current};
 use super::entities::{content_state, server_secret, space, space_change};
+use super::notices::Topic;
 use super::{Store, StoreError, fixed, lock_space, now_ms};
 
 const ROW: i32 = 1;
@@ -158,6 +159,7 @@ impl Store {
         .on_conflict_do_nothing_on([content_state::Column::Id])
         .exec_without_returning(&self.db)
         .await?;
+        let before = self.content().await?.target;
         let mut change = content_state::Entity::update_many()
             .col_expr(content_state::Column::Target, target.as_str().into())
             .col_expr(content_state::Column::Problem, Expr::value(None::<String>))
@@ -166,6 +168,10 @@ impl Store {
             change = change.col_expr(content_state::Column::Content, target.as_str().into());
         }
         change.exec(&self.db).await?;
+        if before != target {
+            // 端末に準備をしてもらう
+            self.announce(Topic::Everyone).await?;
+        }
         self.drop_stale_changes(target).await
     }
 
@@ -202,7 +208,8 @@ impl Store {
                     .exec(&txn)
                     .await?;
             }
-            txn.commit().await?;
+            self.commit(txn, [Topic::Space(SpaceId(row.space_id))])
+                .await?;
         }
         self.forget_unused_key().await
     }

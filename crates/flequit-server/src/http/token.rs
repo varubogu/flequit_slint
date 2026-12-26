@@ -3,7 +3,7 @@
 //! 自分で発行して自分で確かめるだけなので、方式は Ed25519（`EdDSA`）の 1 つに固定する。
 //! トークンの側が名乗る方式は選択に使わず、ヘッダーが 1 文字でも違えば受け付けない。
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -14,6 +14,14 @@ use uuid::Uuid;
 
 use super::error::ApiError;
 use crate::store::Session;
+
+/// 正しいアクセストークンが示すもの
+#[derive(PartialEq, Eq, Debug)]
+pub struct Access {
+    pub session: Uuid,
+    /// 期限までの残り
+    pub lifetime: Duration,
+}
 
 /// 有効期間（秒）
 pub const LIFETIME: u64 = 15 * 60;
@@ -68,8 +76,8 @@ impl AccessTokens {
         format!("{signed}.{sig}")
     }
 
-    /// 正しければセッションの ID を返す。そのセッションが続いているかは、呼び出した側が確かめる
-    pub fn verify(&self, token: &str) -> Result<Uuid, ApiError> {
+    /// 正しければ、だれのものかを返す。そのセッションが続いているかは、呼び出した側が確かめる
+    pub fn verify(&self, token: &str) -> Result<Access, ApiError> {
         let (signed, sig) = token.rsplit_once('.').ok_or_else(ApiError::unauthorized)?;
         let (header, claims) = signed.split_once('.').ok_or_else(ApiError::unauthorized)?;
         let sig: [u8; 64] = URL_SAFE_NO_PAD
@@ -90,10 +98,14 @@ impl AccessTokens {
         if claims.aud != self.audience || claims.iss != self.audience {
             return Err(ApiError::unauthorized());
         }
-        if claims.exp <= now() {
+        let lifetime = claims.exp.saturating_sub(now());
+        if lifetime == 0 {
             return Err(ApiError::expired());
         }
-        Ok(claims.sid)
+        Ok(Access {
+            session: claims.sid,
+            lifetime: Duration::from_secs(lifetime),
+        })
     }
 }
 
@@ -127,7 +139,7 @@ mod tests {
             is_approved: false,
         };
         let token = here.issue(&session);
-        assert_eq!(here.verify(&token).unwrap(), session.id);
+        assert_eq!(here.verify(&token).unwrap().session, session.id);
 
         let old = here.issue_at(&session, now() - LIFETIME);
         assert!(here.verify(&old).is_err());
