@@ -7,6 +7,7 @@
 
 mod incoming;
 mod keys;
+mod mode_change;
 mod outgoing;
 mod run;
 mod session;
@@ -21,7 +22,7 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use flequit_core::ports::server_sync::{
     PendingJoin, ServerAccount, ServerConnection, ServerDeviceRequest, ServerIdentity,
-    ServerSyncError, ServerSyncPort, ServerSyncReport,
+    ServerPrivacy, ServerSyncError, ServerSyncPort, ServerSyncReport,
 };
 use flequit_core::ports::signing::SecretStore;
 use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
@@ -29,7 +30,7 @@ use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyEntryOp, KeyId, 
 use flequit_model::types::id_types::{DeviceId, ProjectId, UserId};
 use flequit_model::types::project_types::MemberRole;
 use flequit_sync::api::{
-    AskForApproval, CreateSpace, Keys, LinkRequest, Me, SpaceSummary, SyncStatus,
+    AskForApproval, CreateSpace, Keys, LinkRequest, Me, SpaceSummary, SyncStatus, WireItem,
 };
 use flequit_sync::{
     AccessListDraft, ContentMode, DocumentKind, KeyRing, LinkProof, Principal, ReceiveSecret,
@@ -178,6 +179,10 @@ impl InfrastructureRepositories {
                 })
                 .await?;
             for item in &page.items {
+                if !fits(&item.item, ring) {
+                    // 受け取る間に方式か鍵が変わった。読み飛ばさず、一覧から見直す
+                    return Err(ServerSyncError::Outdated);
+                }
                 received.add(doc, item, ring);
             }
             if !page.has_more || received.last <= after {
@@ -248,6 +253,17 @@ impl InfrastructureRepositories {
     }
 }
 
+/// 荷が、`ring` で開けるはずのものか（封をしない置き場では `ring` が無い）
+fn fits(item: &WireItem, ring: Option<&KeyRing>) -> bool {
+    match (ring, item.mode) {
+        (None, ContentMode::Readable) => true,
+        (Some(ring), ContentMode::Sealed) => {
+            item.epoch.is_none_or(|epoch| epoch <= ring.epoch().epoch)
+        }
+        _ => false,
+    }
+}
+
 fn is_owned(space: &SpaceSummary) -> bool {
     space.role == MemberRole::Owner.as_str()
 }
@@ -284,6 +300,8 @@ impl ServerSyncPort for InfrastructureRepositories {
         let dir = self.server_dir()?;
         let mut state = ServerState::load(&dir, &connection.device_id)?;
         state.content = Some(content);
+        state.target = None;
+        state.accepts_readable = false;
         state.save(&dir, &connection.device_id)?;
         let account = self.server_account(&connection, store).await?;
         Ok((connection, account))
@@ -372,12 +390,26 @@ impl ServerSyncPort for InfrastructureRepositories {
             .await
     }
 
-    fn server_hides_content(
+    fn server_privacy(
         &self,
         connection: &ServerConnection,
-    ) -> Result<Option<bool>, RepositoryError> {
+    ) -> Result<ServerPrivacy, RepositoryError> {
         let state = ServerState::load(&self.server_dir()?, &connection.device_id)?;
-        Ok(state.content.map(|content| content == ContentMode::Sealed))
+        Ok(ServerPrivacy {
+            hides_content: state.hides_content(),
+            is_about_to_hide: state.target == Some(ContentMode::Sealed),
+            asks_to_read: state.asks_to_read(),
+        })
+    }
+
+    fn let_server_read(&self, connection: &ServerConnection) -> Result<(), RepositoryError> {
+        let dir = self.server_dir()?;
+        let mut state = ServerState::load(&dir, &connection.device_id)?;
+        if state.asks_to_read() {
+            state.accepts_readable = true;
+            state.save(&dir, &connection.device_id)?;
+        }
+        Ok(())
     }
 
     async fn share_server_keys<S: SecretStore>(
@@ -710,11 +742,12 @@ mod mock {
             offline()
         }
 
-        fn server_hides_content(
-            &self,
-            _: &ServerConnection,
-        ) -> Result<Option<bool>, RepositoryError> {
-            Ok(None)
+        fn server_privacy(&self, _: &ServerConnection) -> Result<ServerPrivacy, RepositoryError> {
+            Ok(ServerPrivacy::default())
+        }
+
+        fn let_server_read(&self, _: &ServerConnection) -> Result<(), RepositoryError> {
+            Err(not_configured())
         }
 
         async fn share_server_keys<S: SecretStore>(

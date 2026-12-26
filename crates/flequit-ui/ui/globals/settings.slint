@@ -107,6 +107,10 @@ export global SettingsState {
     // Whether the people who run the server can read what is on it. Unknown
     // until a login has started.
     in-out property <ServerContent> server-content: ServerContent.unknown;
+    // The people who run the server are changing who can read what is on it.
+    // Hiding it needs no answer. Reading it needs the user's consent, once.
+    in-out property <bool> server-is-hiding: false;
+    in-out property <bool> server-asks-to-read: false;
     // The recovery key cannot bring back what is on the server yet.
     in-out property <bool> server-lacks-recovery: false;
     // Some of what is on the server cannot be opened until a key arrives.

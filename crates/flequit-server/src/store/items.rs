@@ -125,6 +125,7 @@ impl Store {
         }
         let refuse = |reason: &RejectReason| match reason {
             RejectReason::OldKey => StoreError::OldKey,
+            RejectReason::WrongMode => StoreError::OtherMode,
             reason => StoreError::Invalid(format!("item: {reason:?}")),
         };
         let own = intake.key_list(actor).await?;
@@ -215,7 +216,7 @@ impl Store {
         }
     }
 
-    fn restore(
+    pub(super) fn restore(
         &self,
         space: SpaceId,
         row: &item::Model,
@@ -250,6 +251,29 @@ fn body_context(space: SpaceId, record: &SignatureRecord) -> Vec<u8> {
     context.extend_from_slice(space.0.as_bytes());
     context.extend_from_slice(&record.record_hash());
     context
+}
+
+/// 荷の本体の、保存する形
+pub(super) fn new_body(
+    key: &StorageKey,
+    space: SpaceId,
+    seq: i64,
+    item: &Item,
+) -> Result<item_body::ActiveModel, StoreError> {
+    let (epoch, body) = match &item.body {
+        ItemBody::Readable(bytes) => (
+            None,
+            key.encrypt(&body_context(space, &item.record), bytes)?,
+        ),
+        ItemBody::Sealed { epoch, bytes } => (Some(i64::from(*epoch)), bytes.clone()),
+    };
+    Ok(item_body::ActiveModel {
+        space_id: Set(space.0),
+        seq: Set(seq),
+        mode: Set(item.body.mode().as_str().into()),
+        epoch: Set(epoch),
+        body: Set(body),
+    })
 }
 
 /// 1 つの置き場へ荷を入れている間の状態。置き場は [`Intake::open`] から確定までロックされている
@@ -424,23 +448,9 @@ impl<'a> Intake<'a> {
         })
         .exec_without_returning(self.txn)
         .await?;
-        let (epoch, body) = match &item.body {
-            ItemBody::Readable(bytes) => (
-                None,
-                self.storage_key
-                    .encrypt(&body_context(self.space, record), bytes)?,
-            ),
-            ItemBody::Sealed { epoch, bytes } => (Some(i64::from(*epoch)), bytes.clone()),
-        };
-        item_body::Entity::insert(item_body::ActiveModel {
-            space_id: Set(self.space.0),
-            seq: Set(seq),
-            mode: Set(self.row.mode.clone()),
-            epoch: Set(epoch),
-            body: Set(body),
-        })
-        .exec_without_returning(self.txn)
-        .await?;
+        item_body::Entity::insert(new_body(self.storage_key, self.space, seq, item)?)
+            .exec_without_returning(self.txn)
+            .await?;
         self.last_records.insert(record.key, Some(record.clone()));
         from_db(seq)
     }

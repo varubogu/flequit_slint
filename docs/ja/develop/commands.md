@@ -93,8 +93,27 @@ content = "readable"                   # 運営者が中身を読める readable
 | バックアップから戻した後、起動の前に 1 度だけ | `after-restore` |
 
 - 設定ファイルの場所は `--config` で変える
-- `content` は使い始める前に決める。置き場ができた後に変えると、サーバは起動しない（変換は未実装）
+- `content` は使い始めた後でも変えられる（次の項）
 - PostgreSQL を使う実行ファイルは `--features postgres` を付けてビルドする
+
+### 中身の方式を変える
+
+サーバを動かしたまま行う。仕組みは [`server-content-modes.md`](design/data/server-content-modes.md)。
+
+1. 設定ファイルの `content` を変え、`content apply` を実行する（サーバを起動し直してもよい）
+2. `content status` で進み具合を見る。各置き場の所有者の端末が 1 度同期するまで進まない。`readable` へは所有者の同意も要る
+3. `ready` と出たら `content switch`。待てない置き場を残すときは `--leave-unfinished`（残りは後で自動で切り替わる）
+4. 7 日たったら `content finalize` で古い方式の本体を消す
+
+| 用途 | コマンド |
+| --- | --- |
+| 設定ファイルの方式を目標にする | `content apply` |
+| 様子を見る | `content status`（`--json` で機械の読める形） |
+| 切り替える | `content switch`（`--leave-unfinished`） |
+| 変換を止める・続ける | `content pause` / `content resume` |
+| 古い本体を消す | `content finalize` |
+
+やめるときは `content` を元に戻して `content apply`。
 
 ### アプリからつなぐ
 

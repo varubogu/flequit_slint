@@ -64,7 +64,10 @@ impl From<StoreError> for ApiError {
             StoreError::TooManyAttempts(_) => {
                 Self::new(StatusCode::TOO_MANY_REQUESTS, "GENERAL_005", message)
             }
-            StoreError::Configuration(_) | StoreError::Corrupt(_) | StoreError::Database(_) => {
+            StoreError::NotReady(_)
+            | StoreError::Configuration(_)
+            | StoreError::Corrupt(_)
+            | StoreError::Database(_) => {
                 // 詳しい理由は運営者だけに見せる
                 tracing::error!(%message, "request failed");
                 Self::new(

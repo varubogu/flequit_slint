@@ -10,10 +10,12 @@ mod support;
 use std::collections::BTreeMap;
 
 use axum::http::{Method, StatusCode};
-use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyRole, SecretKey};
+use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyRole, ReceiveKey, SecretKey};
 use flequit_model::types::project_types::MemberRole;
 use flequit_server::config::Registration;
-use flequit_sync::api::{SpaceKeys, WireItem, WireKeyWrap};
+use flequit_sync::api::{
+    ConversionKey, ModeChange, ModeChangeStep, Preparation, SpaceKeys, WireItem, WireKeyWrap,
+};
 use flequit_sync::{
     AccessList, AccessListDraft, ContentMode, KeyRing, LinkProof, ReceiveSecret, SpaceId,
 };
@@ -1059,5 +1061,52 @@ async fn a_sealed_server_hands_out_keys_it_cannot_open(database: &TestDatabase) 
         device.post(&keys_path, old).await.error(),
         (409, "SYNC_006".into())
     );
+
+    // 読める方式に変えるための準備を、所有者にだけ頼む
+    server
+        .store
+        .set_content_target(ContentMode::Readable)
+        .await
+        .unwrap();
+    let status = device.post("/v1/sync/status", json!({})).await.data();
+    assert_eq!(status["content"], "sealed");
+    assert_eq!(status["target"], "readable");
+    assert_eq!(status["spaces"][0]["change"], "prepare");
+    let change_path = format!("{path}/mode-change");
+    let change: ModeChange = serde_json::from_value(device.get(&change_path).await.data()).unwrap();
+    assert_eq!(change.target, ContentMode::Readable);
+    assert!(change.prepared.is_none());
+    let current = AccessList::from_json(&list.to_string()).unwrap();
+    let mut draft = current.access.clone();
+    draft.content = ContentMode::Readable;
+    draft.key_epoch = None;
+    let next = AccessList::sign(&person.device, Some(&current), draft).unwrap();
+    let server_key = ReceiveKey::from_hex(&change.server_key).unwrap();
+    let wrong = KeyRing::create(space);
+    let prepare = |ring: &KeyRing| {
+        serde_json::to_value(ModeChangeStep::Prepare(Preparation {
+            list: serde_json::from_str(&next.to_json()).unwrap(),
+            keys: None,
+            key: ConversionKey::new(&ring.epoch(), &ring.wrap_for(&server_key).unwrap()),
+        }))
+        .unwrap()
+    };
+    let refused = device.post(&change_path, prepare(&wrong)).await;
+    assert_eq!(refused.status.as_u16() / 100, 4, "not the key of the space");
+    device.post(&change_path, prepare(&ring)).await.data();
+    let status = device.post("/v1/sync/status", json!({})).await.data();
+    assert!(status["spaces"][0]["change"].is_null());
+
+    let eve = Person::new();
+    let mut stranger = Device::new(&server, "phone");
+    stranger.register("eve@example.com").await;
+    stranger
+        .link(&eve.device, eve.principal, &eve.entries)
+        .await
+        .data();
+    let hidden = stranger.get(&change_path).await;
+    assert_eq!(hidden.error(), (404, "GENERAL_003".into()));
+    let hidden = stranger.post(&change_path, prepare(&ring)).await;
+    assert_eq!(hidden.error(), (404, "GENERAL_003".into()));
     close(server).await;
 }

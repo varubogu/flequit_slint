@@ -53,20 +53,7 @@ impl Store {
             .await?
             .ok_or(StoreError::NotFound)?;
         let epoch = current_epoch(&txn, &row).await?;
-        let previous = previous_key::Entity::find()
-            .filter(previous_key::Column::SpaceId.eq(space.0))
-            .order_by_asc(previous_key::Column::Epoch)
-            .all(&txn)
-            .await?
-            .into_iter()
-            .map(|row| {
-                Ok(PreviousKey {
-                    epoch: u32::try_from(row.epoch)
-                        .map_err(|_| StoreError::Corrupt("a key epoch is out of range".into()))?,
-                    sealed: row.sealed,
-                })
-            })
-            .collect::<Result<_, StoreError>>()?;
+        let previous = previous_keys(&txn, space).await?;
         Ok(SpaceKeys {
             epoch: epoch.epoch,
             previous,
@@ -165,7 +152,7 @@ pub(super) async fn are_keys_due(
 }
 
 /// `actor` が包みを渡せる受け取り鍵。`known` は同じ人を何度も調べないための控え
-async fn recipients(
+pub(super) async fn recipients(
     db: &impl ConnectionTrait,
     space: SpaceId,
     role: MemberRole,
@@ -201,6 +188,42 @@ async fn recipients(
     Ok(keys)
 }
 
+pub(super) async fn previous_keys(
+    db: &impl ConnectionTrait,
+    space: SpaceId,
+) -> Result<Vec<PreviousKey>, StoreError> {
+    previous_key::Entity::find()
+        .filter(previous_key::Column::SpaceId.eq(space.0))
+        .order_by_asc(previous_key::Column::Epoch)
+        .all(db)
+        .await?
+        .into_iter()
+        .map(|row| {
+            Ok(PreviousKey {
+                epoch: u32::try_from(row.epoch)
+                    .map_err(|_| StoreError::Corrupt("a key epoch is out of range".into()))?,
+                sealed: row.sealed,
+            })
+        })
+        .collect()
+}
+
+/// 置き場の鍵をすべて消す
+pub(super) async fn delete_keys(
+    txn: &impl ConnectionTrait,
+    space: SpaceId,
+) -> Result<(), StoreError> {
+    key_wrap::Entity::delete_many()
+        .filter(key_wrap::Column::SpaceId.eq(space.0))
+        .exec(txn)
+        .await?;
+    previous_key::Entity::delete_many()
+        .filter(previous_key::Column::SpaceId.eq(space.0))
+        .exec(txn)
+        .await?;
+    Ok(())
+}
+
 async fn stored_wraps(
     db: &impl ConnectionTrait,
     space: SpaceId,
@@ -220,7 +243,7 @@ async fn stored_wraps(
         .collect()
 }
 
-async fn insert_wraps(
+pub(super) async fn insert_wraps(
     txn: &impl ConnectionTrait,
     space: SpaceId,
     wraps: &[KeyWrap],
@@ -249,7 +272,7 @@ async fn insert_wraps(
     Ok(())
 }
 
-fn check_size(bytes: &[u8]) -> Result<(), StoreError> {
+pub(super) fn check_size(bytes: &[u8]) -> Result<(), StoreError> {
     if bytes.len() > SIZE_LIMIT {
         return Err(StoreError::Invalid("a sealed key is too large".into()));
     }

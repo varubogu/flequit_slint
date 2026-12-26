@@ -47,13 +47,13 @@ impl Kept {
 }
 
 /// 置き場を読める人
-fn people_of(list: &AccessListDraft) -> Vec<Principal> {
+pub(super) fn people_of(list: &AccessListDraft) -> Vec<Principal> {
     std::iter::once(list.owner)
         .chain(list.members.iter().map(|member| member.principal))
         .collect()
 }
 
-fn wraps_for<'a>(
+pub(super) fn wraps_for<'a>(
     ring: &KeyRing,
     recipients: impl IntoIterator<Item = &'a ReceiveKey>,
 ) -> Vec<WireKeyWrap> {
@@ -77,8 +77,14 @@ pub(super) fn is_trusted(list: &AccessList, keys: &KeyList) -> bool {
     })
 }
 
+/// 一覧に、`keys` の失効していない端末鍵の正しい署名があるか。方式によらない
+pub(super) fn is_signed_by_valid_device(list: &AccessList, keys: &KeyList) -> bool {
+    is_trusted(list, keys) && keys.key(&list.key).is_some_and(|key| key.cutoff.is_none())
+}
+
 impl InfrastructureRepositories {
-    /// ログインしたときに見せたサーバの方式。覚えていなければ（前の版でログインした）サーバに聞いて覚える
+    /// 新しい置き場を作る方式。ログインしたときに見せたもので、`sealed` へは自動で、`readable` へは利用者の
+    /// 同意で変わる。覚えていなければ（前の版でログインした）サーバに聞いて覚える
     pub(super) async fn content_of(
         &self,
         connection: &ServerConnection,
@@ -171,7 +177,7 @@ impl InfrastructureRepositories {
     }
 
     /// `people` の受け取り鍵。サーバの返事ではなく、それぞれの起点から確かめる
-    async fn recipients<S: SecretStore>(
+    pub(super) async fn recipients<S: SecretStore>(
         &self,
         identity: &ServerIdentity,
         people: &[Principal],
@@ -214,7 +220,7 @@ impl InfrastructureRepositories {
         Ok(recipients)
     }
 
-    fn check_included<S: SecretStore>(
+    pub(super) fn check_included<S: SecretStore>(
         &self,
         identity: &ServerIdentity,
         recipients: &BTreeSet<ReceiveKey>,
@@ -287,6 +293,19 @@ impl InfrastructureRepositories {
         Ok((access, ring))
     }
 
+    /// `previous` に続くアクセスの一覧を、この端末の鍵で署名する
+    pub(super) fn sign_list(
+        &self,
+        previous: Option<&AccessList>,
+        wanted: AccessListDraft,
+    ) -> Result<AccessList, RepositoryError> {
+        let key = self
+            .signing_state()
+            .and_then(|signing| signing.key())
+            .ok_or_else(|| invalid("this device has no signing key yet"))?;
+        AccessList::sign(&key, previous, wanted).map_err(|e| invalid(e.to_string()))
+    }
+
     /// `previous` に続くアクセスの一覧を署名して送る
     pub(super) async fn sign_and_send<S: SecretStore>(
         &self,
@@ -296,13 +315,8 @@ impl InfrastructureRepositories {
         keys: Option<NewKeys>,
         store: &S,
     ) -> Result<AccessList, ServerSyncError> {
-        let key = self
-            .signing_state()
-            .and_then(|signing| signing.key())
-            .ok_or_else(|| invalid("this device has no signing key yet"))?;
         let space = wanted.space;
-        let access =
-            AccessList::sign(&key, previous, wanted).map_err(|e| invalid(e.to_string()))?;
+        let access = self.sign_list(previous, wanted)?;
         let list: Value =
             serde_json::from_str(&access.to_json()).map_err(|e| invalid(e.to_string()))?;
         self.server_sessions

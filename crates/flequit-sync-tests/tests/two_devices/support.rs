@@ -2,9 +2,13 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use axum::body::{Body, to_bytes};
+use axum::extract::Request;
+use axum::middleware::{self, Next};
+use axum::response::Response;
 use chrono::Utc;
 use flequit_core::facades::server_sync_facades::{
     self as server_sync, LoginOutcome, ServerLogin, ServerSyncError, ServerSyncReport,
@@ -18,6 +22,7 @@ use flequit_repository::repositories::base_repository_trait::Repository;
 use flequit_server::config::Registration;
 use flequit_server::http;
 use flequit_server::store::{StorageKey, Store};
+use flequit_sync::AccessList;
 pub use flequit_sync::ContentMode;
 use tempfile::TempDir;
 use tokio::net::TcpListener;
@@ -27,10 +32,57 @@ use url::Url;
 pub const EMAIL: &str = "person@example.com";
 const PASSWORD: &str = "a long password";
 
+/// サーバの運営者がする細工と、そのサーバに届いたもの
+#[derive(Default)]
+pub struct Tampering {
+    /// 本物の代わりに見せるアクセスの一覧
+    pub list: Mutex<Option<AccessList>>,
+    /// 封をせずに送られた荷の要求
+    pub readable_pushes: Mutex<usize>,
+}
+
+impl Tampering {
+    async fn pass(self: Arc<Self>, request: Request, next: Next) -> Response {
+        let path = request.uri().path().to_string();
+        let (parts, body) = request.into_parts();
+        let body = to_bytes(body, usize::MAX).await.unwrap();
+        if path.ends_with("/items") && String::from_utf8_lossy(&body).contains(r#""readable""#) {
+            *self.readable_pushes.lock().unwrap() += 1;
+        }
+        let answer = next.run(Request::from_parts(parts, Body::from(body))).await;
+        let Some(list) = self.list.lock().unwrap().clone() else {
+            return answer;
+        };
+        let (mut parts, body) = answer.into_parts();
+        let body = to_bytes(body, usize::MAX).await.unwrap();
+        let space = list.access.space.0.to_string();
+        let mut json: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
+        if path == format!("/v1/spaces/{space}/access") {
+            json["data"]["lists"] =
+                serde_json::json!([
+                    serde_json::from_str::<serde_json::Value>(&list.to_json()).unwrap()
+                ]);
+        } else if path == "/v1/sync/status" {
+            let spaces = json["data"]["spaces"].as_array_mut().unwrap();
+            let shown = spaces
+                .iter_mut()
+                .find(|shown| shown["space_id"] == space.as_str())
+                .unwrap();
+            shown["mode"] = list.access.content.as_str().into();
+            shown["access_seq"] = list.seq.into();
+        } else {
+            return Response::from_parts(parts, Body::from(body));
+        }
+        parts.headers.remove("content-length");
+        Response::from_parts(parts, Body::from(json.to_string()))
+    }
+}
+
 pub struct Server {
     pub url: String,
     pub store: Store,
     pub content: ContentMode,
+    pub tampering: Arc<Tampering>,
     task: JoinHandle<()>,
     port: u16,
     _dir: TempDir,
@@ -49,11 +101,13 @@ impl Server {
         let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let url = format!("http://127.0.0.1:{port}/");
-        let task = serve(listener, store.clone(), &url, content).await;
+        let tampering = Arc::default();
+        let task = serve(listener, store.clone(), &url, content, &tampering).await;
         Self {
             url,
             store,
             content,
+            tampering,
             task,
             port,
             _dir: dir,
@@ -67,7 +121,8 @@ impl Server {
 
     pub async fn resume(&mut self) {
         let listener = TcpListener::bind(("127.0.0.1", self.port)).await.unwrap();
-        self.task = serve(listener, self.store.clone(), &self.url, self.content).await;
+        let store = self.store.clone();
+        self.task = serve(listener, store, &self.url, self.content, &self.tampering).await;
     }
 }
 
@@ -76,11 +131,15 @@ async fn serve(
     store: Store,
     url: &str,
     content: ContentMode,
+    tampering: &Arc<Tampering>,
 ) -> JoinHandle<()> {
     let url = Url::parse(url).unwrap();
-    let router = http::router(store, url, Registration::Open, content)
-        .await
-        .unwrap();
+    store.set_content_target(content).await.unwrap();
+    let router = http::router(store, url, Registration::Open).await.unwrap();
+    let tampering = tampering.clone();
+    let router = router.layer(middleware::from_fn(move |request, next| {
+        tampering.clone().pass(request, next)
+    }));
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() })
 }
 

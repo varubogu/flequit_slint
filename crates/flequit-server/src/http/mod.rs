@@ -17,7 +17,6 @@ use axum::middleware::{self, Next};
 use axum::response::Response;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
-use flequit_sync::ContentMode;
 use flequit_sync::api::{SYNC_FORMAT, ServerInfo, Success};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -44,8 +43,6 @@ struct Shared {
     store: Store,
     public_url: Url,
     registration: Registration,
-    /// 新しく作る置き場の方式
-    content: ContentMode,
     tokens: AccessTokens,
     passwords: Passwords,
 }
@@ -55,7 +52,6 @@ pub async fn router(
     store: Store,
     public_url: Url,
     registration: Registration,
-    content: ContentMode,
 ) -> Result<Router, StoreError> {
     let app = App(Arc::new(Shared {
         tokens: AccessTokens::new(store.token_key().await?, &public_url),
@@ -63,7 +59,6 @@ pub async fn router(
         store,
         public_url,
         registration,
-        content,
     }));
     Ok(Router::new()
         .route("/v1/server", get(server))
@@ -116,6 +111,10 @@ pub async fn router(
         .route(
             "/v1/spaces/{id}/key-wraps",
             get(spaces::key_wraps).post(spaces::add_key_wraps),
+        )
+        .route(
+            "/v1/spaces/{id}/mode-change",
+            get(spaces::mode_change).post(spaces::change_mode),
         )
         .route(
             "/v1/spaces/{id}/leave",
@@ -182,7 +181,7 @@ impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for Body<T> {
 async fn server(State(App(app)): State<App>) -> Reply<ServerInfo> {
     reply(ServerInfo {
         sync_format: SYNC_FORMAT,
-        content: app.content,
+        content: app.store.content().await?.content,
         registration: app.registration.as_str().into(),
     })
 }

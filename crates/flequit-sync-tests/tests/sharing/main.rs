@@ -1,5 +1,6 @@
 //! 本物のサーバと、別々の人の端末での、プロジェクトの共有のテスト
 
+mod changing_modes;
 #[path = "../two_devices/support.rs"]
 #[allow(dead_code)]
 mod support;
@@ -14,7 +15,7 @@ use flequit_infrastructure_automerge::signatures::{
 use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_model::types::project_types::MemberRole;
 use flequit_repository::repositories::base_repository_trait::Repository;
-use flequit_server::store::NewKeys;
+use flequit_server::store::{ConversionLimits, NewKeys};
 use flequit_sync::{
     AccessList, AccessListDraft, AccessMember, DocumentKind, ItemBody, KeyRing, Principal,
     ReceiveSecret,
@@ -307,12 +308,19 @@ async fn whoever_goes_does_not_get_the_next_key() {
 /// 方式を偽るサーバには、読める中身を送らない
 #[tokio::test(flavor = "multi_thread")]
 async fn a_server_that_turns_readable_gets_nothing() {
-    let mut server = Server::start(ContentMode::Sealed).await;
+    let server = Server::start(ContentMode::Sealed).await;
     let ann = registered(&server, "Ann", "ann@example.com").await;
     let project = ann.own_project().await.id;
-    server.stop().await;
-    server.content = ContentMode::Readable;
-    server.resume().await;
+    // だれの準備も待たずに、新しい置き場を readable にする
+    let store = &server.store;
+    store
+        .set_content_target(ContentMode::Readable)
+        .await
+        .unwrap();
+    store
+        .switch_content(true, &ConversionLimits::default())
+        .await
+        .unwrap();
     let put = server_sync::set_project_on_server(&ann.repositories, &ann.store, &project, true);
     assert!(matches!(put.await, Err(ServerSyncError::ContentChanged)));
     assert_eq!(ann.shared(&project).await, None);

@@ -122,6 +122,17 @@ pub struct ServerSyncReport {
     pub is_waiting_for_keys: bool,
 }
 
+/// サーバの運営者に中身が読めるか
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ServerPrivacy {
+    /// 運営者には読めないか。まだ知らなければ `None`
+    pub hides_content: Option<bool>,
+    /// 読めない方式か、それに変わるところ
+    pub is_about_to_hide: bool,
+    /// 読める方式に変えようとしていて、利用者の同意を待っている
+    pub asks_to_read: bool,
+}
+
 /// ブラウザでのログインの途中
 pub trait ServerLogin: Send {
     /// ブラウザで開く URL
@@ -163,11 +174,14 @@ pub trait ServerSyncPort: Send + Sync {
         store: &S,
     ) -> Result<ServerAccount, ServerSyncError>;
 
-    /// ログインしたサーバの運営者には中身が読めないか。まだ知らなければ `None`
-    fn server_hides_content(
+    /// サーバの運営者に中身が読めるか（最後の同期の時点）
+    fn server_privacy(
         &self,
         connection: &ServerConnection,
-    ) -> Result<Option<bool>, RepositoryError>;
+    ) -> Result<ServerPrivacy, RepositoryError>;
+
+    /// 運営者が中身を読める方式に変わることに同意する。自分の置き場の準備は、次の同期で行う
+    fn let_server_read(&self, connection: &ServerConnection) -> Result<(), RepositoryError>;
 
     /// 端末鍵を持つことを示して、アカウントと端末に②を結び付ける
     async fn link_user<S: SecretStore>(

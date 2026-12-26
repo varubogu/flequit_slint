@@ -3606,6 +3606,7 @@ fn the_sync_server_controls_reach_their_handlers() {
             move || calls.borrow_mut().push(name.to_string())
         };
         actions.on_cancel_server_login(log("cancel"));
+        actions.on_let_server_read(log("let them read"));
         let seen = Rc::clone(&calls);
         actions.on_prepare_server_recovery(move |code| {
             seen.borrow_mut().push(format!("recovery {code}"))
@@ -3685,6 +3686,21 @@ fn the_sync_server_controls_reach_their_handlers() {
     scroll_settings_to(&window, "Use the recovery key for the server");
     assert!(activate(&window, "Use the recovery key for the server"));
     settings.set_server_lacks_recovery(false);
+    // A change that hides it is only told. One that opens it asks, twice.
+    settings.set_server_is_hiding(true);
+    settle();
+    let hiding = "The people who run this server are changing it so that they can no longer read what is on it. Your devices do their part when they sync.";
+    assert_eq!(shown(hiding), 1);
+    settings.set_server_is_hiding(false);
+    settings.set_server_asks_to_read(true);
+    settle();
+    assert_eq!(shown(hiding), 0);
+    scroll_settings_to(&window, "Let them read it");
+    assert!(activate(&window, "Let them read it"));
+    settle();
+    scroll_settings_to(&window, "Allow reading");
+    assert!(activate(&window, "Allow reading"));
+    settings.set_server_asks_to_read(false);
     settle();
     scroll_settings_to(&window, "Keep Work on the server");
     assert!(activate(&window, "Keep Work on the server"));
@@ -3730,6 +3746,7 @@ fn the_sync_server_controls_reach_their_handlers() {
             "cancel",
             "sync",
             "recovery ABCD",
+            "let them read",
             "project p1 true",
             "project p2 false",
             "disconnect",

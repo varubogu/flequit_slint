@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use flequit_sync::api::{
     AccessLists, AddKeyWraps, Added, AskForApproval, AskToJoin, Challenge, CreateSpace,
-    CreatedSpace, DeviceRequests, Done, Failure, Keys, LinkRequest, Me, MemberRequests, PushItems,
-    PushResults, PutAccess, ReceivedItems, RevokeRequest, SYNC_FORMAT, ServerInfo, SpaceKeys,
-    Success, SyncStatus, TokenRequest, Tokens,
+    CreatedSpace, DeviceRequests, Done, Failure, Keys, LinkRequest, Me, MemberRequests, ModeChange,
+    ModeChangeStep, PushItems, PushResults, PutAccess, ReceivedItems, RevokeRequest, SYNC_FORMAT,
+    ServerInfo, SpaceKeys, Success, SyncStatus, TokenRequest, Tokens,
 };
 use flequit_sync::{Principal, SpaceId};
 use serde::Serialize;
@@ -264,6 +264,26 @@ impl Client {
     ) -> Result<PushResults, RemoteError> {
         let path = format!("v1/spaces/{}/items", space.0);
         self.post(&path, Some(token), items).await
+    }
+
+    pub async fn mode_change(
+        &self,
+        token: &str,
+        space: SpaceId,
+    ) -> Result<ModeChange, RemoteError> {
+        let path = format!("v1/spaces/{}/mode-change", space.0);
+        self.get(&path, Some(token)).await
+    }
+
+    pub async fn change_mode(
+        &self,
+        token: &str,
+        space: SpaceId,
+        step: ModeChangeStep,
+    ) -> Result<(), RemoteError> {
+        let path = format!("v1/spaces/{}/mode-change", space.0);
+        let _: Done = self.post(&path, Some(token), step).await?;
+        Ok(())
     }
 
     /// 退出する。`items` は退出の変更まで

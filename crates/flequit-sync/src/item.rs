@@ -1,8 +1,8 @@
 //! 荷: 署名の記録 1 件と、その記録が指す変更
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
-use automerge::Change;
+use automerge::{Automerge, Change, ReadDoc};
 use flequit_infrastructure_automerge::signatures::{ChangeHash, RecordKind, SignatureRecord};
 
 use crate::{ContentMode, SyncError};
@@ -107,6 +107,52 @@ pub fn decode_changes(mut bytes: &[u8]) -> Result<Vec<&[u8]>, SyncError> {
     Ok(changes)
 }
 
+/// 荷から組み立てた文書の、比べるための要約
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct DocumentDigest {
+    pub heads: BTreeSet<ChangeHash>,
+    /// 前の変更が届いていないので、まだ取り込めない変更
+    pub waiting: BTreeSet<ChangeHash>,
+}
+
+/// 封をしていない荷を順に足して、文書を組み立てる
+#[derive(Default)]
+pub struct DocumentBuilder {
+    document: Automerge,
+    hashes: BTreeSet<ChangeHash>,
+}
+
+impl DocumentBuilder {
+    pub fn add(&mut self, item: &Item) -> Result<(), SyncError> {
+        let ItemBody::Readable(bytes) = &item.body else {
+            return Err(SyncError::Malformed("the item is sealed".into()));
+        };
+        let failed = |error: String| SyncError::Malformed(format!("change: {error}"));
+        let mut changes = Vec::new();
+        for bytes in decode_changes(bytes)? {
+            let change = Change::from_bytes(bytes.to_vec()).map_err(|e| failed(e.to_string()))?;
+            self.hashes.insert(change.hash().0);
+            changes.push(change);
+        }
+        self.document
+            .apply_changes(changes)
+            .map_err(|e| failed(e.to_string()))
+    }
+
+    pub fn digest(self) -> DocumentDigest {
+        let heads = self.document.get_heads().iter().map(|h| h.0).collect();
+        let waiting = self
+            .hashes
+            .into_iter()
+            .filter(|hash| {
+                let hash = automerge::ChangeHash(*hash);
+                self.document.get_change_by_hash(&hash).is_none()
+            })
+            .collect();
+        DocumentDigest { heads, waiting }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use automerge::{AutoCommit, ROOT, transaction::Transactable};
@@ -163,6 +209,27 @@ mod tests {
             ));
         }
         assert!(Item::readable(record, &[b"not a change"]).is_err());
+    }
+
+    #[test]
+    fn a_digest_tells_what_a_document_still_waits_for() {
+        let made = changes(3);
+        let item = |index: usize| {
+            let (hash, bytes) = &made[index];
+            Item::readable(record(RecordKind::Changes, vec![*hash]), &[bytes]).unwrap()
+        };
+        let digest = |indexes: &[usize]| {
+            let mut builder = DocumentBuilder::default();
+            for index in indexes {
+                builder.add(&item(*index)).unwrap();
+            }
+            builder.digest()
+        };
+        assert_eq!(digest(&[0, 1, 2]), digest(&[2, 0, 1]));
+        assert_eq!(digest(&[0, 1, 2]).heads, BTreeSet::from([made[2].0]));
+        let gap = digest(&[0, 2]);
+        assert_eq!(gap.heads, BTreeSet::from([made[0].0]));
+        assert_eq!(gap.waiting, BTreeSet::from([made[2].0]));
     }
 
     #[test]
