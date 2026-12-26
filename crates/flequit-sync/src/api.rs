@@ -520,6 +520,66 @@ fn decode(value: &str, what: &str) -> Result<Vec<u8>, SyncError> {
         .map_err(|e| SyncError::Malformed(format!("{what}: {e}")))
 }
 
+/// 1 人が作れる予定表の配信の数
+pub const MAX_CALENDAR_FEEDS: usize = 20;
+
+/// 予定表の配信の中身（`calendar-delivery.md`）
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Debug)]
+pub struct CalendarFeedSettings {
+    pub name: String,
+    /// 内部クエリ
+    pub query: String,
+    /// IANA の名前
+    pub timezone: String,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Debug)]
+pub struct CalendarFeed {
+    pub id: Uuid,
+    #[serde(flatten)]
+    pub settings: CalendarFeedSettings,
+    /// UNIX 時刻（ミリ秒）
+    pub created_at: i64,
+    pub last_fetched_at: Option<i64>,
+    pub problem: Option<CalendarFeedProblem>,
+}
+
+/// 配信が止まっているか、欠けている理由
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum CalendarFeedProblem {
+    /// 条件が、今はもう無いものを指している
+    Condition,
+    /// 文書をまだ組み立て終えていない
+    NotReady,
+    /// 読めるプロジェクトがサーバに 1 つも無い
+    NoProjects,
+    /// サーバが中身を読めない方式
+    Sealed,
+    /// 配っているが、サーバが読めないプロジェクトの分が欠けている
+    Incomplete,
+    /// これより新しいサーバの理由
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+pub struct CalendarFeeds {
+    pub feeds: Vec<CalendarFeed>,
+}
+
+/// 作った配信。URL を見せるのは、このときと作り直したときだけ
+#[derive(Serialize, Deserialize, Debug)]
+pub struct NewCalendarFeed {
+    pub id: Uuid,
+    pub url: String,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+pub struct CalendarFeedUrl {
+    pub url: String,
+}
+
 #[cfg(test)]
 mod tests {
     use flequit_infrastructure_automerge::signatures::{RecordKind, SecretKey, SignedDocumentId};

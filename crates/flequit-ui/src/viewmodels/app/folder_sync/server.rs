@@ -126,7 +126,7 @@ pub(super) fn store<R>(context: &Context<R>) -> PlatformSecretStore {
     PlatformSecretStore(Arc::clone(&context.platform))
 }
 
-pub(super) fn ui_error(error: ServerSyncError) -> UiError {
+pub(in crate::viewmodels::app) fn ui_error(error: ServerSyncError) -> UiError {
     let code = match error {
         ServerSyncError::BadAddress(_) => "server.bad-address",
         ServerSyncError::Unreachable(_) => "server.unreachable",
@@ -571,6 +571,8 @@ where
                 post(&context.weak, |settings| {
                     settings.set_server_ran(false);
                     settings.set_server_waiting_for_keys(false);
+                    settings.set_server_calendars(ModelRc::default());
+                    settings.set_server_calendar_link(SharedString::new());
                 });
                 super::update_unsent(&context).await;
                 super::refresh(&context).await;

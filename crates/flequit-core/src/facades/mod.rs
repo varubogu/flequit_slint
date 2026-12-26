@@ -4,6 +4,7 @@ pub mod initialization_facades;
 pub mod project_facades;
 pub mod project_sharing_facades;
 pub mod recurrence_facades;
+pub mod server_calendar_facades;
 pub mod server_sharing_facades;
 pub mod server_sync_facades;
 pub mod setting_facades;

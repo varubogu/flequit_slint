@@ -5,6 +5,7 @@
 //!
 //! 設計: `docs/ja/develop/design/data/server-sync.md`
 
+mod calendar;
 mod incoming;
 mod keys;
 mod mode_change;

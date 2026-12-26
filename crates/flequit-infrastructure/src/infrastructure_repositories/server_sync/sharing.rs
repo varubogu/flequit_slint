@@ -106,6 +106,35 @@ impl InfrastructureRepositories {
         Ok(())
     }
 
+    /// 共有フォルダで受け取っていて、後から所有者がサーバへ載せたプロジェクトの置き場も、参加したものとして
+    /// 記録する。サーバの予定表の配信が、断りなく載せられた置き場と見分けるのに使う
+    pub(super) async fn note_shared(
+        &self,
+        me: &UserId,
+        shared: &[(Uuid, ProjectId, Principal)],
+    ) -> Result<(), RepositoryError> {
+        let known: HashSet<Uuid> = self
+            .asked_spaces(me)
+            .await?
+            .iter()
+            .map(|entry| entry.space_id)
+            .collect();
+        let new: Vec<ServerSpace> = shared
+            .iter()
+            .filter(|(space, _, _)| !known.contains(space))
+            .map(|(space, project_id, owner)| ServerSpace {
+                space_id: *space,
+                project_id: *project_id,
+                owner_id: owner.user,
+                owner_root: owner.root.to_hex(),
+                stage: JoinStage::Joined,
+                updated_at: Utc::now(),
+                updated_by: *me,
+            })
+            .collect();
+        self.write_asked_spaces(me, &new).await
+    }
+
     /// 所有しているプロジェクトの置き場。サーバに載っていなければ `None`
     async fn owned_space<S: SecretStore>(
         &self,

@@ -2,6 +2,7 @@ use crate::infrastructure::collection::Collection;
 use crate::infrastructure::document::Document;
 
 use super::super::document_manager::{DocumentManager, DocumentType};
+use super::contents::read_project;
 use super::legacy_subtasks::{self, LegacySubtaskMigration};
 use super::member::MEMBERS;
 use super::tag::TAGS;
@@ -953,40 +954,9 @@ impl ProjectLocalAutomergeRepository {
     }
 }
 
-/// ドキュメント直下のプロジェクト基本情報を読む。必須の値（ID・名前・作成日時・更新日時）が無ければ `None`
+/// [`read_project`] を、開いているドキュメントから行う
 async fn load_project(document: &Document) -> Result<Option<Project>, RepositoryError> {
-    let id: Option<String> = document.load_data("id").await?;
-    let name: Option<String> = document.load_data("name").await?;
-    let description: Option<Option<String>> = document.load_data("description").await?;
-    let color: Option<Option<String>> = document.load_data("color").await?;
-    let order_index: Option<i32> = document.load_data("order_index").await?;
-    let is_archived: Option<bool> = document.load_data("is_archived").await?;
-    let status: Option<Option<ProjectStatus>> = document.load_data("status").await?;
-    let owner_id: Option<Option<UserId>> = document.load_data("owner_id").await?;
-    let created_at: Option<DateTime<Utc>> = document.load_data("created_at").await?;
-    let updated_at: Option<DateTime<Utc>> = document.load_data("updated_at").await?;
-    let updated_by: Option<UserId> = document.load_data("updated_by").await?;
-    let deleted: Option<bool> = document.load_data("deleted").await?;
-
-    let (Some(id), Some(name), Some(created_at), Some(updated_at)) =
-        (id, name, created_at, updated_at)
-    else {
-        return Ok(None);
-    };
-    Ok(Some(Project {
-        id: ProjectId::from(id.clone()),
-        name,
-        description: description.unwrap_or(None),
-        color: color.unwrap_or(None),
-        order_index: order_index.unwrap_or(0),
-        is_archived: is_archived.unwrap_or(false),
-        status: status.unwrap_or(None),
-        owner_id: owner_id.unwrap_or(None),
-        created_at,
-        updated_at,
-        updated_by: updated_by.unwrap_or_else(|| UserId::from(id)),
-        deleted: deleted.unwrap_or(false),
-    }))
+    Ok(document.handle.with_doc(read_project)?)
 }
 
 /// ドキュメント直下にプロジェクト基本情報を 1 つの変更で書く。変わった値だけが書かれる

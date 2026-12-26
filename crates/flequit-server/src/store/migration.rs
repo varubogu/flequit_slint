@@ -14,6 +14,7 @@ impl MigratorTrait for Migrator {
             Box::new(SharingSchema),
             Box::new(SealedSchema),
             Box::new(ContentChangeSchema),
+            Box::new(CalendarSchema),
         ]
     }
 }
@@ -531,6 +532,69 @@ impl MigrationTrait for ContentChangeSchema {
 
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         for table in ["space_changes", "content_state"] {
+            manager
+                .drop_table(Table::drop().table(table).take())
+                .await?;
+        }
+        Ok(())
+    }
+}
+
+/// 予定表の配信
+struct CalendarSchema;
+
+impl MigrationName for CalendarSchema {
+    fn name(&self) -> &str {
+        "m20261226_000006_calendar_feeds"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for CalendarSchema {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .create_table(
+                Table::create()
+                    .table("calendar_feeds")
+                    .col(uuid("id").primary_key().take())
+                    // URL の秘密のハッシュ。元の値はどこにも残さない
+                    .col(blob("token_hash").unique_key().take())
+                    .col(uuid("user_id"))
+                    .col(blob("root"))
+                    // 名前、条件、タイムゾーン（JSON）。保存時の鍵で暗号化してある
+                    .col(blob("settings"))
+                    .col(integer("created_at"))
+                    .col(ColumnDef::new("last_fetched_at").big_integer())
+                    .take(),
+            )
+            .await?;
+        manager
+            .create_index(
+                Index::create()
+                    .name("calendar_feeds_by_person")
+                    .table("calendar_feeds")
+                    .col("user_id")
+                    .col("root")
+                    .take(),
+            )
+            .await?;
+        // 荷から組み立て終えた文書。消しても、荷からもう一度作れる
+        manager
+            .create_table(
+                Table::create()
+                    .table("assembled_documents")
+                    .col(uuid("space_id").primary_key().take())
+                    // この通し番号の荷まで取り込んである
+                    .col(integer("seq"))
+                    .col(blob("body"))
+                    .foreign_key(&mut of_space("assembled_documents"))
+                    .take(),
+            )
+            .await
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        for table in ["assembled_documents", "calendar_feeds"] {
             manager
                 .drop_table(Table::drop().table(table).take())
                 .await?;

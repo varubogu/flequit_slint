@@ -59,6 +59,7 @@ OS 連携 API はプラットフォームごとに可否と実装が異なるた
 | 通知 | `notify-rust` | 通知チャネル API | `UNUserNotificationCenter` |
 | システムトレイ | `tray-icon` | 非対応（機能自体を無効化） | 非対応（同左） |
 | URL を既定アプリで開く | `opener` | Intent | `UIApplication.open` |
+| タイムゾーンの名前 | `iana-time-zone` | `iana-time-zone` | `iana-time-zone` |
 | 削除ファイルの退避 | `trash`（OS ゴミ箱） | アプリ内 `.deleted/` のみ | アプリ内 `.deleted/` のみ |
 
 未対応機能は `Capability` として実行時に問い合わせ、UI 側で該当項目を非表示にする。

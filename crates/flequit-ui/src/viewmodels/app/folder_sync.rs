@@ -21,6 +21,8 @@ use std::time::Duration;
 mod server;
 mod sharing;
 
+pub(super) use server::ui_error as server_error;
+
 use flequit_core::InfrastructureRepositoriesTrait;
 use flequit_core::facades::{account_facades, project_sharing_facades, server_sync_facades};
 use flequit_model::types::id_types::{DeviceId, ProjectId, UserId};

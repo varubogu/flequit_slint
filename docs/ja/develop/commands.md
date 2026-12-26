@@ -111,7 +111,7 @@ content = "readable"                   # 運営者が中身を読める readable
 | 様子を見る | `content status`（`--json` で機械の読める形） |
 | 切り替える | `content switch`（`--leave-unfinished`） |
 | 変換を止める・続ける | `content pause` / `content resume` |
-| 古い本体を消す | `content finalize` |
+| 古い本体と、止まった予定表の配信の設定を消す | `content finalize` |
 
 やめるときは `content` を元に戻して `content apply`。
 
@@ -141,6 +141,8 @@ sync.example.com {
 ```
 
 - Caddy は `text/event-stream` をためない。圧縮（`encode`）を使うときも、この種類は対象に加えない
+- 予定表の URL（`/calendar/{トークン}.ics`）は、それだけで中身を読める秘密。サーバはログに出さないが、中継の記録には残る。
+  nginx では `/calendar/` を別の `location` に分けて `access_log off;` を付ける。Caddy は `log` を書かなければ残さない
 - 1 台の端末がつながりを 1 本使い続ける。nginx の `worker_connections` は、端末の数の 2 倍より多くする
 
 ### アプリからつなぐ

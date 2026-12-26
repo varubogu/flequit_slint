@@ -5,14 +5,16 @@
 //!
 //! 設計: `docs/ja/develop/design/data/server-sync.md`「プロジェクトの共有」
 
+use automerge::Automerge;
 use chrono::{DateTime, Utc};
 use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_types::errors::repository_error::RepositoryError;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::collection::Collection;
+use super::collection::{Collection, read_collection};
 use super::document::Document;
+use crate::errors::automerge_error::AutomergeError;
 
 /// 参加がどこまで進んだか
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,4 +53,9 @@ pub async fn write_server_spaces(
     entries: &[ServerSpace],
 ) -> Result<(), RepositoryError> {
     Ok(document.put_entries(&SERVER_SPACES, entries).await?)
+}
+
+/// メモリの中の文書にある参加を頼んだ置き場
+pub fn server_spaces_in(doc: &Automerge) -> Result<Vec<ServerSpace>, AutomergeError> {
+    read_collection(doc, &SERVER_SPACES)
 }

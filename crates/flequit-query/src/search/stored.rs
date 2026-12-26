@@ -33,3 +33,31 @@ pub fn settle(canonical: &str, index: &NameIndex) -> String {
 pub fn stored_text(canonical: &str, index: &NameIndex, lang: Lang) -> String {
     QueryDocument::from_canonical(canonical, index, lang).text()
 }
+
+/// The ids of the users a stored query names. For a reader that keeps no list
+/// of users: it matches tasks by the ids alone.
+pub fn users_named(canonical: &str) -> Vec<&str> {
+    canonical
+        .split("@user:{")
+        .skip(1)
+        .filter_map(|rest| rest.split_once('}'))
+        .map(|(id, _)| id)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::search::resolve::Reference;
+
+    #[test]
+    fn the_users_of_a_stored_query_are_found() {
+        let anna = Reference::User("anna-id".into()).canonical();
+        let ben = Reference::User("ben-id".into()).canonical();
+        assert_eq!(
+            users_named(&format!("({anna} | -{ben}) milk")),
+            ["anna-id", "ben-id"]
+        );
+        assert!(users_named("@today").is_empty());
+    }
+}
