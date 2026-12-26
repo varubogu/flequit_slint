@@ -12,6 +12,7 @@ crate-type = ["rlib"]
 # Storage layer dependency
 flequit-types = { path = "../flequit-types" }
 flequit-model = { path = "../flequit-model" }
+flequit-query = { path = "../flequit-query" }
 flequit-repository = { path = "../flequit-repository" }
 flequit-settings = { path = "../flequit-settings" }
 

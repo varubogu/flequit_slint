@@ -456,6 +456,6 @@ mod tests {
 
         let root = &state.trees[0].task_lists[0].tasks[0];
         assert_eq!(live_titles(&state), ["Buy milk"]);
-        assert_eq!(crate::adapters::task::live_children(root).count(), 0);
+        assert_eq!(flequit_query::tasks::live_children(root).count(), 0);
     }
 }

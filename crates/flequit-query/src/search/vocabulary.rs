@@ -8,8 +8,6 @@
 //! Operators (`AND`, `OR`, `NOT`, `|`, `-`) are deliberately not translated: a
 //! translated operator would collide with free text ("または" in a task title).
 
-use crate::viewmodels::settings::supported;
-
 /// A language the search vocabulary has spellings for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Lang {
@@ -19,14 +17,6 @@ pub enum Lang {
 
 impl Lang {
     pub const ALL: [Self; 2] = [Self::En, Self::Ja];
-
-    /// The vocabulary language for a UI locale tag, English when unknown.
-    pub fn from_locale(locale: &str) -> Self {
-        match supported(locale) {
-            Some("ja") => Self::Ja,
-            _ => Self::En,
-        }
-    }
 }
 
 /// A task state the search box can filter on.
@@ -256,12 +246,5 @@ mod tests {
         assert!(StatusKey::Open.matches(UnitStatus::Waiting));
         assert!(!StatusKey::Open.matches(UnitStatus::Completed));
         assert!(!StatusKey::Open.matches(UnitStatus::Cancelled));
-    }
-
-    #[test]
-    fn the_ui_locale_picks_the_vocabulary() {
-        assert_eq!(Lang::from_locale("ja"), Lang::Ja);
-        assert_eq!(Lang::from_locale("en"), Lang::En);
-        assert_eq!(Lang::from_locale("de"), Lang::En);
     }
 }

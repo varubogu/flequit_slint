@@ -1,9 +1,9 @@
 //! Turning tasks into a calendar other apps can subscribe to.
 //!
 //! Pure: which events a task gives, how they are written as iCalendar, and
-//! what the file is called. The ViewModel in `viewmodels/app/calendar_feed.rs`
-//! picks the tasks and writes the file
-//! (`docs/ja/develop/design/data/calendar-export.md`).
+//! what the file is called. The app writes the result to a file and the
+//! sync server hands it out (`docs/ja/develop/design/data/calendar-export.md`,
+//! `calendar-delivery.md`).
 
 mod ical;
 
@@ -13,9 +13,12 @@ use flequit_model::types::task_types::TaskStatus;
 
 pub use ical::render;
 
-use crate::adapters::datetime::DisplayTimezone;
-use crate::viewmodels::schedule::future_spans;
-use crate::viewmodels::schedule::span::{local, utc};
+use crate::datetime::DisplayTimezone;
+use crate::search::eval::EvalContext;
+use crate::search::resolve::NameIndex;
+use crate::span::future_spans;
+use crate::span::{local, utc};
+use crate::tasks::Library;
 
 /// How long a task stays in the calendar after it ended.
 const PAST_DAYS: i64 = 365;
@@ -35,6 +38,23 @@ pub struct Event {
     pub end: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub cancelled: bool,
+}
+
+/// The events of the tasks the stored query finds, in a fixed order. `None`
+/// when the query cannot be read.
+pub fn events_for(
+    library: &Library<'_>,
+    query: &str,
+    index: &NameIndex,
+    context: &EvalContext,
+) -> Option<Vec<Event>> {
+    let mut events: Vec<Event> = library
+        .find(query, index, context)?
+        .into_iter()
+        .flat_map(|(task, parent)| events_of(task, parent, context.timezone, &context.now))
+        .collect();
+    events.sort_by(|a, b| (a.start, &a.uid).cmp(&(b.start, &b.uid)));
+    Some(events)
 }
 
 /// The events of `task`: its own dates, then the occurrences it has yet to

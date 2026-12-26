@@ -244,7 +244,7 @@ impl SearchSession {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::viewmodels::search::resolve::tests::index;
+    use crate::viewmodels::search::tests::index;
 
     fn typed(session: &mut SearchSession, text: &str) {
         // A text field reports every intermediate state.

@@ -385,8 +385,8 @@ fn common_suffix(a: &str, b: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::viewmodels::search::due::{DueName, DueSpec};
-    use crate::viewmodels::search::resolve::tests::index;
+    use crate::search::due::{DueName, DueSpec};
+    use crate::search::resolve::tests::index;
 
     fn bound(text: &str, reference: Reference) -> Segment {
         Segment::Bound {

@@ -2566,6 +2566,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "flequit-query"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "flequit-model",
+ "pretty_assertions",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "flequit-repository"
 version = "0.1.0"
 dependencies = [
@@ -2708,6 +2719,7 @@ dependencies = [
  "flequit-infrastructure",
  "flequit-model",
  "flequit-platform",
+ "flequit-query",
  "flequit-types",
  "i-slint-backend-testing",
  "pretty_assertions",
@@ -2717,7 +2729,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
- "unicode-normalization",
  "uuid",
 ]
 

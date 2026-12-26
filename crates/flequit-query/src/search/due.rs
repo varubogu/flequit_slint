@@ -8,7 +8,7 @@
 use chrono::{DateTime, TimeDelta, Utc};
 
 use super::vocabulary::Lang;
-use crate::adapters::datetime::{DisplayTimezone, end_of_day_after};
+use crate::datetime::{DisplayTimezone, end_of_day_after};
 
 /// A due-date condition as matched against a task.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -384,35 +384,6 @@ mod tests {
             assert!(
                 DueKeyword::parse(query).is_some(),
                 "the sidebar button `@{query}` has no matching keyword"
-            );
-        }
-    }
-
-    #[test]
-    fn a_custom_filter_button_maps_to_a_keyword() {
-        use crate::viewmodels::settings::{CustomDueFilter, CustomDueUnit};
-
-        // The sidebar counts a custom filter by parsing the query it writes into
-        // the search box, so the two spellings must not drift apart.
-        for (filter, expected) in [
-            (
-                CustomDueFilter::new(10, CustomDueUnit::Minute),
-                DueKeyword::WithinMinutes { minutes: 10 },
-            ),
-            (
-                CustomDueFilter::new(1, CustomDueUnit::Hour),
-                DueKeyword::WithinMinutes { minutes: 60 },
-            ),
-            (
-                CustomDueFilter::new(5, CustomDueUnit::Day),
-                DueKeyword::Within { days: 5 },
-            ),
-        ] {
-            let query = filter.query();
-            assert_eq!(
-                DueKeyword::parse(query.trim_start_matches('@')),
-                Some(expected),
-                "the custom filter `{query}` has no matching keyword"
             );
         }
     }

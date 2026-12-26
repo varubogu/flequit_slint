@@ -39,6 +39,7 @@ use flequit_platform::{
     Capability, LifecycleEvent, LifecycleObserver, NotificationId, NotificationRequest,
     PermissionState, Platform, PlatformError, SystemTheme,
 };
+use flequit_query::tasks::{live_tasks, tag_names_of};
 use flequit_types::errors::service_error::ServiceError;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use tokio::runtime::Handle;
@@ -303,18 +304,7 @@ impl SharedState {
     /// take part only while they are shown in the sidebar.
     fn live_tasks(&self) -> impl Iterator<Item = (&ProjectTree, Option<&TaskListTree>, &TaskTree)> {
         self.live_projects()
-            .flat_map(|tree| {
-                let in_lists = tree
-                    .task_lists
-                    .iter()
-                    .filter(|list| !list.deleted && !list.is_archived)
-                    .flat_map(move |list| {
-                        list.tasks.iter().map(move |task| (tree, Some(list), task))
-                    });
-                let own = tree.tasks.iter().map(move |task| (tree, None, task));
-                in_lists.chain(own)
-            })
-            .filter(|(_, _, task)| !task.deleted && !task.is_archived)
+            .flat_map(|tree| live_tasks(tree).map(move |(list, task)| (tree, list, task)))
     }
 
     /// Every project shown in the sidebar.
@@ -333,10 +323,7 @@ impl SharedState {
 
     /// Resolves a task's tag ids to names, dropping ids the cache does not know.
     fn tag_names_of(&self, task: &TaskTree) -> Vec<&str> {
-        task.tag_ids
-            .iter()
-            .filter_map(|id| self.tag_names.get(id).map(String::as_str))
-            .collect()
+        tag_names_of(&self.tag_names, task)
     }
 
     /// The project that owns `list_id`.

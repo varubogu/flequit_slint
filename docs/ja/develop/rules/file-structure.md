@@ -20,6 +20,7 @@
 │   │       ├── error.rs
 │   │       └── platform/            # desktop / android / ios（cfg はここだけ）
 │   ├── flequit-model/               # ドメインモデル構造体
+│   ├── flequit-query/               # 検索・繰り返し・予定表の純粋な計算（アプリと同期サーバの共通部分）
 │   ├── flequit-repository/          # Repository トレイト（契約）
 │   │   ├── src/repositories/
 │   │   └── tests/

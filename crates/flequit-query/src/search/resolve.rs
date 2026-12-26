@@ -351,9 +351,9 @@ fn glob(pattern: &str, text: &str) -> bool {
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+pub(crate) mod tests {
     use super::*;
-    use crate::viewmodels::search::due::DueName;
+    use crate::search::due::DueName;
 
     pub fn index() -> NameIndex {
         NameIndex::new(

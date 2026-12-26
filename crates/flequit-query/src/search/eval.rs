@@ -15,7 +15,7 @@ use super::normalize::fold;
 use super::parser::{Expr, Parsed, Term};
 use super::resolve::{NameIndex, Reference};
 use super::vocabulary::{TextField, UnitStatus};
-use crate::adapters::datetime::DisplayTimezone;
+use crate::datetime::DisplayTimezone;
 
 /// A task or a subtask, borrowed from the loaded tree.
 #[derive(Debug, Clone, Copy)]
@@ -346,9 +346,9 @@ mod tests {
     use chrono::TimeZone;
 
     use super::*;
-    use crate::viewmodels::search::document::QueryDocument;
-    use crate::viewmodels::search::parser::parse;
-    use crate::viewmodels::search::resolve::tests::index;
+    use crate::search::document::QueryDocument;
+    use crate::search::parser::parse;
+    use crate::search::resolve::tests::index;
 
     fn context() -> EvalContext {
         EvalContext {

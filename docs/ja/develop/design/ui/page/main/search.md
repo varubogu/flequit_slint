@@ -5,7 +5,8 @@
 クエリを書き換える手段として働く。
 
 - 画面全体の構成: [メイン画面](./main.md)
-- 実装: `crates/flequit-ui/src/viewmodels/search/`、`crates/flequit-ui/src/viewmodels/app.rs`
+- 実装: `crates/flequit-query/src/search/`（構文・評価）、
+  `crates/flequit-ui/src/viewmodels/search/`（候補と入力欄の操作）、`crates/flequit-ui/src/viewmodels/app.rs`
 
 ## 1. 基本方針
 
@@ -487,7 +488,8 @@ term     = "@" , keyword | "#" , tag | text ;
 
 ### 8.1 モジュール
 
-検索のルールは `crates/flequit-ui/src/viewmodels/search/` に置く。いずれもウィンドウなしでテストできる純粋な処理とする。
+検索のルールは `crates/flequit-query/src/search/`（同期サーバと共通）、候補の表示と入力欄の操作は
+`crates/flequit-ui/src/viewmodels/search/` に置く。いずれもウィンドウなしでテストできる純粋な処理とする。
 
 | モジュール | 役割 |
 | --- | --- |

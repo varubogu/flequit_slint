@@ -4,6 +4,7 @@ members = [
     "crates/flequit-types",
     "crates/flequit-platform",
     "crates/flequit-model",
+    "crates/flequit-query",
     "crates/flequit-repository",
     "crates/flequit-core",
     "crates/flequit-infrastructure-sqlite",
@@ -32,6 +33,7 @@ flequit-types = { path = "crates/flequit-types" }
 flequit-platform = { path = "crates/flequit-platform" }
 flequit-infrastructure-remote = { path = "crates/flequit-infrastructure-remote" }
 flequit-model = { path = "crates/flequit-model" }
+flequit-query = { path = "crates/flequit-query" }
 flequit-repository = { path = "crates/flequit-repository" }
 flequit-core = { path = "crates/flequit-core" }
 flequit-infrastructure = { path = "crates/flequit-infrastructure" }

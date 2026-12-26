@@ -42,7 +42,7 @@ Slint 版では UI とドメインが同一プロセスに同居する。IPC の
 
 依存ルール:
 
-- ✅ `flequit-model` / `flequit-types` / 生成された Slint 型を参照
+- ✅ `flequit-model` / `flequit-types` / `flequit-query` / 生成された Slint 型を参照
 - ❌ `flequit-core` / `flequit-infrastructure` を参照しない
 - ❌ ViewModel を参照しない
 
@@ -59,7 +59,7 @@ Slint 版では UI とドメインが同一プロセスに同居する。IPC の
 - ✅ `flequit-core`（facade）を呼び出す
 - ✅ `flequit-infrastructure`（統合 Facade）を初期化時に受け取る
 - ✅ `flequit-platform` を使用する
-- ✅ Adapter を使用する
+- ✅ Adapter と `flequit-query`（純粋な計算）を使用する
 - ❌ `flequit-infrastructure-sqlite` / `-automerge` の具象実装を直接参照しない
 - ❌ `flequit-repository` のトレイトを直接呼び出さない（必ず facade 経由）
 - ❌ `#[cfg(target_os = ...)]` を書かない（プラットフォーム分岐は `flequit-platform` の中だけ）
