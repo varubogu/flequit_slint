@@ -60,15 +60,16 @@ flequit-infrastructure  ← 統合層。ローカル（SQLite + Automerge）
     └─ flequit-infrastructure-remote（新規）
 ```
 
-差し込み方は実行環境で 2 通りに分かれる。同じクレートを別の使い方をする。
+差し込み方は実行環境で 2 通りに分かれる。Web は扱うデータの形（文書ではなくエンティティ）も
+通信の方法も違うので、クレートを分ける（2026-12-26 に変更）。
 
 | 実行環境 | `flequit-infrastructure-remote` の役割 |
 | --- | --- |
 | Desktop / Mobile | **同期層**。ローカルへの書き込み後に Automerge の差分を送受信する。読み取り経路には入らない |
-| Web | **Repository 実装**。ローカルが無いので、repository trait の実装そのものになる |
+| Web | 使わない。`flequit-infrastructure-web`（設計のみ、[`web-app.md`](./web-app.md)）が、メモリとサーバへの要求で保存の口を満たす |
 
 ローカルを正にした結果、デスクトップ / モバイルではサーバは読み取り経路に
-入らない。Repository 実装として使うのは Web のみ。
+入らない。サーバの内容を直接読み書きするのは Web のみ。
 
 保存先の選択そのもの（どこへ同期するか）は `flequit-settings` に持たせ、
 `InfrastructureConfig` と同じく `flequit-app` から注入する。パスの解決は

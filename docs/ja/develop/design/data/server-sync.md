@@ -138,7 +138,8 @@ API の一覧は [`../api/api.md`](../api/api.md) を参照。
   受け取ったもので新しい人の起点や参加先を知った、保留した変更が一緒に届いた承認を取り込んだ後なら通りうる
 - 1 度の要求にまとめる量に上限を設け、続きを促す。1 つの荷が上限を超えるときはその荷だけで送る
 - 起動の契機は同期フォルダと同じ（即時 / 手動。[`folder-sync.md`](./folder-sync.md)「プロジェクトごとの設定」）。
-  受け取りの定期確認は 30 秒ごと。更新の通知（Server-Sent Events）は後の段階で足し、使えないときは定期確認に戻る
+  受け取りの定期確認は 30 秒ごと。更新の通知（設計のみ、[`server-events.md`](./server-events.md)）を足した後も、
+  使えないときは定期確認に戻る
 - 通信の失敗は間隔を延ばしながらやり直す（1 秒から最大 5 分、ばらつきを入れる）。サーバが待ち時間を示したらそれに従う。
   認証の失敗は再試行せず、ログインを促す
 
@@ -271,8 +272,11 @@ API の一覧は [`../api/api.md`](../api/api.md) を参照。
 | 3（済） | 荷を送受信する API、端末側のログイン・同期と設定画面。自分の端末どうし | サーバを挟んだ 2 台の同期が自動テストで通る |
 | 4（済） | 共有（招待、役割、退出、引き継ぎ） | 3 人での共有が自動テストで通る |
 | 5（済） | `sealed`（鍵の配布、世代の更新） | 段階 3・4 のテストが `sealed` でも通る |
-| 6 | 方式の変換と切り替え | [`server-content-modes.md`](./server-content-modes.md)「確かめること」が両方向・両方のデータベースで通る |
-| 7 | 更新の通知、予定表の配信（#47 の段階 2）、外部の IdP、Web | 別に設計する |
+| 6（済） | 方式の変換と切り替え | [`server-content-modes.md`](./server-content-modes.md)「確かめること」が両方向・両方のデータベースで通る |
+| 7a | 更新の通知 | [`server-events.md`](./server-events.md)「確かめること」が通る |
+| 7b | 予定表の配信（#47 の段階 2） | [`calendar-delivery.md`](./calendar-delivery.md)「確かめること」が通る |
+| 7c | 外部の IdP とパスキー | [`external-login.md`](./external-login.md)「確かめること」が通る |
+| 7d | Web | [`web-app.md`](./web-app.md)「始める前に確かめること」に合格し、「確かめること」が通る |
 
 方式の差は荷の本体の扱いだけに閉じ込め、段階 1 から本体に方式と鍵の世代を持たせる。段階 5・6 で保存の形を
 変えずに済ませるため。
@@ -302,6 +306,8 @@ API の一覧は [`../api/api.md`](../api/api.md) を参照。
 ## 関連
 
 - [`server-content-modes.md`](./server-content-modes.md): 中身の方式と、止めずに切り替える手順
+- [`server-events.md`](./server-events.md)、[`calendar-delivery.md`](./calendar-delivery.md)、
+  [`external-login.md`](./external-login.md)、[`web-app.md`](./web-app.md): 段階 7 の設計
 - [`change-signatures.md`](./change-signatures.md): 署名の記録と検証
 - [`folder-sync.md`](./folder-sync.md): 同期フォルダ（取り込みと共有の意味は共通）
 - [`authentication.md`](./authentication.md): ログインと鍵の考え方
