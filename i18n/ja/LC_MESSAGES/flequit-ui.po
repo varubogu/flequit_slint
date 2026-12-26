@@ -3179,11 +3179,6 @@ msgctxt "Settings"
 msgid "Delete {0} from the server"
 msgstr "{0} をサーバから削除"
 
-#: crates/flequit-ui/ui/globals/i18n.slint
-msgctxt "Error"
-msgid "The server changed who can read what is on it. Log out of the server and log in again."
-msgstr "サーバの中身を読める人の範囲が変わりました。サーバからログアウトして、もう一度ログインしてください。"
-
 #: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "Sync your devices through a Flequit server. Depending on the server, the people who run it can read what is on it. You see which before you finish logging in."
@@ -3218,3 +3213,33 @@ msgstr "サーバ用に入力する復旧鍵"
 msgctxt "Settings"
 msgid "Use the recovery key for the server"
 msgstr "復旧鍵で取り戻せるようにする"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "The server changed who can read what is on it. Sync with it once, answer what it asks, and try again."
+msgstr "サーバの中身を読める人の範囲が変わりました。1 度同期し、表示される確認に答えてから、もう一度行ってください。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "The people who run this server are changing it so that they can no longer read what is on it. Your devices do their part when they sync."
+msgstr "このサーバの運営者は、載せた内容を自分たちが読めない方式に変えています。必要な作業は、端末が同期のときに行います。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "The people who run this server want to be able to read what is on it. Your own projects stay hidden from them until you allow it. In projects shared with you, the owner decides for everything in them. You can leave those projects."
+msgstr "このサーバの運営者は、載せた内容を自分たちが読める方式に変えようとしています。あなたのプロジェクトは、許可するまで読まれません。共有されているプロジェクトでは、所有者が全体について決めます。同意できないプロジェクトからは退出できます。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Let them read it"
+msgstr "読めるようにする"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "They can then read everything your projects have on the server, including what you and the members wrote before. This cannot be taken back."
+msgstr "あなたのプロジェクトのうちサーバにあるものを、自分やメンバーがこれまでに書いた分も含めて、すべて読めるようになります。この許可は取り消せません。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Allow reading"
+msgstr "読むことを許可"

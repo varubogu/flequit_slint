@@ -24,6 +24,7 @@ flequit-sync.workspace = true
 
 axum = { version = "0.8", default-features = false }
 chrono.workspace = true
+serde_json.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread"] }
 ureq = { version = "3", default-features = false }

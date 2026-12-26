@@ -44,7 +44,6 @@ on_both_databases!(
     a_space_is_made_once_per_owner,
     status_tells_what_is_missing,
     sealed_spaces_keep_only_the_newest_key,
-    a_space_does_not_change_its_mode,
     deleting_a_space_removes_everything,
     readers_never_miss_an_item_while_others_write,
     the_store_opens_only_with_its_key,
@@ -1092,19 +1091,6 @@ async fn sealed_spaces_keep_only_the_newest_key(database: &TestDatabase) {
     );
     store.add_key_entries(actor, &[revocation]).await.unwrap();
     assert!(are_keys_due(&store, &owner).await);
-    store.close().await.unwrap();
-}
-
-async fn a_space_does_not_change_its_mode(database: &TestDatabase) {
-    let store = database.store().await;
-    store.check_content(ContentMode::Sealed).await.unwrap();
-    let owner = Person::registered(&store).await;
-    shared_space(&store, &owner, vec![]).await;
-    store.check_content(ContentMode::Readable).await.unwrap();
-    assert!(matches!(
-        store.check_content(ContentMode::Sealed).await,
-        Err(StoreError::Configuration(_))
-    ));
     store.close().await.unwrap();
 }
 

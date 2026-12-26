@@ -53,7 +53,7 @@ pub struct Config {
     pub database_url: String,
     pub storage_key: StorageKey,
     pub registration: Registration,
-    /// 新しく作る置き場の方式
+    /// 中身の方式の目標。変えると、変換してから運営者の命令で切り替える
     pub content: ContentMode,
 }
 

@@ -191,3 +191,29 @@ entity!(member_request, "member_requests", {
     display_name: String,
     created_at: i64,
 });
+
+entity!(content_state, "content_state", {
+    #[sea_orm(primary_key, auto_increment = false)]
+    id: i32,
+    content: String,
+    target: String,
+    is_paused: bool,
+    worker: Option<Uuid>,
+    worker_until: i64,
+    problem: Option<String>,
+});
+
+entity!(space_change, "space_changes", {
+    #[sea_orm(primary_key, auto_increment = false)]
+    space_id: Uuid,
+    token: Uuid,
+    target: String,
+    stage: String,
+    access_seq: i64,
+    preparation: String,
+    copied_seq: i64,
+    verified_seq: i64,
+    has_failed: bool,
+    problem: Option<String>,
+    switched_at: Option<i64>,
+});

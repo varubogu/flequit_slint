@@ -7,12 +7,15 @@ use std::collections::BTreeMap;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use flequit_infrastructure_automerge::signatures::{ReceiveKey, SignatureRecord};
+use flequit_infrastructure_automerge::signatures::{KeyId, ReceiveKey, SignatureRecord};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::{ContentMode, DocumentKind, Item, ItemBody, KeyWrap, PreviousKey, SpaceId, SyncError};
+use crate::{
+    ChangeReport, ContentMode, DocumentKind, Item, ItemBody, KeyEpoch, KeyWrap, PreviousKey,
+    SpaceId, SyncError,
+};
 
 /// 同期の形式の版。サーバと端末で違えば同期しない
 pub const SYNC_FORMAT: u32 = 1;
@@ -168,7 +171,23 @@ pub struct CreatedSpace {
 pub struct SyncStatus {
     /// データベースの識別子。前と違えば、受け取った位置を忘れて初めから受け取る
     pub store_id: Uuid,
+    /// 新しく作る置き場の方式
+    pub content: ContentMode,
+    /// 運営者が変えようとしている先の方式。変えていなければ `content` と同じ
+    pub target: ContentMode,
     pub spaces: Vec<SpaceSummary>,
+}
+
+/// 方式の変更のために、端末にしてほしいこと
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum ChangeNeed {
+    /// 所有者の端末が、新しい方式の一覧と変換に要る鍵を預ける
+    Prepare,
+    /// 読める人の端末が、切り替えた後の鍵で写しを開けることを確かめる
+    Confirm,
+    /// 変換をやめた。サーバの知った鍵を、所有者の端末が新しい世代に替える
+    RenewKey,
 }
 
 /// 読める置き場 1 つの様子
@@ -192,6 +211,112 @@ pub struct SpaceSummary {
     /// （所有者なら）もう読めない人や端末あての包みが残っている
     #[serde(default)]
     pub are_keys_due: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change: Option<ChangeNeed>,
+}
+
+/// 進んでいる方式の変更の様子
+#[derive(Serialize, Deserialize, Debug)]
+pub struct ModeChange {
+    pub target: ContentMode,
+    /// 変換に要る鍵を包む宛先（サーバの受け取り鍵）、16 進
+    pub server_key: String,
+    /// `sealed` にするときの、変換用の鍵の世代。切り替えた後の鍵は、この 1 つ後
+    pub next_epoch: u32,
+    /// 預けてあるもの。今の一覧に対するものでなければ無い
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prepared: Option<PreparedChange>,
+}
+
+/// 切り替えたときに有効になるもの
+#[derive(Serialize, Deserialize, Debug)]
+pub struct PreparedChange {
+    pub list: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keys: Option<NewKeys>,
+    /// 写しの最後の荷。荷が無ければ無い
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sample: Option<ReceivedItem>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(tag = "step", rename_all = "snake_case")]
+pub enum ModeChangeStep {
+    Prepare(Preparation),
+    Confirm(WireChangeReport),
+}
+
+/// 所有者の準備
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Preparation {
+    /// 切り替えたときに有効になる一覧
+    pub list: Value,
+    /// `sealed` にするときの、切り替えた後の世代の鍵。`previous` は変換用の鍵
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keys: Option<NewKeys>,
+    /// サーバが変換に使う鍵
+    pub key: ConversionKey,
+}
+
+/// サーバあてに包んだ、置き場の鍵
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct ConversionKey {
+    pub epoch: u32,
+    /// 照合値、16 進
+    pub commitment: String,
+    pub wrap: WireKeyWrap,
+}
+
+impl ConversionKey {
+    pub fn new(epoch: &KeyEpoch, wrap: &KeyWrap) -> Self {
+        Self {
+            epoch: epoch.epoch,
+            commitment: hex::encode(epoch.commitment),
+            wrap: WireKeyWrap::new(wrap),
+        }
+    }
+
+    pub fn parse(&self) -> Result<(KeyEpoch, KeyWrap), SyncError> {
+        let epoch = KeyEpoch {
+            epoch: self.epoch,
+            commitment: from_hex(&self.commitment, "commitment")?,
+        };
+        Ok((epoch, self.wrap.parse()?))
+    }
+}
+
+/// [`ChangeReport`]
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct WireChangeReport {
+    /// 預けてある一覧のハッシュ、16 進
+    pub list: String,
+    pub opened: u64,
+    /// 署名した端末鍵、16 進
+    pub key: String,
+    /// base64url
+    pub sig: String,
+}
+
+impl WireChangeReport {
+    pub fn new(report: &ChangeReport) -> Self {
+        Self {
+            list: hex::encode(report.list),
+            opened: report.opened,
+            key: report.key.to_hex(),
+            sig: URL_SAFE_NO_PAD.encode(report.sig),
+        }
+    }
+
+    pub fn parse(&self) -> Result<ChangeReport, SyncError> {
+        Ok(ChangeReport {
+            list: from_hex(&self.list, "list")?,
+            opened: self.opened,
+            key: KeyId::from_hex(&self.key)?,
+            sig: decode(&self.sig, "signature")?
+                .try_into()
+                .map_err(|_| SyncError::Malformed("signature: wrong length".into()))?,
+        })
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -377,6 +502,13 @@ impl WirePreviousKey {
             sealed: decode(&self.sealed, "previous key")?,
         })
     }
+}
+
+fn from_hex(value: &str, what: &str) -> Result<[u8; 32], SyncError> {
+    hex::decode(value)
+        .ok()
+        .and_then(|bytes| bytes.try_into().ok())
+        .ok_or_else(|| SyncError::Malformed(format!("{what}: expected 32 bytes in hex")))
 }
 
 fn decode(value: &str, what: &str) -> Result<Vec<u8>, SyncError> {

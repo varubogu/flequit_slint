@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use flequit_infrastructure_automerge::signatures::{KeyId, KeyRole, SignedDocumentId};
 use flequit_model::types::id_types::UserId;
 use flequit_model::types::project_types::MemberRole;
+use flequit_sync::api::ChangeNeed;
 use flequit_sync::{AccessList, ContentMode, DocumentKind, Principal, SpaceId};
 use sea_orm::{
     ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder,
@@ -12,6 +13,7 @@ use sea_orm::{
 };
 use uuid::Uuid;
 
+use super::conversion::{change_need, forget_exposed_key};
 use super::entities::{access_list, item, member_request, space, space_member};
 use super::members::delete_request;
 use super::principals::{key_list, lock_principal};
@@ -37,6 +39,8 @@ pub struct SpaceStatus {
     pub member_requests: u64,
     /// 鍵を配り直す必要がある。`sealed` の置き場だけ
     pub are_keys_due: bool,
+    /// 方式の変更のために、この人の端末にしてほしいこと
+    pub change: Option<ChangeNeed>,
 }
 
 impl Store {
@@ -141,80 +145,14 @@ impl Store {
             ));
         }
         let has_new_key = changes_key(current.as_ref(), list, keys)?;
-        let signed = key_list(&txn, &owner)
-            .await?
-            .key(&list.key)
-            .is_some_and(|key| {
-                key.role == KeyRole::Device && key.cutoff.is_none() && list.verify(&key.public_key)
-            });
-        if !signed {
-            return Err(StoreError::Invalid(
-                "the access list is not signed by a device of the owner".into(),
-            ));
-        }
-        let left = space_member::Entity::find()
-            .filter(space_member::Column::SpaceId.eq(row.id))
-            .filter(space_member::Column::HasLeft.eq(true))
-            .all(&txn)
-            .await?;
-        for member in &left {
-            if list.role_of(&member_principal(member)?).is_some() {
-                return Err(StoreError::StaleAccess);
-            }
-        }
+        check_writers(&txn, &owner, list).await?;
 
-        let seq = to_db(list.seq)?;
-        access_list::Entity::insert(access_list::ActiveModel {
-            space_id: Set(row.id),
-            seq: Set(seq),
-            list: Set(list.to_json()),
-        })
-        .exec_without_returning(&txn)
-        .await?;
-        space_member::Entity::delete_many()
-            .filter(space_member::Column::SpaceId.eq(row.id))
-            .exec(&txn)
-            .await?;
-        let owner = (list.access.owner, MemberRole::Owner);
-        let members = list.access.members.iter().map(|m| (m.principal, m.role));
-        for (principal, role) in std::iter::once(owner).chain(members) {
-            space_member::Entity::insert(space_member::ActiveModel {
-                space_id: Set(row.id),
-                user_id: Set(principal.user.0),
-                root: Set(principal.root.0.to_vec()),
-                role: Set(role.as_str().into()),
-                has_left: Set(false),
-            })
-            .exec_without_returning(&txn)
-            .await?;
-            // 載せた人の依頼は済んだ
-            delete_request(&txn, list.access.space, &principal).await?;
-        }
+        write_access(&txn, list).await?;
         if has_new_key && let Some(keys) = keys {
             replace_keys(&txn, list.access.space, &list.access.owner, keys).await?;
+            forget_exposed_key(&txn, list.access.space).await?;
         }
-        space::Entity::update_many()
-            .col_expr(space::Column::AccessSeq, seq.into())
-            .filter(space::Column::Id.eq(row.id))
-            .exec(&txn)
-            .await?;
         txn.commit().await?;
-        Ok(())
-    }
-
-    /// 預かっている置き場がどれも `mode` のものか。方式の変換はまだ無いので、違えばサーバを始めない
-    pub async fn check_content(&self, mode: ContentMode) -> Result<(), StoreError> {
-        let others = space::Entity::find()
-            .filter(space::Column::Mode.ne(mode.as_str()))
-            .count(&self.db)
-            .await?;
-        if others > 0 {
-            return Err(StoreError::Configuration(format!(
-                "{others} spaces are not {}, and converting them is not available yet; \
-                 set `content` back",
-                mode.as_str()
-            )));
-        }
         Ok(())
     }
 
@@ -250,6 +188,7 @@ impl Store {
             .await?;
         let mut result = Vec::with_capacity(members.len());
         let mut receive_keys = HashMap::new();
+        let target = self.content().await?.target;
         for member in members {
             let id = member.space_id;
             // 数える間に消された置き場は飛ばす
@@ -292,6 +231,7 @@ impl Store {
                 record_seqs,
                 member_requests,
                 are_keys_due: are_keys_due(&self.db, &row, role, actor, &mut receive_keys).await?,
+                change: change_need(&self.db, &row, target, role, &mut receive_keys).await?,
             });
         }
         Ok(result)
@@ -310,6 +250,77 @@ impl Store {
         txn.commit().await?;
         Ok(())
     }
+}
+
+/// 一覧が、所有者の失効していない端末鍵で署名されていて、退出した人を載せていないか
+pub(super) async fn check_writers(
+    txn: &impl ConnectionTrait,
+    owner: &Principal,
+    list: &AccessList,
+) -> Result<(), StoreError> {
+    let is_signed = key_list(txn, owner)
+        .await?
+        .key(&list.key)
+        .is_some_and(|key| {
+            key.role == KeyRole::Device && key.cutoff.is_none() && list.verify(&key.public_key)
+        });
+    if !is_signed {
+        return Err(StoreError::Invalid(
+            "the access list is not signed by a device of the owner".into(),
+        ));
+    }
+    let left = space_member::Entity::find()
+        .filter(space_member::Column::SpaceId.eq(list.access.space.0))
+        .filter(space_member::Column::HasLeft.eq(true))
+        .all(txn)
+        .await?;
+    for member in &left {
+        if list.role_of(&member_principal(member)?).is_some() {
+            return Err(StoreError::StaleAccess);
+        }
+    }
+    Ok(())
+}
+
+/// 確かめ終えた一覧を、今のものにする
+pub(super) async fn write_access(
+    txn: &impl ConnectionTrait,
+    list: &AccessList,
+) -> Result<(), StoreError> {
+    let space = list.access.space;
+    let seq = to_db(list.seq)?;
+    access_list::Entity::insert(access_list::ActiveModel {
+        space_id: Set(space.0),
+        seq: Set(seq),
+        list: Set(list.to_json()),
+    })
+    .exec_without_returning(txn)
+    .await?;
+    space_member::Entity::delete_many()
+        .filter(space_member::Column::SpaceId.eq(space.0))
+        .exec(txn)
+        .await?;
+    let owner = (list.access.owner, MemberRole::Owner);
+    let members = list.access.members.iter().map(|m| (m.principal, m.role));
+    for (principal, role) in std::iter::once(owner).chain(members) {
+        space_member::Entity::insert(space_member::ActiveModel {
+            space_id: Set(space.0),
+            user_id: Set(principal.user.0),
+            root: Set(principal.root.0.to_vec()),
+            role: Set(role.as_str().into()),
+            has_left: Set(false),
+        })
+        .exec_without_returning(txn)
+        .await?;
+        // 載せた人の依頼は済んだ
+        delete_request(txn, space, &principal).await?;
+    }
+    space::Entity::update_many()
+        .col_expr(space::Column::AccessSeq, seq.into())
+        .filter(space::Column::Id.eq(space.0))
+        .exec(txn)
+        .await?;
+    Ok(())
 }
 
 /// `actor` の今の役割。載っていないか、退出していれば `None`
@@ -368,7 +379,7 @@ fn changes_key(
     Ok(true)
 }
 
-fn parse_access(json: &str) -> Result<AccessList, StoreError> {
+pub(super) fn parse_access(json: &str) -> Result<AccessList, StoreError> {
     AccessList::from_json(json).map_err(|e| StoreError::Corrupt(e.to_string()))
 }
 

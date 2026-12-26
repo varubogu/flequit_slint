@@ -185,10 +185,15 @@ impl fmt::Debug for KeyRing {
 impl KeyRing {
     /// 新しい置き場の、最初の世代の鍵を作る
     pub fn create(space: SpaceId) -> Self {
+        Self::create_at(space, 1)
+    }
+
+    /// `epoch` から始まる鍵を作る。前に封をしていたことのある置き場では、使ったことの無い世代から始める
+    pub fn create_at(space: SpaceId, epoch: u32) -> Self {
         Self {
             space,
-            keys: BTreeMap::from([(1, SpaceKey::generate())]),
-            current: 1,
+            keys: BTreeMap::from([(epoch, SpaceKey::generate())]),
+            current: epoch,
         }
     }
 
@@ -252,6 +257,11 @@ impl KeyRing {
             epoch: self.current,
             commitment: self.current_key().commitment(self.space, self.current),
         }
+    }
+
+    /// `epoch` の世代の鍵を持っているか
+    pub fn has(&self, epoch: u32) -> bool {
+        self.keys.contains_key(&epoch)
     }
 
     /// 今の世代の鍵を `recipient` あてに包む。公開鍵として使えない値なら `None`

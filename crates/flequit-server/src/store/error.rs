@@ -25,6 +25,9 @@ pub enum StoreError {
     /// 端末の求める方式で、このサーバは預からない
     #[error("this server keeps content in another mode")]
     OtherMode,
+    /// 切り替えられない置き場が残っている
+    #[error("{0}")]
+    NotReady(String),
     /// ログインの情報、トークン、1 度きりの値のどれかが正しくないか、期限が切れている
     #[error("the credentials are not valid")]
     BadCredentials,

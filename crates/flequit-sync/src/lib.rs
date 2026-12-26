@@ -10,14 +10,16 @@
 
 mod access;
 pub mod api;
+mod change;
 mod error;
 mod item;
 mod link;
 mod seal;
 
 pub use access::{AccessList, AccessListDraft, AccessMember, KeyEpoch, Principal};
+pub use change::ChangeReport;
 pub use error::SyncError;
-pub use item::{Item, ItemBody, decode_changes, encode_changes};
+pub use item::{DocumentBuilder, DocumentDigest, Item, ItemBody, decode_changes, encode_changes};
 pub use link::LinkProof;
 pub use seal::{KeyRing, KeyWrap, PreviousKey, ReceiveSecret};
 

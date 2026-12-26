@@ -19,6 +19,7 @@ export component ServerSyncSection inherits VerticalLayout {
 
     // The shared project about to leave the server, while asking for confirmation.
     property <string> removing-id;
+    property <bool> confirming-read: false;
 
     spacing: Theme.space-sm;
 
@@ -92,6 +93,31 @@ export component ServerSyncSection inherits VerticalLayout {
         }
         if SettingsState.server-waiting-for-keys: Note {
             text: @tr("Settings" => "Some projects cannot be opened yet. They appear once one of your devices, or the owner's, has synced.");
+        }
+        if SettingsState.server-is-hiding && !SettingsState.server-waiting: Note {
+            text: @tr("Settings" => "The people who run this server are changing it so that they can no longer read what is on it. Your devices do their part when they sync.");
+        }
+        if SettingsState.server-asks-to-read && !SettingsState.server-waiting: VerticalLayout {
+            spacing: Theme.space-xs;
+            Note {
+                text: @tr("Settings" => "The people who run this server want to be able to read what is on it. Your own projects stay hidden from them until you allow it. In projects shared with you, the owner decides for everything in them. You can leave those projects.");
+            }
+            if !root.confirming-read: HorizontalLayout {
+                alignment: start;
+                DialogButton {
+                    label: @tr("Settings" => "Let them read it");
+                    clicked => { root.confirming-read = true; }
+                }
+            }
+            if root.confirming-read: Confirmation {
+                message: @tr("Settings" => "They can then read everything your projects have on the server, including what you and the members wrote before. This cannot be taken back.");
+                confirm-label: @tr("Settings" => "Allow reading");
+                confirmed => {
+                    root.confirming-read = false;
+                    Actions.let-server-read();
+                }
+                cancelled => { root.confirming-read = false; }
+            }
         }
         if SettingsState.server-lacks-recovery && !SettingsState.server-waiting: VerticalLayout {
             spacing: Theme.space-xs;

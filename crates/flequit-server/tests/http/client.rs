@@ -61,14 +61,10 @@ impl Server {
         registration: Registration,
         content: ContentMode,
     ) -> Self {
-        let router = http::router(
-            store.clone(),
-            Url::parse(SERVER).unwrap(),
-            registration,
-            content,
-        )
-        .await
-        .unwrap();
+        store.set_content_target(content).await.unwrap();
+        let router = http::router(store.clone(), Url::parse(SERVER).unwrap(), registration)
+            .await
+            .unwrap();
         Self { store, router }
     }
 
