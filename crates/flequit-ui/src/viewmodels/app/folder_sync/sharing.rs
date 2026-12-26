@@ -81,13 +81,21 @@ pub(super) async fn refresh<R>(context: &Context<R>)
 where
     R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
 {
+    refresh_with(context, true).await;
+}
+
+/// [`refresh`]. Unless `ask_server`, what the server said last is shown again.
+pub(super) async fn refresh_with<R>(context: &Context<R>, ask_server: bool)
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
+{
     let repositories = context.repositories.as_ref();
     let shared = shared_folders(context);
     let shared_ids: HashSet<ProjectId> = shared.iter().map(|s| s.project_id).collect();
     let on_server = server_sharing::shared_projects(repositories)
         .await
         .unwrap_or_default();
-    let server_requests = server::member_requests(context).await;
+    let server_requests = server::member_requests(context, ask_server).await;
     let mut items = Vec::with_capacity(shared.len() + on_server.len());
     for folder in &shared {
         let server = on_server

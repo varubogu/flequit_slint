@@ -5,10 +5,11 @@
 //! Folder sync runs on start, every 30 seconds while a folder is set, and on
 //! "Sync now". Every 3 seconds the projects with changes not yet written to a
 //! folder are marked in the sidebar, and an immediate project among them is
-//! sent right away. Projects set to manual sync only on "Sync now". A sync
-//! that merged changes reloads the task list and the account. Shared folders
-//! (projects shared with other people) and the sync server sync along with the
-//! sync folder.
+//! sent right away. The sync server also signals changes (see [`server`]); while
+//! it does, the 30-second runs leave it alone. Projects set to manual sync only
+//! on "Sync now". A sync that merged changes reloads the task list and the
+//! account. Shared folders (projects shared with other people) and the sync
+//! server sync along with the sync folder.
 //!
 //! Design: `docs/ja/develop/design/data/folder-sync.md`
 
@@ -375,13 +376,17 @@ pub(super) fn bind<R>(
     sharing::bind(&context, &actions);
     server::bind(&context, &actions);
 
+    if server::available(context.platform.as_ref()) {
+        context.runtime.spawn(server::listen(context.clone()));
+    }
     if available(context.platform.as_ref()) || server::available(context.platform.as_ref()) {
         let context = context.clone();
         context.runtime.clone().spawn(async move {
             let mut waited = SYNC_INTERVAL;
             loop {
                 if waited >= SYNC_INTERVAL {
-                    sync(context.clone(), false).await;
+                    let ask_server = !server::is_quiet(&context);
+                    run(&context, false, ask_server).await;
                     waited = Duration::ZERO;
                 } else {
                     let has_work = update_unsent(&context).await || server::is_retry_due(&context);
@@ -491,9 +496,17 @@ async fn sync<R>(context: Context<R>, manual_run: bool)
 where
     R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
 {
+    run(&context, manual_run, true).await;
+}
+
+/// [`sync`], without the server unless `ask_server`.
+async fn run<R>(context: &Context<R>, manual_run: bool, ask_server: bool)
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
+{
     let _running = context.running.lock().await;
     let repositories = context.repositories.as_ref();
-    let manual = manual_projects(&context);
+    let manual = manual_projects(context);
     let mut reload = false;
     let folder_set = matches!(
         account_facades::folder_sync_status(repositories).await,
@@ -530,11 +543,11 @@ where
         } else if let Err(error) = report
             && manual_run
         {
-            fail(&context, error, "folder sync failed");
+            fail(context, error, "folder sync failed");
         }
     }
-    let (shared_rebuilt, _, _) = sharing::sync_shared_folders(&context, &manual, manual_run).await;
-    let server_rebuilt = server::sync_server(&context, &manual, manual_run).await;
+    let (shared_rebuilt, _, _) = sharing::sync_shared_folders(context, &manual, manual_run).await;
+    let server_rebuilt = ask_server && server::sync_server(context, &manual, manual_run).await;
     if reload || shared_rebuilt || server_rebuilt {
         reload_projects(
             &context.weak,
@@ -545,13 +558,21 @@ where
         .await;
         account::load(&context.weak, &context.state, repositories).await;
     }
-    update_unsent(&context).await;
-    refresh(&context).await;
+    update_unsent(context).await;
+    refresh_with(context, ask_server).await;
 }
 
 /// Reads the sync folder state, approvals, keys, held-back changes and the
 /// projects list, and publishes them.
 async fn refresh<R>(context: &Context<R>)
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
+{
+    refresh_with(context, true).await;
+}
+
+/// [`refresh`]. Unless `ask_server`, what the server said last is shown again.
+async fn refresh_with<R>(context: &Context<R>, ask_server: bool)
 where
     R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
 {
@@ -570,7 +591,7 @@ where
             on_server: false,
         })
         .collect();
-    pending.extend(server::pending_devices(context).await);
+    pending.extend(server::pending_devices(context, ask_server).await);
     let server_code = server::refresh(context).await;
     let keys: Vec<DeviceKeyItem> = account_facades::device_keys(repositories)
         .await
@@ -624,5 +645,5 @@ where
         settings.set_quarantined_changes(ModelRc::new(VecModel::from(quarantined)));
         settings.set_sync_projects(ModelRc::new(VecModel::from(projects)));
     });
-    sharing::refresh(context).await;
+    sharing::refresh_with(context, ask_server).await;
 }

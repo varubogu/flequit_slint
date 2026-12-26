@@ -7,9 +7,11 @@ use std::future::Future;
 use std::sync::PoisonError;
 use std::time::{Duration, Instant};
 
-use flequit_core::ports::server_sync::{ServerConnection, ServerLogin, ServerSyncError};
+use flequit_core::ports::server_sync::{
+    ServerConnection, ServerLogin, ServerNotices, ServerSyncError,
+};
 use flequit_core::ports::signing::SecretStore;
-use flequit_infrastructure_remote::{Client, LoginAttempt, RemoteError, ServerUrl};
+use flequit_infrastructure_remote::{Client, Events, LoginAttempt, RemoteError, ServerUrl};
 use flequit_model::types::id_types::DeviceId;
 use flequit_sync::api::Tokens;
 use flequit_sync::{ContentMode, KeyEpoch, KeyRing, SpaceId};
@@ -69,6 +71,16 @@ impl ServerLogin for RemoteLogin {
 
     fn hides_content(&self) -> bool {
         self.content() == ContentMode::Sealed
+    }
+}
+
+/// 開いている更新の通知
+#[derive(Debug)]
+pub struct RemoteNotices(Events);
+
+impl ServerNotices for RemoteNotices {
+    async fn changed(&mut self) -> bool {
+        self.0.changed().await
     }
 }
 
@@ -168,6 +180,18 @@ impl ServerSessions {
             read_token(store, &token_name(device_id))?.ok_or(ServerSyncError::LoginRequired)?;
         let tokens = client.refresh(&refresh).await.map_err(remote)?;
         keep(&mut sessions, device_id, tokens, store)
+    }
+
+    pub(super) async fn listen<S: SecretStore>(
+        &self,
+        connection: &ServerConnection,
+        store: &S,
+    ) -> Result<RemoteNotices, ServerSyncError> {
+        self.call(connection, store, |client, token| async move {
+            client.events(&token).await
+        })
+        .await
+        .map(RemoteNotices)
     }
 
     /// アクセストークンを付けて呼ぶ。拒まれたら 1 度だけ取り直す

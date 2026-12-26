@@ -544,7 +544,8 @@
 - [ ] 段階 6 の実機での確認（方式が変わる知らせ、読める方式への同意、en / ja）
 - [ ] 公開までに: 保存量の上限、メールアドレスの変更とアカウントの削除、配布の形（コンテナ等）
 - [x] 段階 7 の設計書（2026-12-26）。順番はユーザーの決定: 通知 → 予定表 → 外部ログイン → Web
-- [ ] 段階 7a: 更新の通知（`server-events.md`）
+- [x] 段階 7a: 更新の通知（`server-events.md`）。`flequit-server` の `tests/http/events.rs` と `flequit-sync-tests` で確かめる
+- [ ] 段階 7a の実機での確認（アプリ 2 台、nginx か Caddy の後ろ）
 - [ ] 段階 7b: 予定表の配信（`calendar-delivery.md`）
   - [ ] 検索・繰り返し・`.ics` の計算を `flequit-query` へ移す（動きは変えない）
   - [ ] サーバでの文書の組み立て（ディスクを使わない `import_verified`）

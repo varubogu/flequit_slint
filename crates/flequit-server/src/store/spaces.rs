@@ -16,6 +16,7 @@ use uuid::Uuid;
 use super::conversion::{change_need, forget_exposed_key};
 use super::entities::{access_list, item, member_request, space, space_member};
 use super::members::delete_request;
+use super::notices::Topic;
 use super::principals::{key_list, lock_principal};
 use super::space_keys::{NewKeys, are_keys_due, replace_keys};
 use super::{Store, StoreError, fixed, from_db, lock_space, now_ms, to_db};
@@ -152,7 +153,16 @@ impl Store {
             replace_keys(&txn, list.access.space, &list.access.owner, keys).await?;
             forget_exposed_key(&txn, list.access.space).await?;
         }
-        txn.commit().await?;
+        // 外された人にも、外れたことが分かるように 1 度だけ知らせる
+        let mut topics = vec![Topic::Space(list.access.space)];
+        if let Some(current) = &current {
+            topics.extend(
+                people_of(current)
+                    .filter(|person| people_of(list).all(|other| other != *person))
+                    .map(Topic::Person),
+            );
+        }
+        self.commit(txn, topics).await?;
         Ok(())
     }
 
@@ -246,9 +256,16 @@ impl Store {
             Some(_) => return Err(StoreError::NotAllowed("only the owner deletes a space")),
             None => return Err(StoreError::NotFound),
         }
+        let readers = readers(&txn, space).await?;
         space::Entity::delete_by_id(space.0).exec(&txn).await?;
-        txn.commit().await?;
+        self.commit(txn, readers.into_iter().map(Topic::Person))
+            .await?;
         Ok(())
+    }
+
+    /// 置き場を今読める人
+    pub async fn readers(&self, space: SpaceId) -> Result<Vec<Principal>, StoreError> {
+        readers(&self.db, space).await
     }
 }
 
@@ -323,6 +340,23 @@ pub(super) async fn write_access(
     Ok(())
 }
 
+async fn readers(db: &impl ConnectionTrait, space: SpaceId) -> Result<Vec<Principal>, StoreError> {
+    space_member::Entity::find()
+        .filter(space_member::Column::SpaceId.eq(space.0))
+        .filter(space_member::Column::HasLeft.eq(false))
+        .all(db)
+        .await?
+        .iter()
+        .map(member_principal)
+        .collect()
+}
+
+/// 一覧に載っている人。所有者を含む
+fn people_of(list: &AccessList) -> impl Iterator<Item = Principal> + '_ {
+    let members = list.access.members.iter().map(|member| member.principal);
+    std::iter::once(list.access.owner).chain(members)
+}
+
 /// `actor` の今の役割。載っていないか、退出していれば `None`
 pub(super) async fn role_in(
     db: &impl ConnectionTrait,
@@ -383,7 +417,7 @@ pub(super) fn parse_access(json: &str) -> Result<AccessList, StoreError> {
     AccessList::from_json(json).map_err(|e| StoreError::Corrupt(e.to_string()))
 }
 
-fn member_principal(row: &space_member::Model) -> Result<Principal, StoreError> {
+pub(super) fn member_principal(row: &space_member::Model) -> Result<Principal, StoreError> {
     Ok(Principal {
         user: UserId(row.user_id),
         root: KeyId(fixed(&row.root)?),

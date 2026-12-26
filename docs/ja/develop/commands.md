@@ -115,6 +115,34 @@ content = "readable"                   # 運営者が中身を読める readable
 
 やめるときは `content` を元に戻して `content apply`。
 
+### 前段に中継を置く
+
+公開するときは TLS を受け持つ中継を前に置く。更新の通知（`/v1/sync/events`）は、応答をためずに流す必要がある。
+サーバが付ける `X-Accel-Buffering: no` で nginx はためなくなる。
+
+nginx（`server` の中）:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_read_timeout 60s;        # サーバは 25 秒ごとに空のコメントを送る
+    client_max_body_size 64m;      # 荷を送る要求の上限
+}
+```
+
+Caddy:
+
+```caddyfile
+sync.example.com {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+- Caddy は `text/event-stream` をためない。圧縮（`encode`）を使うときも、この種類は対象に加えない
+- 1 台の端末がつながりを 1 本使い続ける。nginx の `worker_connections` は、端末の数の 2 倍より多くする
+
 ### アプリからつなぐ
 
 1. `serve` で起動し、`invite` で招待コードを作る

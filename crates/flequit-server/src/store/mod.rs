@@ -13,6 +13,7 @@ mod error;
 mod items;
 mod members;
 mod migration;
+mod notices;
 mod principals;
 mod sessions;
 mod space_keys;
@@ -37,6 +38,7 @@ pub use devices::PendingDevice;
 pub use error::StoreError;
 pub use items::{ItemPage, PageLimit, PushOutcome, RejectReason, StoredItem};
 pub use members::MemberRequest;
+pub use notices::{Notice, Notices, Topic};
 pub use sessions::{IssuedTokens, REFRESH_TOKEN_LIFETIME, Session, SessionSummary};
 pub use space_keys::{NewKeys, SpaceKeys};
 pub use spaces::SpaceStatus;
@@ -55,6 +57,9 @@ pub struct Store {
     id: Uuid,
     /// SQLite のファイル。PostgreSQL では無い
     file: Option<PathBuf>,
+    board: notices::Board,
+    /// 書いている端末のセッション（[`Store::acting_in`]）
+    acting: Option<Uuid>,
 }
 
 impl Store {
@@ -82,7 +87,14 @@ impl Store {
             let path = rest.strip_prefix("//").unwrap_or(rest);
             PathBuf::from(path.split('?').next().unwrap_or(path))
         });
-        Ok(Self { db, key, id, file })
+        Ok(Self {
+            db,
+            key,
+            id,
+            file,
+            board: notices::Board::new(),
+            acting: None,
+        })
     }
 
     /// データベースの識別子。端末は受け取った位置をこれと組で覚え、違えば初めから受け取り直す

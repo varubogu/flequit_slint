@@ -92,7 +92,7 @@ OS 連携 API はプラットフォームごとに可否と実装が異なるた
 | `flequit-infrastructure` | 複数インフラを合成する統合 Facade |
 | `flequit-settings` | 設定ファイルの読み書き |
 | `flequit-sync` | アプリと同期サーバの共通部分（荷、アクセスの一覧、封）。封は RustCrypto の `aes-gcm` と `hpke` |
-| `flequit-server` | 同期サーバの実行ファイル。HTTP は axum。SQLite、または feature `postgres` で PostgreSQL に保存する。方式を変える前の空き容量は `fs4` で調べる |
+| `flequit-server` | 同期サーバの実行ファイル。HTTP は axum。SQLite、または feature `postgres` で PostgreSQL に保存する。方式を変える前の空き容量は `fs4` で調べ、更新の通知のストリームは `futures-util` で作る |
 | `flequit-sync-tests` | サーバを挟んだ 2 台の同期と 3 人の共有のテスト（テストだけのクレート） |
 | `flequit-testing` | テスト用ヘルパ |
 | `flequit-ui` | Slint UI 定義 + ViewModel 層 |
