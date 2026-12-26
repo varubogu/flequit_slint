@@ -1,0 +1,177 @@
+import { LineEdit } from "std-widgets.slint";
+import { Theme } from "../../globals/theme.slint";
+import { Layout } from "../../globals/layout.slint";
+import { Actions } from "../../globals/actions.slint";
+import { AppState } from "../../globals/app-state.slint";
+import { SettingsState } from "../../globals/settings.slint";
+import { ServerCalendarItem, ServerCalendarProblem, ServerContent } from "../../globals/types.slint";
+import { DialogButton } from "../../components/dialog-button.slint";
+import { FieldLabel } from "settings-controls.slint";
+import { Note } from "folder-sync-settings.slint";
+import { Confirmation } from "project-sharing-settings.slint";
+
+component Action inherits HorizontalLayout {
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> destructive: false;
+    callback clicked();
+    alignment: start;
+    DialogButton {
+        label: root.label;
+        enabled: root.enabled;
+        destructive: root.destructive;
+        clicked => { root.clicked(); }
+    }
+}
+
+component CalendarRow inherits Rectangle {
+    in property <ServerCalendarItem> calendar;
+    in property <bool> can-use-search;
+    private property <bool> confirming-rotate: false;
+
+    border-radius: Theme.radius-md;
+    background: Theme.surface;
+
+    VerticalLayout {
+        padding: Theme.space-md;
+        spacing: Theme.space-sm;
+        Text {
+            text: root.calendar.name;
+            color: Theme.text;
+            font-size: Theme.font-size-base;
+            font-weight: 600;
+            overflow: elide;
+        }
+        Note {
+            text: root.calendar.query == ""
+                ? @tr("Settings" => "All tasks")
+                : @tr("Settings" => "Search: {0}", root.calendar.query);
+        }
+        Note {
+            text: root.calendar.last-fetched == ""
+                ? @tr("Settings" => "No calendar app has fetched it yet")
+                : @tr("Settings" => "Last fetched: {0}", root.calendar.last-fetched);
+        }
+        if root.calendar.problem != ServerCalendarProblem.none: Text {
+            color: root.calendar.problem == ServerCalendarProblem.not-ready ? Theme.text-muted : Theme.danger;
+            font-size: Theme.font-size-sm;
+            wrap: word-wrap;
+            text: root.calendar.problem == ServerCalendarProblem.condition
+                ? @tr("Settings" => "Not handed out: the search names something that no longer exists. Use another search for this calendar.")
+                : root.calendar.problem == ServerCalendarProblem.not-ready
+                ? @tr("Settings" => "The server is still preparing it")
+                : root.calendar.problem == ServerCalendarProblem.no-projects
+                ? @tr("Settings" => "Not handed out: none of your projects is on the server.")
+                : root.calendar.problem == ServerCalendarProblem.sealed
+                ? @tr("Settings" => "Not handed out: the server cannot read your projects.")
+                : root.calendar.problem == ServerCalendarProblem.incomplete
+                ? @tr("Settings" => "Some projects are missing: the server cannot read them.")
+                : @tr("Settings" => "Not handed out. Update the app to see why.");
+        }
+        Action {
+            label: @tr("Settings" => "Use the current search for {0}", root.calendar.name);
+            enabled: root.can-use-search && !SettingsState.server-calendar-busy;
+            clicked => { Actions.use-search-for-server-calendar(root.calendar.id); }
+        }
+        if !root.confirming-rotate: Action {
+            label: @tr("Settings" => "Make a new link for {0}", root.calendar.name);
+            enabled: !SettingsState.server-calendar-busy;
+            clicked => { root.confirming-rotate = true; }
+        }
+        if root.confirming-rotate: Confirmation {
+            message: @tr("Settings" => "Calendar apps using the old link stop getting this calendar.");
+            confirm-label: @tr("Settings" => "Replace the link");
+            confirmed => {
+                root.confirming-rotate = false;
+                Actions.rotate-server-calendar(root.calendar.id, root.calendar.name);
+            }
+            cancelled => { root.confirming-rotate = false; }
+        }
+        Action {
+            label: @tr("Settings" => "Delete the link of {0}", root.calendar.name);
+            enabled: !SettingsState.server-calendar-busy;
+            destructive: true;
+            clicked => { Actions.remove-server-calendar(root.calendar.id); }
+        }
+    }
+}
+
+// Settings > Data sync: searches the sync server hands out as calendars.
+export component ServerCalendarSection inherits VerticalLayout {
+    // A condition that names nothing would be left out and hand out too much.
+    private property <bool> search-usable: AppState.search-unresolved == "" && !AppState.search-syntax-issue;
+    spacing: Theme.space-sm;
+
+    FieldLabel { text: @tr("Settings" => "Calendar links"); }
+    Note {
+        text: @tr("Settings" => "The sync server hands out the tasks a search finds at a secret link. Calendar apps, Google Calendar included, can subscribe to it, even while Flequit is not running.");
+    }
+
+    if SettingsState.server-content == ServerContent.sealed: Note {
+        text: @tr("Settings" => "Not available here: this server cannot read your tasks. Use the calendar export instead.");
+    }
+    if SettingsState.server-is-hiding && SettingsState.server-content != ServerContent.sealed && SettingsState.server-calendars.length > 0: Text {
+        text: @tr("Settings" => "These links stop working soon: the people who run the server are changing it so that it cannot read your tasks.");
+        color: Theme.danger;
+        font-size: Theme.font-size-base;
+        wrap: word-wrap;
+    }
+
+    for calendar in SettingsState.server-calendars: CalendarRow {
+        calendar: calendar;
+        can-use-search: root.search-usable;
+    }
+
+    if SettingsState.server-calendar-link != "": VerticalLayout {
+        spacing: Theme.space-xs;
+        FieldLabel { text: @tr("Settings" => "Link for {0}", SettingsState.server-calendar-link-name); }
+        Note {
+            text: @tr("Settings" => "Copy the link into your calendar app now. It is not shown again.");
+        }
+        LineEdit {
+            height: Layout.touch-target;
+            text: SettingsState.server-calendar-link;
+            read-only: true;
+            accessible-label: @tr("Settings" => "Calendar link");
+        }
+        Action {
+            label: @tr("Settings" => "I copied the link");
+            clicked => { Actions.dismiss-server-calendar-link(); }
+        }
+    }
+
+    if SettingsState.server-content != ServerContent.sealed: VerticalLayout {
+        spacing: Theme.space-sm;
+        Note {
+            text: @tr("Settings" => "Anyone who has the link can read the titles and dates of these tasks, without logging in. Notes are not included.");
+        }
+        Note {
+            color: root.search-usable ? Theme.text-muted : Theme.danger;
+            text: !root.search-usable
+                ? @tr("Settings" => "The current search has a condition that cannot be read. Fix it in the search box first.")
+                : AppState.search-query == ""
+                ? @tr("Settings" => "The search box is empty, so a new link gets all tasks on the server. To choose tasks, search for them first.")
+                : @tr("Settings" => "A new link gets the tasks of the current search: {0}", AppState.search-query);
+        }
+        if SettingsState.server-calendars-full: Note {
+            text: @tr("Settings" => "There are as many links as the server allows. Delete one to make another.");
+        }
+        name := LineEdit {
+            height: Layout.touch-target;
+            placeholder-text: @tr("Settings" => "Name of the calendar link");
+            accessible-label: @tr("Settings" => "Name of the calendar link");
+        }
+        HorizontalLayout {
+            alignment: start;
+            DialogButton {
+                label: @tr("Settings" => "Make a calendar link");
+                primary: true;
+                enabled: root.search-usable && name.text != "" && !SettingsState.server-calendars-full && !SettingsState.server-calendar-busy;
+                clicked => {
+                    Actions.add-server-calendar(name.text);
+                    name.text = "";
+                }
+            }
+        }
+    }
+}

@@ -12,6 +12,7 @@ async-trait.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 chrono.workspace = true
+iana-time-zone.workspace = true
 
 [target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))'.dependencies]
 dark-light.workspace = true

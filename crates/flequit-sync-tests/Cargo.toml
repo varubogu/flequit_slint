@@ -18,6 +18,7 @@ flequit-core.workspace = true
 flequit-infrastructure.workspace = true
 flequit-infrastructure-automerge.workspace = true
 flequit-model.workspace = true
+flequit-query.workspace = true
 flequit-repository.workspace = true
 flequit-server.workspace = true
 flequit-sync.workspace = true

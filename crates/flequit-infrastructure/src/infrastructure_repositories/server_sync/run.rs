@@ -227,6 +227,15 @@ impl InfrastructureRepositories {
 
         let on_server: HashSet<_> = spaces.iter().map(|space| space.space_id.0).collect();
         self.note_joined(run, &on_server).await?;
+        let shared: Vec<_> = targets
+            .iter()
+            .filter(|target| !target.is_owned())
+            .filter_map(|target| {
+                let project = target.doc_type.project_id()?;
+                Some((target.space.space_id.0, project, target.access.access.owner))
+            })
+            .collect();
+        self.note_shared(&run.me.user, &shared).await?;
         self.vouch_for_people(run, &targets).await?;
         // 受け取った位置は、取り込みが済んでから書く。文書の保存は裏で行われるので、先頭も控えて
         // 次の同期で確かめる

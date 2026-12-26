@@ -4,6 +4,7 @@
 //! ログインしているか、端末が承認済みかは、呼び出す側が確かめてから [`Principal`] を渡す。
 
 mod accounts;
+mod calendar_feeds;
 mod cipher;
 mod content;
 mod conversion;
@@ -15,6 +16,7 @@ mod members;
 mod migration;
 mod notices;
 mod principals;
+mod readable;
 mod sessions;
 mod space_keys;
 mod spaces;
@@ -31,6 +33,7 @@ use sea_orm_migration::MigratorTrait;
 use uuid::Uuid;
 
 pub use accounts::{AuthorizationGrant, LoginAccount, normalize_email};
+pub use calendar_feeds::CalendarFeedRecord;
 pub use cipher::StorageKey;
 pub use content::{ContentState, ContentStatus, Finalized, Unfinished, WaitingReason};
 pub use conversion::{ChangeInfo, ConversionLimits, Progress, SwitchReport};
@@ -39,6 +42,7 @@ pub use error::StoreError;
 pub use items::{ItemPage, PageLimit, PushOutcome, RejectReason, StoredItem};
 pub use members::MemberRequest;
 pub use notices::{Notice, Notices, Topic};
+pub use readable::{AssembledCopy, SpaceVersion, VisibleSpace};
 pub use sessions::{IssuedTokens, REFRESH_TOKEN_LIFETIME, Session, SessionSummary};
 pub use space_keys::{NewKeys, SpaceKeys};
 pub use spaces::SpaceStatus;

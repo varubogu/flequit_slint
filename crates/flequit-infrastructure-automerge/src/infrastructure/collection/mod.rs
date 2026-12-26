@@ -16,6 +16,8 @@ mod legacy;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use access::read_collection;
+
 /// ドキュメント内のエンティティの集合
 ///
 /// `name` はドキュメント直下のキー、`key_of` は集合の中でエンティティを識別するキー。

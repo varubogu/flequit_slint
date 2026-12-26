@@ -215,6 +215,12 @@ fn summary(status: &ContentStatus) -> String {
     }
     lines.push(format!("items not copied yet: {}", status.items_behind));
     lines.push(format!("spaces with an old copy: {}", status.kept_copies));
+    if status.calendar_feeds > 0 && status.target == ContentMode::Sealed {
+        lines.push(format!(
+            "calendars that stop working once switched: {}",
+            status.calendar_feeds
+        ));
+    }
     if status.is_ready() {
         lines.push("ready: run `flequit-server content switch`".into());
     }

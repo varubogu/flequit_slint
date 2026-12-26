@@ -1,7 +1,7 @@
 //! 集合の読み書き（[`Document`] のメソッド）
 
 use automerge::transaction::{Transactable, Transaction};
-use automerge::{ObjId, ObjType, ROOT, ReadDoc, Value};
+use automerge::{Automerge, ObjId, ObjType, ROOT, ReadDoc, Value};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value as Json;
@@ -12,30 +12,34 @@ use crate::infrastructure::document::Document;
 use crate::infrastructure::json::read::read_value;
 use crate::infrastructure::json::reconcile::{reconcile_map, reconcile_prop};
 
+/// 文書の中の集合の全エンティティを返す。集合が無ければ空
+pub(crate) fn read_collection<T: DeserializeOwned>(
+    doc: &Automerge,
+    collection: &Collection<T>,
+) -> Result<Vec<T>, AutomergeError> {
+    let Some((value, obj)) = doc.get(ROOT, collection.name())? else {
+        return Ok(Vec::new());
+    };
+    let entries: Vec<Json> = match read_value(doc, &value, &obj) {
+        Json::Object(entries) => entries.into_iter().map(|(_, entry)| entry).collect(),
+        Json::Array(items) => items,
+        _ => Vec::new(),
+    };
+    entries
+        .into_iter()
+        // 以前の実装が削除の代わりに null を置いていた所は、無いものとして扱う
+        .filter(|entry| !entry.is_null())
+        .map(|entry| Ok(serde_json::from_value(entry)?))
+        .collect()
+}
+
 impl Document {
     /// 集合の全エンティティを返す。集合が無ければ空
     pub async fn load_collection<T: DeserializeOwned>(
         &self,
         collection: &Collection<T>,
     ) -> Result<Vec<T>, AutomergeError> {
-        let entries = self
-            .handle
-            .with_doc(|doc| -> Result<Vec<Json>, AutomergeError> {
-                let Some((value, obj)) = doc.get(ROOT, collection.name())? else {
-                    return Ok(Vec::new());
-                };
-                Ok(match read_value(doc, &value, &obj) {
-                    Json::Object(entries) => entries.into_iter().map(|(_, entry)| entry).collect(),
-                    Json::Array(items) => items,
-                    _ => Vec::new(),
-                })
-            })?;
-        entries
-            .into_iter()
-            // 以前の実装が削除の代わりに null を置いていた所は、無いものとして扱う
-            .filter(|entry| !entry.is_null())
-            .map(|entry| Ok(serde_json::from_value(entry)?))
-            .collect()
+        self.handle.with_doc(|doc| read_collection(doc, collection))
     }
 
     /// `key` のエンティティを返す

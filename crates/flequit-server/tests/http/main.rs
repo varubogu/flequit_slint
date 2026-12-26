@@ -880,7 +880,10 @@ async fn an_unapproved_device_reaches_no_space(database: &TestDatabase) {
     let (second, _) = second_device(&server, &person).await;
     let path = format!("/v1/spaces/{}", space.0);
     let list: serde_json::Value = serde_json::from_str(&access.to_json()).unwrap();
+    let calendar = json!({ "name": "Work", "query": "", "timezone": "Asia/Tokyo" });
     for answer in [
+        second.get("/v1/calendar-feeds").await,
+        second.post("/v1/calendar-feeds", calendar).await,
         second.post("/v1/sync/status", json!({})).await,
         second
             .post(

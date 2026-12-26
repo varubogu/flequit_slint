@@ -546,10 +546,11 @@
 - [x] 段階 7 の設計書（2026-12-26）。順番はユーザーの決定: 通知 → 予定表 → 外部ログイン → Web
 - [x] 段階 7a: 更新の通知（`server-events.md`）。`flequit-server` の `tests/http/events.rs` と `flequit-sync-tests` で確かめる
 - [ ] 段階 7a の実機での確認（アプリ 2 台、nginx か Caddy の後ろ）
-- [ ] 段階 7b: 予定表の配信（`calendar-delivery.md`）
-  - [ ] 検索・繰り返し・`.ics` の計算を `flequit-query` へ移す（動きは変えない）
-  - [ ] サーバでの文書の組み立て（ディスクを使わない `import_verified`）
-  - [ ] 配信の API、設定画面、`content status` の件数
+- [x] 段階 7b: 予定表の配信（`calendar-delivery.md`）
+  - [x] 検索・繰り返し・`.ics` の計算を `flequit-query` へ移す（動きは変えない）
+  - [x] サーバでの文書の組み立て（ディスクを使わない `verify_incoming`、組み立て済みの文書の保存）
+  - [x] 配信の API、設定画面、`content status` の件数。`flequit-sync-tests` の `tests/sharing/calendars.rs` で確かめる
+- [ ] 段階 7b の実機での確認（Google カレンダー等での購読、設定画面、en / ja、狭い幅）
 - [ ] 段階 7c: 外部ログイン（`external-login.md`）
   - [ ] アカウントに複数のログイン方法を持たせ、アカウントのページを作る
   - [ ] 汎用 OIDC と GitHub、続けてパスキー
@@ -579,7 +580,7 @@
 - [x] 仮想画面の Linux で起動し、書き出した `.ics`（Python の `icalendar` で読めること）と設定画面（ja、1200px）を確認
 - [ ] 実機での確認（Outlook / Thunderbird / Apple カレンダーでの購読、クラウドストレージの共有リンク、
       予定が 0 件のファイル、狭い幅、en / ja）
-- [ ] 段階 2: サーバからの配信（5.6.1 の段階 7b）
+- [x] 段階 2: サーバからの配信（5.6.1 の段階 7b）
 
 #### 5.7.2 実装時の判断（2026-12-23）
 

@@ -217,3 +217,21 @@ entity!(space_change, "space_changes", {
     problem: Option<String>,
     switched_at: Option<i64>,
 });
+
+entity!(calendar_feed, "calendar_feeds", {
+    #[sea_orm(primary_key, auto_increment = false)]
+    id: Uuid,
+    token_hash: Vec<u8>,
+    user_id: Uuid,
+    root: Vec<u8>,
+    settings: Vec<u8>,
+    created_at: i64,
+    last_fetched_at: Option<i64>,
+});
+
+entity!(assembled_document, "assembled_documents", {
+    #[sea_orm(primary_key, auto_increment = false)]
+    space_id: Uuid,
+    seq: i64,
+    body: Vec<u8>,
+});

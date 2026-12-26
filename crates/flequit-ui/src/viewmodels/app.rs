@@ -75,6 +75,7 @@ mod folder_sync;
 mod habit;
 mod query;
 mod schedule;
+mod server_calendar;
 mod sidebar;
 mod sync_diagnostics;
 use crate::viewmodels::tag_editor;
@@ -619,6 +620,15 @@ where
         calendar_feed::bind(
             window,
             &self.state,
+            &self.platform,
+            &self.runtime,
+            self.settings.search_memory(window),
+            self.timezone,
+        );
+        server_calendar::bind(
+            window,
+            &self.state,
+            &self.repositories,
             &self.platform,
             &self.runtime,
             self.settings.search_memory(window),

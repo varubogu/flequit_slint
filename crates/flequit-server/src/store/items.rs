@@ -10,6 +10,7 @@ use sea_orm::{
     TransactionTrait,
 };
 
+use super::content::parse_mode;
 use super::entities::{item, item_body, space, space_member};
 use super::notices::Topic;
 use super::principals::{holders_of, key_list};
@@ -180,6 +181,18 @@ impl Store {
             .one(&self.db)
             .await?
             .ok_or(StoreError::NotFound)?;
+        self.read_items(space, parse_mode(&row.mode)?, after, limit)
+            .await
+    }
+
+    /// 本体が `mode` の方式の荷。だれが読むのかは、呼び出す側が確かめておく
+    pub(super) async fn read_items(
+        &self,
+        space: SpaceId,
+        mode: ContentMode,
+        after: u64,
+        limit: PageLimit,
+    ) -> Result<ItemPage, StoreError> {
         let mut items: Vec<StoredItem> = Vec::new();
         let mut size = 0;
         let mut after = to_db(after)?;
@@ -199,10 +212,14 @@ impl Store {
                         has_more: true,
                     });
                 }
-                let body = item_body::Entity::find_by_id((space.0, row_item.seq, row.mode.clone()))
-                    .one(&self.db)
-                    .await?
-                    .ok_or_else(|| StoreError::Corrupt("an item has no body".into()))?;
+                let body = item_body::Entity::find_by_id((
+                    space.0,
+                    row_item.seq,
+                    mode.as_str().to_string(),
+                ))
+                .one(&self.db)
+                .await?
+                .ok_or_else(|| StoreError::Corrupt("an item has no body".into()))?;
                 size += row_item.record.len() + body.body.len();
                 if !items.is_empty() && size > limit.bytes {
                     return Ok(ItemPage {

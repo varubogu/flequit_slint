@@ -1,3 +1,4 @@
+pub mod contents;
 pub mod date_condition;
 pub mod legacy_subtasks;
 pub mod member;

@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use axum::extract::State;
-use axum::http::HeaderName;
+use axum::http::{HeaderName, header};
 use axum::response::IntoResponse;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use flequit_sync::Principal;
@@ -250,9 +250,13 @@ pub async fn events(
     };
     let events = Sse::new(stream::unfold(listening, Listening::next))
         .keep_alive(KeepAlive::new().interval(KEEP_ALIVE));
-    // nginx に、ためずに流させる
     Ok((
-        [(HeaderName::from_static("x-accel-buffering"), "no")],
+        [
+            // axum が付ける `no-cache` では、中継が写しを持てる
+            (header::CACHE_CONTROL, "no-store"),
+            // nginx に、ためずに流させる
+            (HeaderName::from_static("x-accel-buffering"), "no"),
+        ],
         events,
     ))
 }

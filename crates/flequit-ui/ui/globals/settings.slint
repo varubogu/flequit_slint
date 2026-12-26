@@ -1,4 +1,4 @@
-import { AccountUserItem, CalendarFeedItem, DeviceKeyItem, FolderUserItem, PendingDeviceItem, QuarantineItem, ServerContent, ServerProjectItem,
+import { AccountUserItem, CalendarFeedItem, DeviceKeyItem, FolderUserItem, PendingDeviceItem, QuarantineItem, ServerCalendarItem, ServerContent, ServerProjectItem,
          SharedProjectItem, SyncProjectItem, CustomDueFilterSetting, DateTimeFormatSetting, DueButtonSetting, FailedSyncChangeItem,
          RecurrencePresetSetting, ReminderPresetSetting, SettingsCategory } from "types.slint";
 import { ThemeMode } from "theme.slint";
@@ -143,6 +143,15 @@ export global SettingsState {
 
     // --- Calendar export (docs/ja/develop/design/data/calendar-export.md) ---
     in-out property <[CalendarFeedItem]> calendar-feeds;
+
+    // --- Calendar links (docs/ja/develop/design/data/calendar-delivery.md) ---
+    in-out property <[ServerCalendarItem]> server-calendars;
+    // The server allows no more of them.
+    in-out property <bool> server-calendars-full: false;
+    // A new link, shown until it is dismissed. The server cannot show it again.
+    in-out property <string> server-calendar-link;
+    in-out property <string> server-calendar-link-name;
+    in-out property <bool> server-calendar-busy: false;
 
     // --- Data sync (diagnostics, read from the Automerge sync queue) ---
     // False when this build keeps no queue (Automerge storage is off).
