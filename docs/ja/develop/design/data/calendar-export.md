@@ -5,7 +5,7 @@
 
 - 決定日: 2026-12-23
 - 状態: 実装済み（デスクトップのみ。カレンダーアプリでの購読は未確認）
-- サーバからの配信（段階 2）は [`authentication.md`](./authentication.md)「予定表の配信」を参照
+- サーバからの配信（段階 2）は [`calendar-delivery.md`](./calendar-delivery.md) を参照
 - 実装: `crates/flequit-ui/src/viewmodels/calendar_feed/`（予定への変換と `.ics` の生成。純粋な計算）、
   `crates/flequit-ui/src/viewmodels/app/calendar_feed.rs`（ViewModel）、
   `crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint`
