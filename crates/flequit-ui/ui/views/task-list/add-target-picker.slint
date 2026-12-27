@@ -189,6 +189,7 @@ component ProjectCrumb inherits CrumbButton {
 
         CrumbPopupFrame {
             ScrollView {
+                mouse-drag-pan-enabled: Layout.touch-input;
                 x: Theme.space-xs;
                 y: Theme.space-xs;
                 width: parent.width - 2 * Theme.space-xs;
@@ -239,6 +240,7 @@ component PlaceCrumb inherits CrumbButton {
 
         CrumbPopupFrame {
             ScrollView {
+                mouse-drag-pan-enabled: Layout.touch-input;
                 x: Theme.space-xs;
                 y: Theme.space-xs;
                 width: parent.width - 2 * Theme.space-xs;

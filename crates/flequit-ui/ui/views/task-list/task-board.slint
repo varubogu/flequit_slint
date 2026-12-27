@@ -123,6 +123,7 @@ component BoardColumnView inherits Rectangle {
         }
 
         if !root.column.collapsed || !root.show-header: ListView {
+            mouse-drag-pan-enabled: Layout.touch-input && !AppState.is-dragging;
             vertical-stretch: 1;
 
             for row in root.column.rows: TaskCard {
@@ -236,6 +237,7 @@ export component TaskBoard inherits Rectangle {
     }
 
     if !Layout.is-compact: ScrollView {
+        mouse-drag-pan-enabled: Layout.touch-input && !AppState.is-dragging;
         width: 100%;
         height: 100%;
         viewport-width: columns.preferred-width;

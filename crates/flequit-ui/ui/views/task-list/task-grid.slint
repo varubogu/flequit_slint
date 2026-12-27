@@ -67,6 +67,7 @@ export component TaskGrid inherits Rectangle {
     }
 
     grid := ListView {
+        mouse-drag-pan-enabled: Layout.touch-input && !AppState.is-dragging;
         width: 100%;
         height: 100%;
 

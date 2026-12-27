@@ -96,6 +96,7 @@ export component SearchComboBox inherits VerticalLayout {
         clip: true;
 
         ListView {
+            mouse-drag-pan-enabled: Layout.touch-input;
             x: Theme.space-xs;
             y: Theme.space-xs;
             width: parent.width - 2 * Theme.space-xs;

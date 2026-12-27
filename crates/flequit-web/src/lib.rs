@@ -64,6 +64,7 @@ pub fn run(language: &str, font: Vec<u8>) {
         }
     };
     add_font(font);
+    track_touch_input(&window);
     // The strings in the sources are English, so an unknown language is too.
     let _ = slint::select_bundled_translation(language);
 
@@ -72,6 +73,24 @@ pub fn run(language: &str, font: Vec<u8>) {
     if let Err(error) = window.run() {
         eprintln!("flequit-web: the event loop failed: {error}");
     }
+}
+
+/// Lets fingers scroll by dragging, as `flequit-app` does.
+fn track_touch_input(window: &AppWindow) {
+    use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
+
+    let window_weak = window.as_weak();
+    window.window().on_winit_window_event(move |_, event| {
+        let touch = match event {
+            WindowEvent::Touch(_) => true,
+            WindowEvent::MouseInput { .. } => false,
+            _ => return EventResult::Propagate,
+        };
+        if let Some(window) = window_weak.upgrade() {
+            window.global::<Layout>().set_touch_input(touch);
+        }
+        EventResult::Propagate
+    });
 }
 
 /// Uses `font` for Japanese, after the built-in one.
