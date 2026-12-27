@@ -15,12 +15,14 @@
         color: #e5e5ea;
       }
 
-      /* Slint sizes its canvas from the element, so the element has to have a
-         size of its own before the module starts. */
+      /* Slint writes the size the window would like to have on the canvas.
+         `!important` keeps it at the size of the page. */
       #canvas {
         display: block;
-        width: 100%;
-        height: 100%;
+        width: 100% !important;
+        height: 100% !important;
+        /* Fingers scroll the lists inside; the browser must not claim them. */
+        touch-action: none;
       }
 
       #status {
@@ -36,19 +38,6 @@
     <canvas id="canvas"></canvas>
     <div id="status">Loading…</div>
 
-    <script type="module">
-      import init from "./pkg/flequit_web.js";
-
-      const status = document.getElementById("status");
-      try {
-        // `#[wasm_bindgen(start)]` runs as part of instantiation, so there is
-        // nothing to call afterwards.
-        await init();
-        status.remove();
-      } catch (error) {
-        status.textContent = `Failed to start: ${error}`;
-        throw error;
-      }
-    </script>
+    <script type="module" src="./start.js"></script>
   </body>
 </html>

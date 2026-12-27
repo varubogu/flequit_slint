@@ -26,3 +26,6 @@ config.local.toml
 # AI tooling local state
 .claude/settings.local.json
 .serena/
+
+# Browser build output
+/web/pkg/

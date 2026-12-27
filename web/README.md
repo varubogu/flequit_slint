@@ -21,7 +21,11 @@ cargo build --release -p flequit-web --target wasm32-unknown-unknown --features 
 wasm-bindgen --target web --no-typescript \
   --out-dir web/pkg \
   target/wasm32-unknown-unknown/release/flequit_web.wasm
+./scripts/build-web-font.py   # needs npm and `pip install fonttools`
 ```
+
+The last step makes `web/pkg/japanese.ttf`. Slint's browser build only has a
+Latin font and cannot use the ones of the device, so the page loads this one.
 
 The `wasm` feature adds the `wasm-bindgen` entry point. It stays off for host
 builds so that `cargo build --workspace` resolves the same dependency features
