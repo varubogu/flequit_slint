@@ -19,7 +19,12 @@ default = []
 # alone gives every proc-macro-using crate a different hash between
 # `cargo build --workspace` and `cargo run -p flequit-app`, so the whole
 # dependency tree would be built (and stored in `target/`) twice.
-wasm = ["dep:wasm-bindgen", "dep:console_error_panic_hook"]
+wasm = [
+    "dep:wasm-bindgen",
+    "dep:console_error_panic_hook",
+    # Registers the downloaded Japanese font at run time.
+    "slint/unstable-fontique-010",
+]
 
 [dependencies]
 # Same feature set as the desktop crates so host builds share one Slint

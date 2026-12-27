@@ -30,21 +30,30 @@
 
 slint::include_modules!();
 
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
-/// Entry point. Called by the JavaScript glue that `wasm-bindgen` generates.
+/// Entry point, called by `web/start.js`.
+///
+/// `language` is a bundled translation or anything else for English. `font` adds
+/// the characters Slint's built-in font lacks: a browser build cannot use the
+/// fonts of the device.
 ///
 /// Gated on the `wasm` feature, not on `target_arch`: `cfg(target_arch = ...)`
 /// is reserved for `flequit-platform`. Without the feature everything here
 /// builds and runs on the desktop too, which is how the demo is checked without
 /// a wasm toolchain.
-#[cfg_attr(feature = "wasm", wasm_bindgen::prelude::wasm_bindgen(start))]
-pub fn main() {
+#[cfg(feature = "wasm")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn start(language: &str, font: Vec<u8>) {
     // Turns a Rust panic into a readable JS stack trace instead of the
     // "unreachable executed" the browser would otherwise show.
-    #[cfg(feature = "wasm")]
     console_error_panic_hook::set_once();
+    run(language, font);
+}
 
+/// Opens the window and runs the event loop. In a browser this does not return:
+/// winit hands control back by throwing.
+pub fn run(language: &str, font: Vec<u8>) {
     let window = match AppWindow::new() {
         Ok(window) => window,
         Err(error) => {
@@ -54,6 +63,9 @@ pub fn main() {
             return;
         }
     };
+    add_font(font);
+    // The strings in the sources are English, so an unknown language is too.
+    let _ = slint::select_bundled_translation(language);
 
     populate(&window);
 
@@ -61,6 +73,24 @@ pub fn main() {
         eprintln!("flequit-web: the event loop failed: {error}");
     }
 }
+
+/// Uses `font` for Japanese, after the built-in one.
+#[cfg(feature = "wasm")]
+fn add_font(font: Vec<u8>) {
+    use slint::fontique_010::{fontique, shared_collection};
+
+    let mut collection = shared_collection();
+    let fonts = collection.register_fonts(fontique::Blob::new(std::sync::Arc::new(font)), None);
+    for script in ["Hira", "Kana", "Hani", "Zyyy"] {
+        collection.append_fallbacks(
+            fontique::FallbackKey::new(fontique::Script::from_str_unchecked(script), None),
+            fonts.iter().map(|(family, _)| *family),
+        );
+    }
+}
+
+#[cfg(not(feature = "wasm"))]
+fn add_font(_font: Vec<u8>) {}
 
 /// Fills the shell's globals with enough sample data to exercise the layout.
 ///
@@ -111,6 +141,22 @@ fn populate(window: &AppWindow) {
     state.set_selected_task_id(selected.id.clone());
     state.set_selected_task(selected);
     state.set_has_selected_task(true);
+
+    // Enough to try text input: a title that arrives twice, or before the input
+    // method is done, shows up in the list.
+    let window_weak = window.as_weak();
+    window
+        .global::<Actions>()
+        .on_add_task(move |target, title| {
+            let Some(window) = window_weak.upgrade() else {
+                return;
+            };
+            let state = window.global::<AppState>();
+            let mut tasks: Vec<TaskItem> = state.get_tasks().iter().collect();
+            let id = format!("task-{}", tasks.len() + 1);
+            tasks.push(sample_task(&id, &target, &title, false));
+            state.set_tasks(ModelRc::new(VecModel::from(tasks)));
+        });
 }
 
 fn sample_task(id: &str, list_id: &str, title: &str, completed: bool) -> TaskItem {
@@ -132,8 +178,6 @@ fn sample_task(id: &str, list_id: &str, title: &str, completed: bool) -> TaskIte
 
 #[cfg(test)]
 mod tests {
-    use slint::Model;
-
     use super::*;
 
     #[test]
@@ -148,6 +192,11 @@ mod tests {
         assert_eq!(state.get_projects().row_count(), 1);
         assert_eq!(state.get_tasks().row_count(), 3);
         assert!(state.get_has_selected_task());
+
+        window
+            .global::<Actions>()
+            .invoke_add_task("list-inbox".into(), "日本語".into());
+        assert_eq!(state.get_tasks().row_data(3).unwrap().title, "日本語");
         assert_eq!(state.get_selected_task().title, "Try the responsive layout");
     }
 }
