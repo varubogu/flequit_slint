@@ -73,7 +73,7 @@ impl Stage {
 /// 変換の速さと、残しておく空き容量
 #[derive(Clone, Copy, Debug)]
 pub struct ConversionLimits {
-    /// 1 度に書く荷の数と、量の目安。書く間はほかの要求が待つ
+    /// 1 度に書く荷の数と、量の目安。書く間はほかの要求が待つ。確かめるときに読む分も、これで区切る
     pub batch_items: u64,
     pub batch_bytes: usize,
     pub bytes_per_second: u64,
@@ -662,14 +662,21 @@ impl Store {
         }
         let copied = work.change.copied_seq;
         let stage = if work.change.stage == Stage::Copying.as_str() {
-            self.verify_all(work, copied).await?;
+            self.verify_all(work, copied, limits).await?;
             match work.target {
                 ContentMode::Sealed => Stage::Verified,
                 ContentMode::Readable => Stage::Ready,
             }
         } else {
-            self.verify(&self.db, work, work.change.verified_seq, copied, None)
-                .await?;
+            self.verify(
+                &self.db,
+                work,
+                work.change.verified_seq,
+                copied,
+                limits,
+                None,
+            )
+            .await?;
             Stage::of(&work.change)?
         };
         // 確かめている間に端末の報告が届いていれば、`Ready` のまま
@@ -814,9 +821,14 @@ impl Store {
     }
 
     /// 初めから `until` までを読み直して確かめる: 1 つずつの比べ合わせ、数、組み立てた文書
-    async fn verify_all(&self, work: &Work, until: i64) -> Result<(), Fault> {
+    async fn verify_all(
+        &self,
+        work: &Work,
+        until: i64,
+        limits: &ConversionLimits,
+    ) -> Result<(), Fault> {
         let mut documents = (DocumentBuilder::default(), DocumentBuilder::default());
-        self.verify(&self.db, work, 0, until, Some(&mut documents))
+        self.verify(&self.db, work, 0, until, limits, Some(&mut documents))
             .await?;
         let copies = item_body::Entity::find()
             .filter(item_body::Column::SpaceId.eq(work.space.0))
@@ -840,10 +852,9 @@ impl Store {
         work: &Work,
         after: i64,
         until: i64,
+        limits: &ConversionLimits,
         mut documents: Option<&mut (DocumentBuilder, DocumentBuilder)>,
     ) -> Result<(), Fault> {
-        const CHUNK: u64 = 32;
-
         let mut last = after;
         while last < until {
             let rows = item::Entity::find()
@@ -851,25 +862,28 @@ impl Store {
                 .filter(item::Column::Seq.gt(last))
                 .filter(item::Column::Seq.lte(until))
                 .order_by_asc(item::Column::Seq)
-                .limit(CHUNK)
+                .limit(limits.batch_items.max(1))
                 .all(db)
                 .await?;
             if rows.is_empty() {
                 return Err(Fault::Source(format!("the items after {last} are missing")));
             }
-            for row in rows {
+            // 1 件ずつ読むと、SQLite では問い合わせのたびに書き込みの後ろへ並び、荷が届く速さに追い付けない。
+            // 本体の量で区切った残りは、次の回に読む
+            let (end, mut bodies) = bodies_of(db, work, last, &rows, limits.batch_bytes).await?;
+            for row in rows.into_iter().take_while(|row| row.seq <= end) {
                 let seq = row.seq;
                 if seq != last + 1 {
                     return Err(Fault::Source(format!("item {} is missing", last + 1)));
                 }
-                let old = body_of(db, work.space, seq, work.mode)
-                    .await?
+                let old = bodies
+                    .remove(&(seq, work.mode.as_str()))
                     .ok_or_else(|| Fault::Source(format!("item {seq} has no body")))?;
                 let old = self
                     .open_item(work, &row, old)
                     .map_err(|e| Fault::Source(format!("item {seq}: {e}")))?;
-                let new = body_of(db, work.space, seq, work.target)
-                    .await?
+                let new = bodies
+                    .remove(&(seq, work.target.as_str()))
                     .ok_or_else(|| Fault::Copy(format!("item {seq} has no copy")))?;
                 let new = self
                     .open_item(work, &row, new)
@@ -924,6 +938,8 @@ impl Store {
         target: ContentMode,
         limits: &ConversionLimits,
     ) -> Result<Option<Duration>, StoreError> {
+        // 全体を確かめ終えた写し
+        let mut checked = None;
         for _ in 0..SWITCH_ATTEMPTS {
             // 荷が届き続けていても、残りが数件になるまで先に追い付いておく
             let Some((row, change)) = self.ready_change(&self.db, id, target).await? else {
@@ -936,12 +952,20 @@ impl Store {
             let Some(mut work) = self.work(&row, change).await? else {
                 return Ok(None);
             };
-            // 前に確かめた後で壊れたものも見つけるよう、全体をもう一度確かめる。この間は送信を待たせない
-            if let Err(fault) = self.verify_all(&work, work.change.verified_seq).await {
-                self.fail(&work, fault).await?;
-                return Ok(None);
+            // 前に確かめた後で壊れたものも見つけるよう、全体をもう一度確かめる。この間は送信を待たせない。
+            // その間に荷が多く届いてやり直すときは、増えた分だけ（`advance` が確かめる）にする。毎回初めから
+            // 確かめると、荷の多い置き場では追い付けない
+            if checked != Some(work.change.token) {
+                if let Err(fault) = self
+                    .verify_all(&work, work.change.verified_seq, limits)
+                    .await
+                {
+                    self.fail(&work, fault).await?;
+                    return Ok(None);
+                }
+                checked = Some(work.change.token);
             }
-            match self.try_switch(&mut work, target).await {
+            match self.try_switch(&mut work, target, limits).await {
                 Ok(Some(wait)) => return Ok(Some(wait)),
                 Ok(None) => {}
                 Err(fault) => {
@@ -976,6 +1000,7 @@ impl Store {
         &self,
         work: &mut Work,
         target: ContentMode,
+        limits: &ConversionLimits,
     ) -> Result<Option<Duration>, Fault> {
         let txn = self.db.begin().await?;
         let locked = match lock_space(&txn, work.space).await {
@@ -1001,7 +1026,7 @@ impl Store {
             self.copy_batch(&txn, work, row.last_seq, LAST_ITEMS as u64, usize::MAX)
                 .await?;
         }
-        self.verify(&txn, work, verified, row.last_seq, None)
+        self.verify(&txn, work, verified, row.last_seq, limits, None)
             .await?;
         let copies = item_body::Entity::find()
             .filter(item_body::Column::SpaceId.eq(work.space.0))
@@ -1097,6 +1122,49 @@ async fn body_of(
     item_body::Entity::find_by_id((space.0, seq, mode.as_str().to_string()))
         .one(db)
         .await
+}
+
+/// `rows`（`after` より後の荷）の新旧の本体と、読んだ最後の番号。量が多ければ途中までにするが、1 つは読む
+async fn bodies_of(
+    db: &impl ConnectionTrait,
+    work: &Work,
+    after: i64,
+    rows: &[item::Model],
+    bytes: usize,
+) -> Result<(i64, HashMap<(i64, &'static str), item_body::Model>), Fault> {
+    let first = rows.first().map_or(after, |row| row.seq);
+    let until = rows.last().map_or(after, |row| row.seq);
+    let bodies = |until: i64| {
+        item_body::Entity::find()
+            .filter(item_body::Column::SpaceId.eq(work.space.0))
+            .filter(item_body::Column::Seq.gt(after))
+            .filter(item_body::Column::Seq.lte(until))
+            .filter(item_body::Column::Mode.is_in([work.mode.as_str(), work.target.as_str()]))
+    };
+    let sizes: Vec<(i64, i64)> = bodies(until)
+        .select_only()
+        .column(item_body::Column::Seq)
+        .column_as(Expr::cust("CAST(SUM(LENGTH(body)) AS BIGINT)"), "size")
+        .group_by(item_body::Column::Seq)
+        .order_by_asc(item_body::Column::Seq)
+        .into_tuple()
+        .all(db)
+        .await?;
+    let mut size = 0;
+    let end = sizes
+        .into_iter()
+        .find_map(|(seq, length)| {
+            size += usize::try_from(length).unwrap_or(0);
+            // 初めの 1 つは、大きくても読む
+            (size > bytes && seq > first).then_some(seq - 1)
+        })
+        .unwrap_or(until);
+    let read = bodies(end).all(db).await?;
+    let mut bodies = HashMap::with_capacity(read.len());
+    for body in read {
+        bodies.insert((body.seq, parse_mode(&body.mode)?.as_str()), body);
+    }
+    Ok((end, bodies))
 }
 
 /// 写しの続きを書く権利を取る。ほかが先に進めたか、写しを作り直していれば `false`
