@@ -34,6 +34,7 @@ on_both_databases!(
     a_conversion_survives_being_killed,
     damage_is_found_before_the_switch,
     damaged_sources_are_told_apart,
+    items_are_checked_in_parts,
     a_change_of_people_starts_over,
     a_new_device_starts_over,
     unfinished_spaces_follow_later,
@@ -403,9 +404,13 @@ async fn nothing_is_lost_while_devices_write(database: &TestDatabase) {
         let worker = Uuid::new_v4();
         release(&store, worker).await;
         let mut report = None;
-        let started = std::time::Instant::now();
-        while started.elapsed() < Duration::from_secs(20) {
-            store.convert(worker, &limits).await.unwrap();
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+        while tokio::time::Instant::now() < deadline {
+            // 書き込みに追い付けないと、1 巡が終わらなくなる
+            tokio::time::timeout_at(deadline, store.convert(worker, &limits))
+                .await
+                .expect("the conversion keeps up with the devices")
+                .unwrap();
             if need(&store, &owner, space.id).await == Some(ChangeNeed::Confirm) {
                 after.confirm(&store, &owner, &secret).await;
             }
@@ -638,6 +643,38 @@ async fn damaged_sources_are_told_apart(database: &TestDatabase) {
             .await
             .unwrap();
         store.close().await.unwrap();
+    }
+}
+
+/// 1 度に読む数や量で区切られても、抜けずに確かめて切り替わる
+async fn items_are_checked_in_parts(database: &TestDatabase) {
+    for mode in BOTH {
+        for (batch_items, batch_bytes) in [(3, usize::MAX), (64, 1), (64, 1000)] {
+            let store = database.store().await;
+            let limits = ConversionLimits {
+                batch_items,
+                batch_bytes,
+                ..fast()
+            };
+            let (owner, secret) = receiver(&store).await;
+            reset(&store, mode).await;
+            let space = Space::create(&store, &owner, mode, vec![], &[&secret]).await;
+            let mut writer = Writer::new(&owner.device);
+            for n in 0..10 {
+                let item = space.seal(writer.write(&"x".repeat(n * 50)));
+                push(&store, &owner, space.id, &item).await;
+            }
+            store.set_content_target(other(mode)).await.unwrap();
+            make_ready(&store, &space, &owner, &secret).await;
+            // 数が合うことは、切り替えるときに確かめている
+            let report = store.switch_content(false, &limits).await.unwrap();
+            assert_eq!((report.switched, report.left), (1, 0));
+            store
+                .delete_space(&owner.principal, space.id)
+                .await
+                .unwrap();
+            store.close().await.unwrap();
+        }
     }
 }
 
