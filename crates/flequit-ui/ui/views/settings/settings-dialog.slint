@@ -17,6 +17,7 @@ import { FocusSentinel } from "../../components/focus-sentinel.slint";
 component SelectedSettings inherits Rectangle {
     background: Theme.background;
     ScrollView {
+        mouse-drag-pan-enabled: Layout.touch-input;
         if SettingsState.selected-category == SettingsCategory.basic: BasicSettings { }
         if SettingsState.selected-category == SettingsCategory.date-time: DateTimeSettings { }
         if SettingsState.selected-category == SettingsCategory.appearance: AppearanceSettings { }
@@ -26,6 +27,7 @@ component SelectedSettings inherits Rectangle {
 }
 
 component AllSettings inherits ScrollView {
+    mouse-drag-pan-enabled: Layout.touch-input;
     in property <SettingsCategory> category: SettingsState.selected-category;
 
     changed category => {

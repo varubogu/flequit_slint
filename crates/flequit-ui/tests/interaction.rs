@@ -3016,6 +3016,177 @@ fn the_drag_handle_reaches_its_handler() {
     );
 }
 
+/// Presses at `from`, waits `hold`, then drags straight down by `distance`
+/// (up when negative) and lets go.
+fn drag(window: &AppWindow, from: slint::LogicalPosition, hold: u64, distance: f32) {
+    use slint::platform::{PointerEventButton, WindowEvent};
+
+    let wait =
+        |ms| i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(ms));
+    let button = PointerEventButton::Left;
+    let mut position = from;
+    let adapter = window.window();
+    adapter.dispatch_event(WindowEvent::PointerPressed { position, button });
+    wait(hold);
+    for step in 1..=10 {
+        position.y = from.y + distance * step as f32 / 10.0;
+        adapter.dispatch_event(WindowEvent::PointerMoved { position });
+        wait(16);
+    }
+    // Resting before the finger lifts leaves no momentum behind.
+    wait(300);
+    adapter.dispatch_event(WindowEvent::PointerReleased { position, button });
+    adapter.dispatch_event(WindowEvent::PointerExited);
+    wait(1000);
+}
+
+fn centre(window: &AppWindow, label: &str) -> slint::LogicalPosition {
+    let element = ElementHandle::find_by_accessible_label(window, label)
+        .next()
+        .unwrap_or_else(|| {
+            panic!(
+                "{label:?} is not reachable: {:?}",
+                accessible_labels(window)
+            )
+        });
+    let position = element.absolute_position();
+    let size = element.size();
+    slint::LogicalPosition::new(
+        position.x + size.width / 2.0,
+        position.y + size.height / 2.0,
+    )
+}
+
+/// A finger scrolls the list from anywhere on a row; a mouse does not, and a
+/// grip held for a moment drags its task either way.
+fn a_finger_scrolls_the_list_and_still_drags_tasks() {
+    let window = window_with_content();
+    resize(&window, 400.0, 700.0);
+    window
+        .global::<AppState>()
+        .set_tasks(ModelRc::new(VecModel::from(
+            (0..40)
+                .map(|n| task_item(&format!("t{n}"), &format!("Task {n}")))
+                .collect::<Vec<_>>(),
+        )));
+    settle();
+    let selected = record_selections(&window);
+    let reordered = Rc::new(RefCell::new(Vec::<(String, i32)>::new()));
+    {
+        let reordered = Rc::clone(&reordered);
+        window
+            .global::<Actions>()
+            .on_reorder_task(move |id, index| reordered.borrow_mut().push((id.to_string(), index)));
+    }
+    let grip = |n: u32| centre(&window, &format!("Reorder Task {n}"));
+    let on_row = |n: u32| slint::LogicalPosition::new(300.0, grip(n).y);
+    let row_height = grip(1).y - grip(0).y;
+
+    // With a mouse, dragging a grip moves the task at once and the list stays.
+    let start = grip(3).y;
+    drag(&window, on_row(3), 0, -80.0);
+    drag(&window, grip(3), 0, 2.0 * row_height);
+    assert_eq!(grip(3).y, start, "a mouse scrolled the list");
+    assert_eq!(reordered.borrow().as_slice(), [("t3".to_string(), 5)]);
+
+    window.global::<Layout>().set_touch_input(true);
+    reordered.borrow_mut().clear();
+    selected.borrow_mut().clear();
+    drag(&window, grip(3), 200, 2.0 * row_height);
+    assert_eq!(grip(3).y, start, "dragging a task scrolled the list");
+    assert_eq!(reordered.borrow().as_slice(), [("t3".to_string(), 5)]);
+
+    drag(&window, on_row(3), 0, -80.0);
+    assert!(grip(3).y < start - 40.0, "a finger did not scroll the list");
+    assert!(selected.borrow().is_empty(), "scrolling selected a task");
+    assert_eq!(reordered.borrow().len(), 1);
+
+    // A tap is still a tap.
+    drag(&window, on_row(4), 0, 0.0);
+    assert_eq!(selected.borrow().as_slice(), ["t4"]);
+}
+
+/// On a calendar full of blocks a finger has to scroll from on top of one, so
+/// moving a block takes holding it first.
+fn a_finger_scrolls_the_calendar_and_moves_a_held_block() {
+    let window = window_with_content();
+    let state = window.global::<AppState>();
+    state.set_task_view(TaskView::Calendar);
+    state.set_calendar_scale(ScheduleScale::Week);
+    state.set_schedule_days(schedule_week());
+    state.set_calendar_blocks(ModelRc::new(VecModel::from(vec![CalendarBlock {
+        task_id: SharedString::from("t1"),
+        title: SharedString::from("Buy milk"),
+        parent_title: SharedString::default(),
+        column: 1,
+        start_minute: 12 * 60,
+        end_minute: 14 * 60,
+        task_start: 1440 + 12 * 60,
+        task_end: 1440 + 14 * 60,
+        first: true,
+        last: true,
+        lane: 0,
+        lanes: 1,
+        time_label: SharedString::from("12:00–14:00"),
+        completed: false,
+        occurrence: false,
+        color: Brush::default(),
+        has_color: false,
+    }])));
+    window.global::<Layout>().set_touch_input(true);
+    settle();
+    let moved = record_reschedules(&window);
+    let block = || centre(&window, "Buy milk, 12:00–14:00");
+
+    let start = block();
+    drag(&window, start, 0, -80.0);
+    assert!(
+        block().y < start.y - 40.0,
+        "a finger did not scroll the calendar"
+    );
+    assert!(moved.borrow().is_empty(), "scrolling moved the block");
+
+    let start = block();
+    drag(&window, start, 600, 48.0);
+    assert_eq!(block().y, start.y, "moving a block scrolled the calendar");
+    assert_eq!(moved.borrow().len(), 1);
+}
+
+/// Slint's scroll views ignore fingers unless they are told not to, which goes
+/// unnoticed on a desktop.
+fn every_scroll_view_follows_touch_input() {
+    fn visit(directory: &std::path::Path, missing: &mut Vec<String>) {
+        for entry in std::fs::read_dir(directory).expect("ui directory") {
+            let path = entry.expect("directory entry").path();
+            if path.is_dir() {
+                visit(&path, missing);
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).expect("slint source");
+            let mut lines = source.lines().enumerate().peekable();
+            while let Some((number, line)) = lines.next() {
+                let opens = line.ends_with("ScrollView {") || line.ends_with("ListView {");
+                if opens
+                    && !line.contains("export component")
+                    && !line.contains("TaskListView")
+                    && !lines.peek().is_some_and(|(_, next)| {
+                        next.contains("mouse-drag-pan-enabled: Layout.touch-input")
+                    })
+                {
+                    missing.push(format!("{}:{}", path.display(), number + 1));
+                }
+            }
+        }
+    }
+
+    let mut missing = Vec::new();
+    visit(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui"),
+        &mut missing,
+    );
+    assert!(missing.is_empty(), "not scrollable by touch: {missing:?}");
+}
+
 /// A task list in the sidebar accepts a task dragged onto it.
 ///
 /// The drop target has to recognise itself from the pointer position, because
@@ -4626,6 +4797,9 @@ fn the_shell_responds_to_user_actions() {
     the_habit_view_reaches_its_handlers();
     the_habit_switch_shows_only_for_a_repeating_task();
     the_drag_handle_reaches_its_handler();
+    a_finger_scrolls_the_list_and_still_drags_tasks();
+    a_finger_scrolls_the_calendar_and_moves_a_held_block();
+    every_scroll_view_follows_touch_input();
     the_view_switch_reaches_its_handler();
     grid_cards_reach_their_handlers();
     a_long_grid_only_instantiates_visible_cards();

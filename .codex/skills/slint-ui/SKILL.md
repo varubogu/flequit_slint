@@ -43,6 +43,7 @@ Five globals only. Do not add more without a design reason.
 - Full reset (`set_vec`) only on initial load and filter change.
 - Single-row change: `set_row_data`. Add: `push`/`insert`. Remove: `remove`.
 - Lists that may exceed a few dozen rows must use `ListView` (virtual scrolling).
+- Every `ScrollView` / `ListView` needs `mouse-drag-pan-enabled: Layout.touch-input;`, or fingers cannot scroll it.
 
 ## Callback wiring
 
