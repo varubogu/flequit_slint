@@ -5190,6 +5190,22 @@ fn an_error_stays_readable_over_whatever_is_open() {
         }
     }
 
+    // "Retry" shows only where it can help.
+    let window = window_with_content();
+    let retried = Rc::new(RefCell::new(0));
+    let seen = Rc::clone(&retried);
+    window
+        .global::<Actions>()
+        .on_retry_last_action(move || *seen.borrow_mut() += 1);
+    let state = window.global::<AppState>();
+    state.set_error_message(MESSAGE.into());
+    settle();
+    assert!(!activate(&window, "Retry"));
+    state.set_error_retryable(true);
+    settle();
+    assert!(click(&window, "Retry"));
+    assert_eq!(*retried.borrow(), 1);
+
     // Escape takes the error first and leaves the dialog open.
     let window = window_with_content();
     window

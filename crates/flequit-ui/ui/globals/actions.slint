@@ -302,5 +302,6 @@ export global Actions {
     callback update-font-color(string /* color */);
     callback update-background-color(string /* color */);
     callback dismiss-error();
+    // Only while `AppState.error-retryable`.
     callback retry-last-action();
 }
