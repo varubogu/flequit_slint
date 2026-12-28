@@ -188,6 +188,11 @@ touch := TouchArea {
 }
 ```
 
+無効にできるボタンは、`key-pressed` の中でも `enabled` を確かめる。Slint は、フォーカスがあれば無効な
+`FocusScope` にもキーを渡すので、押した直後に無効になるボタンが Space で二重に押せてしまう。また、無効な
+`FocusScope` はフォーカスを失っても `has-focus` が戻らないので、`enabled: root.enabled || self.has-focus` と
+書く（`DialogButton` は対応済み）。
+
 ### フォーカストラップ
 
 Slint の Tab 送りはウィンドウ全体を巡回するため、モーダルを開いていても
