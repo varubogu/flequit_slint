@@ -1,8 +1,8 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use flequit_platform::runtime::Handle;
 use slint::{ComponentHandle, Weak};
-use tokio::runtime::Handle;
 use tokio::sync::mpsc;
 
 use super::model::{SettingsModel, SettingsStore, UserSettings};
@@ -34,7 +34,7 @@ impl SettingsQueue {
         runtime.spawn(async move {
             while let Some(mut request) = receiver.recv().await {
                 loop {
-                    match tokio::time::timeout(SAVE_DEBOUNCE, receiver.recv()).await {
+                    match flequit_platform::runtime::timeout(SAVE_DEBOUNCE, receiver.recv()).await {
                         Ok(Some(newer)) => request = newer,
                         Ok(None) => {
                             process_save_request(&worker_model, store.as_ref(), request).await;

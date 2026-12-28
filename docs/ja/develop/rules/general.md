@@ -34,8 +34,8 @@ Rust 側で文言を組み立ててはならない。識別子を UI へ渡し�
 
 ## 開発制約
 
-- **UI スレッドをブロックしない**: 同期 I/O・重い計算は `tokio::spawn` /
-  `spawn_blocking` へ委譲する
+- **UI スレッドをブロックしない**: 同期 I/O・重い計算は裏の処理へ委譲する
+  （UI は `flequit_platform::runtime::Handle::spawn`、下位層は `tokio::spawn` / `spawn_blocking`）
 - **バックグラウンドから UI を触らない**: `slint::Weak::upgrade_in_event_loop()` を経由する
 - **終了時保存に依存しない**: モバイルは予告なくプロセスが破棄される。
   永続化は操作のたびに完了させる

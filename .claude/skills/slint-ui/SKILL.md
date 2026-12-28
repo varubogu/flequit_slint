@@ -51,19 +51,20 @@ Five globals only. Do not add more without a design reason.
 let weak = app.as_weak();
 app.global::<Actions>().on_add_task(move |title| {
     let Some(app) = weak.upgrade() else { return };
-    // 1. snapshot  2. optimistic update  3. tokio::spawn  4. rollback on failure
+    // 1. snapshot  2. optimistic update  3. runtime.spawn  4. rollback on failure
 });
 ```
 
 - Capture only `slint::Weak` in closures (strong refs create cycles).
-- Return from callbacks immediately; offload work to `tokio::spawn`.
+- Return from callbacks immediately; offload work to `flequit_platform::runtime::Handle::spawn`
+  (never Tokio directly: the UI also builds for the browser).
 
 ## Thread boundary
 
 Slint components and models are **not `Send`**.
 
 ```rust
-tokio::spawn(async move {
+runtime.spawn(async move {
     let result = facade.add_task(input).await;
     let _ = weak.upgrade_in_event_loop(move |app| { /* only here touch UI */ });
 });
@@ -75,7 +76,7 @@ Log `upgrade` failures rather than swallowing them.
 
 1. Snapshot current row (in UI type, via `row_data()`)
 2. Update model/property immediately
-3. `tokio::spawn` the facade call
+3. `Handle::spawn` the facade call
 4. On failure: `upgrade_in_event_loop` → restore snapshot (match by ID) → record error
 
 Always test the rollback path with a failing mock.
@@ -122,7 +123,7 @@ instead of discarding them, and confirm every overlay has a path that clears it.
 - Global/`static` singletons for ViewModel state
 - `accessible-role` without `accessible-action-default`
 - Referencing an `id` declared inside an `if` block from outside it (compile error)
-- Carrying a Slint type (`TaskItem`, `ModelRc`) into `tokio::spawn` — they are
+- Carrying a Slint type (`TaskItem`, `ModelRc`) into `Handle::spawn` — they are
   `!Send`; snapshot the plain fields instead
 
 ## Verification

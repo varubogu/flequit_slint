@@ -13,7 +13,7 @@
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use flequit_core::InfrastructureRepositoriesTrait;
 use flequit_core::facades::project_sharing_facades::MemberRequestView;
@@ -22,10 +22,9 @@ use flequit_core::facades::server_sync_facades::{
     self as server_sync, LoginOutcome, ServerLogin, ServerNotices, ServerSyncError,
 };
 use flequit_model::types::id_types::ProjectId;
+use flequit_platform::runtime::{Instant, TaskHandle, sleep, timeout};
 use flequit_platform::{Capability, Platform};
 use slint::{ModelRc, SharedString, VecModel};
-use tokio::task::AbortHandle;
-use tokio::time::{sleep, timeout};
 
 use super::{Context, post, sync};
 use crate::bindings::{
@@ -54,7 +53,7 @@ pub(super) struct ServerRuns {
     /// Automatic runs would fail the same way until the user does something.
     is_blocked: bool,
     /// The login waiting for the browser.
-    login: Option<AbortHandle>,
+    login: Option<TaskHandle>,
     /// Changes with every login and sign-out.
     generation: u32,
     /// When the last run succeeded since the login.
@@ -529,7 +528,7 @@ where
                     sync(context, true).await;
                 }
             });
-            if let Some(earlier) = runs(&context).login.replace(task.abort_handle()) {
+            if let Some(earlier) = runs(&context).login.replace(task) {
                 earlier.abort();
             }
         });

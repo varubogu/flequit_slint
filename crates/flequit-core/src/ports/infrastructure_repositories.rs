@@ -20,9 +20,6 @@ use flequit_repository::repositories::project_patchable_trait::ProjectPatchable;
 use flequit_repository::repositories::project_relation_repository_trait::ProjectRelationRepository;
 use flequit_repository::repositories::project_repository_trait::ProjectRepository;
 use flequit_types::errors::repository_error::RepositoryError;
-use sea_orm::DatabaseTransaction;
-use std::sync::Arc;
-use tokio::sync::RwLock;
 
 #[async_trait]
 pub trait TagRepositoryExt: Send + Sync {
@@ -66,123 +63,6 @@ pub trait TagBookmarkRepositoryPort: Send + Sync {
         user_id: &UserId,
         project_id: &ProjectId,
     ) -> Result<i32, RepositoryError>;
-}
-
-#[async_trait]
-pub trait SqliteProjectRepositoryPort: Send + Sync {
-    async fn delete_with_txn(
-        &self,
-        txn: &DatabaseTransaction,
-        id: &ProjectId,
-    ) -> Result<(), RepositoryError>;
-}
-
-#[async_trait]
-pub trait SqliteTaskListRepositoryPort: Send + Sync {
-    async fn delete_with_txn(
-        &self,
-        txn: &DatabaseTransaction,
-        project_id: &ProjectId,
-        id: &TaskListId,
-    ) -> Result<(), RepositoryError>;
-    async fn remove_all_by_project_id_with_txn(
-        &self,
-        txn: &DatabaseTransaction,
-        project_id: &ProjectId,
-    ) -> Result<(), RepositoryError>;
-}
-
-#[async_trait]
-pub trait SqliteTaskRepositoryPort: Send + Sync {
-    async fn find_ids_by_project_id(
-        &self,
-        project_id: &ProjectId,
-    ) -> Result<Vec<TaskId>, RepositoryError>;
-    async fn delete_with_txn(
-        &self,
-        txn: &DatabaseTransaction,
-        project_id: &ProjectId,
-        id: &TaskId,
-    ) -> Result<(), RepositoryError>;
-}
-
-#[async_trait]
-pub trait SqliteTagRepositoryPort: Send + Sync {
-    async fn find_ids_by_project_id(
-        &self,
-        project_id: &ProjectId,
-    ) -> Result<Vec<TagId>, RepositoryError>;
-    async fn delete_with_txn(
-        &self,
-        txn: &DatabaseTransaction,
-        project_id: &ProjectId,
-        tag_id: &TagId,
-    ) -> Result<(), RepositoryError>;
-}
-
-#[async_trait]
-pub trait SqliteTaskTagRepositoryPort: Send + Sync {
-    async fn remove_all_by_task_id_with_txn(
-        &self,
-        txn: &DatabaseTransaction,
-        project_id: &ProjectId,
-        task_id: &TaskId,
-    ) -> Result<(), RepositoryError>;
-    async fn remove_all_by_tag_id_with_txn(
-        &self,
-        txn: &DatabaseTransaction,
-        project_id: &ProjectId,
-        tag_id: &TagId,
-    ) -> Result<(), RepositoryError>;
-}
-
-#[async_trait]
-pub trait SqliteTaskAssignmentRepositoryPort: Send + Sync {
-    async fn remove_all_by_task_id_with_txn(
-        &self,
-        txn: &DatabaseTransaction,
-        task_id: &TaskId,
-    ) -> Result<(), RepositoryError>;
-}
-
-#[async_trait]
-pub trait SqliteTaskRecurrenceRepositoryPort: Send + Sync {
-    async fn remove_all_with_txn(
-        &self,
-        txn: &DatabaseTransaction,
-        project_id: &ProjectId,
-        task_id: &TaskId,
-    ) -> Result<(), RepositoryError>;
-}
-
-#[async_trait]
-pub trait SqliteTagBookmarkRepositoryPort: Send + Sync {
-    async fn remove_all_by_tag_id_with_txn(
-        &self,
-        txn: &DatabaseTransaction,
-        project_id: &ProjectId,
-        tag_id: &TagId,
-    ) -> Result<(), RepositoryError>;
-}
-
-pub trait SqliteRepositoriesPort: Send + Sync {
-    type ProjectsRepository: SqliteProjectRepositoryPort;
-    type TaskListsRepository: SqliteTaskListRepositoryPort;
-    type TasksRepository: SqliteTaskRepositoryPort;
-    type TagsRepository: SqliteTagRepositoryPort;
-    type TaskTagsRepository: SqliteTaskTagRepositoryPort;
-    type TaskAssignmentsRepository: SqliteTaskAssignmentRepositoryPort;
-    type TaskRecurrencesRepository: SqliteTaskRecurrenceRepositoryPort;
-    type TagBookmarksRepository: SqliteTagBookmarkRepositoryPort;
-
-    fn projects_repo(&self) -> &Self::ProjectsRepository;
-    fn task_lists_repo(&self) -> &Self::TaskListsRepository;
-    fn tasks_repo(&self) -> &Self::TasksRepository;
-    fn tags_repo(&self) -> &Self::TagsRepository;
-    fn task_tags_repo(&self) -> &Self::TaskTagsRepository;
-    fn task_assignments_repo(&self) -> &Self::TaskAssignmentsRepository;
-    fn task_recurrences_repo(&self) -> &Self::TaskRecurrencesRepository;
-    fn tag_bookmarks_repo(&self) -> &Self::TagBookmarksRepository;
 }
 
 /// Storage-agnostic boundary for deletions that must span multiple backends.
@@ -352,8 +232,6 @@ pub trait InfrastructureRepositoriesTrait:
 
     type TagBookmarksRepository: TagBookmarkRepositoryPort;
 
-    type SqliteRepositories: SqliteRepositoriesPort;
-
     fn accounts(&self) -> &Self::AccountsRepository;
     fn projects(&self) -> &Self::ProjectsRepository;
     fn tags(&self) -> &Self::TagsRepository;
@@ -366,8 +244,6 @@ pub trait InfrastructureRepositoriesTrait:
     fn task_recurrences(&self) -> &Self::TaskRecurrencesRepository;
 
     fn tag_bookmarks(&self) -> &Self::TagBookmarksRepository;
-
-    fn sqlite_repositories(&self) -> Option<&Arc<RwLock<Self::SqliteRepositories>>>;
 
     async fn initialize(&mut self) -> Result<(), Box<dyn std::error::Error>>;
     async fn cleanup(&mut self) -> Result<(), Box<dyn std::error::Error>>;

@@ -20,6 +20,14 @@ pub mod ios;
 #[cfg(target_arch = "wasm32")]
 mod web;
 
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "runtime_tokio.rs"]
+pub(crate) mod runtime;
+
+#[cfg(target_arch = "wasm32")]
+#[path = "runtime_web.rs"]
+pub(crate) mod runtime;
+
 /// Builds the backend for the current target.
 pub fn build() -> PlatformResult<Arc<dyn Platform>> {
     #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
