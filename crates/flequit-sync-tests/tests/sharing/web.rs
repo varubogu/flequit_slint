@@ -21,10 +21,10 @@ use super::calendars::{device_key, principal_of, save, task};
 use super::*;
 
 /// 承認済みのブラウザ
-struct Browser<'a> {
-    server: &'a Server,
-    web: Web,
-    actor: Principal,
+pub struct Browser<'a> {
+    pub server: &'a Server,
+    pub web: Web,
+    pub actor: Principal,
 }
 
 impl<'a> Browser<'a> {
@@ -38,7 +38,7 @@ impl<'a> Browser<'a> {
     }
 
     /// 署名する鍵を委ねた人のブラウザ
-    async fn writing(server: &'a Server, person: &Device) -> Self {
+    pub async fn writing(server: &'a Server, person: &Device) -> Self {
         let browser = Self::of(server, person).await;
         let key = server.store.web_key(&browser.actor).await.unwrap();
         let (user, by) = (browser.actor.user, device_key(person));
@@ -116,7 +116,7 @@ fn is_not_found<T>(result: Result<T, WebError>) -> bool {
     )
 }
 
-async fn task_on(device: &Device, project: &ProjectId, task: &Task) -> Task {
+pub async fn task_on(device: &Device, project: &ProjectId, task: &Task) -> Task {
     task_facades::get_task(&device.repositories, project, &task.id)
         .await
         .unwrap()
@@ -461,7 +461,7 @@ async fn nothing_more_is_signed_after_the_key_is_taken_back() {
     assert_eq!(browser.project(project).await.0, seen);
 }
 
-fn new_project(owner: &UserId) -> Project {
+pub fn new_project(owner: &UserId) -> Project {
     let now = Utc::now();
     Project {
         id: ProjectId::new(),

@@ -25,6 +25,8 @@
   アプリは `flequit-server` に依存しない。
 - `flequit-query`（検索・繰り返し・予定表。アプリと同期サーバの共通部分）は純粋な計算だけ。Slint・Tokio・データベースを使わない。
 - `flequit-web-api`（ブラウザと同期サーバの間の型）は `flequit-model` だけに依存する。
+- `flequit-infrastructure-web`（ブラウザの保存。メモリと同期サーバへの要求）は `flequit-core` と `flequit-web-api` の上に置く。
+  データベース・Automerge・ほかの `flequit-infrastructure*` を使わない。core・UI・アプリはこれに依存しない。
 - `flequit-ui`・`flequit-core`・`flequit-repository` はブラウザ向けにも組み立てる。データベース・`flequit-infrastructure*`・
   Tokio のランタイムとタイマーを使わない（`flequit_platform::runtime` を使う。`tokio::sync` はよい）。
 - `#[cfg(target_os / target_arch)]` は **`flequit-platform` の内部にのみ** 書く。

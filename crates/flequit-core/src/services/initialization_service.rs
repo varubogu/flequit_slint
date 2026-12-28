@@ -263,11 +263,15 @@ where
 
     // A task must belong to a list, so a project without one cannot receive any
     // tasks at all. Give every live project a default list so the app is usable
-    // immediately after a fresh install.
+    // immediately after a fresh install. Someone else's project is left alone: each
+    // member would add their own list, and a viewer may not add one at all.
     let owner_user_id = resolve_primary_user_id(&users, &accounts);
     if let Some(owner_user_id) = owner_user_id {
         let now = chrono::Utc::now();
-        for project in projects.iter().filter(|project| !project.deleted) {
+        let own = projects.iter().filter(|project| {
+            !project.deleted && project.owner_id.is_none_or(|owner| owner == owner_user_id)
+        });
+        for project in own {
             let existing = repositories.task_lists().find_all(&project.id).await?;
             if existing.iter().any(|list| !list.deleted) {
                 continue;
