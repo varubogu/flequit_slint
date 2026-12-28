@@ -4948,6 +4948,7 @@ fn the_shell_responds_to_user_actions() {
     the_undo_toast_reaches_its_handlers();
     an_error_stays_readable_over_whatever_is_open();
     the_control_that_failed_keeps_the_keyboard();
+    a_busy_button_ignores_the_keyboard();
 }
 
 /// The colour tokens once ignored `Theme.mode`: nothing derived `Theme.dark`
@@ -5266,6 +5267,59 @@ fn the_control_that_failed_keeps_the_keyboard() {
     assert_eq!(place(), before);
     press_key(&window, slint::platform::Key::Escape.into());
     assert_eq!(*closed.borrow(), 1);
+}
+
+/// Pressing a button often disables it until the work is done. It still has the
+/// focus then, and Slint hands keys to a disabled `FocusScope` all the same: a
+/// second Space would send the request twice.
+fn a_busy_button_ignores_the_keyboard() {
+    let window = window_with_content();
+    window
+        .window()
+        .dispatch_event(slint::platform::WindowEvent::WindowActiveChanged(true));
+    let asked = Rc::new(RefCell::new(0));
+    let seen = Rc::clone(&asked);
+    window
+        .global::<Actions>()
+        .on_join_shared_project(move |_| *seen.borrow_mut() += 1);
+    let capabilities = window.global::<Capabilities>();
+    capabilities.set_arbitrary_file_path(true);
+    capabilities.set_credential_store(true);
+    let settings = window.global::<SettingsState>();
+    settings.set_server_url("https://example.com/".into());
+    settings.set_selected_category(SettingsCategory::DataSync);
+    settings.set_open(true);
+    settings.set_join_code("FLQS1-BAND".into());
+    settle();
+    scroll_settings_to(&window, "Ask to join");
+    assert!(click(&window, "Ask to join"));
+    press_key(&window, ' ');
+    press_key(&window, '\n');
+    assert_eq!(*asked.borrow(), 3, "the button is not on the keyboard");
+
+    settings.set_sharing_busy(true);
+    settle();
+    press_key(&window, ' ');
+    press_key(&window, '\n');
+    assert_eq!(*asked.borrow(), 3, "a busy button was pressed");
+
+    // It is still where the keyboard is once the work is done.
+    settings.set_sharing_busy(false);
+    settle();
+    press_key(&window, ' ');
+    assert_eq!(*asked.borrow(), 4);
+
+    // Left while busy, it does not keep looking focused.
+    settings.set_sharing_busy(true);
+    settle();
+    let rings = || ElementHandle::find_by_element_type_name(&window, "FocusRing").count();
+    assert_eq!(rings(), 1);
+    assert!(click(&window, "Invite code to join a project"));
+    assert_eq!(rings(), 0, "the button still looks focused");
+    settings.set_sharing_busy(false);
+    settle();
+    press_key(&window, ' ');
+    assert_eq!(*asked.borrow(), 4, "the button kept the keyboard");
 }
 
 /// Out of reach of the server, the page says so and offers to try at once.
