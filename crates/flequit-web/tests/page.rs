@@ -190,6 +190,7 @@ impl Transport for Fake {
                         ProjectEdit::PutTask(task) if task.deleted => {
                             state.tasks.retain(|title| *title != task.title);
                         }
+                        ProjectEdit::PutTask(task) if state.tasks.contains(&task.title) => {}
                         ProjectEdit::PutTask(task) => state.tasks.push(task.title.clone()),
                         other => panic!("{other:?}"),
                     }
@@ -300,6 +301,12 @@ async fn use_the_page(page: Page, server: Fake, list: String) {
     until("the change is turned down", || state.get_has_error()).await;
     assert!(state.get_error_message().contains("no connection"));
     assert_eq!(titles(), ["Socks", "Hat"]);
+    assert!(state.get_error_retryable());
+    // Trying while nothing has changed ends the same, and offers the same.
+    actions.invoke_retry_last_action();
+    assert!(!state.get_has_error());
+    until("it is turned down again", || state.get_has_error()).await;
+    assert!(state.get_error_retryable());
 
     server.set_down(false);
     page.reconnect();
@@ -309,6 +316,12 @@ async fn use_the_page(page: Page, server: Fake, list: String) {
     })
     .await;
     assert_eq!(titles(), ["Socks", "Hat"]);
+    actions.invoke_retry_last_action();
+    until("what was turned down is there", || {
+        server.tasks() == ["Socks", "Hat", "Boots"] && titles() == ["Socks", "Hat", "Boots"]
+    })
+    .await;
+    assert!(!state.get_has_error());
 
     // A deletion waits for the undo offer, but not when the page may close.
     let hat = state.get_tasks().row_data(1).unwrap();
@@ -316,8 +329,35 @@ async fn use_the_page(page: Page, server: Fake, list: String) {
     assert!(state.get_undo_delete_visible());
     assert!(page.is_unsafe_to_leave());
     assert!(!state.get_undo_delete_visible());
-    until("the task is gone", || server.tasks() == ["Socks"]).await;
+    until("the task is gone", || server.tasks() == ["Socks", "Boots"]).await;
     until("nothing is on its way", || !page.is_unsafe_to_leave()).await;
+
+    // An edit goes back to what it was, and forward again when retried.
+    let is_packed = || state.get_tasks().row_data(0).unwrap().completed;
+    let socks = state.get_tasks().row_data(0).unwrap();
+    server.set_down(true);
+    add("Map");
+    until("the server is gone again", || !state.get_server_connected()).await;
+    actions.invoke_toggle_task_completed(socks.id);
+    assert!(is_packed());
+    until("the edit is turned down", || state.get_has_error()).await;
+    assert!(!is_packed());
+    server.set_down(false);
+    page.reconnect();
+    until("the server is back", || {
+        state.get_server_connected() && !state.get_has_unsent_changes()
+    })
+    .await;
+    assert!(!is_packed());
+    assert!(state.get_error_retryable());
+    actions.invoke_retry_last_action();
+    until("the edit is made after all", is_packed).await;
+    assert!(!state.get_has_error());
+
+    // Nothing to gain from asking the same again.
+    actions.invoke_add_task("nowhere".into(), "Tent".into());
+    until("an unknown list is an error", || state.get_has_error()).await;
+    assert!(!state.get_error_retryable());
 
     let settings = window.global::<SettingsState>();
     assert_eq!(settings.get_server_url(), "https://example.com/");

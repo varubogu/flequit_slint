@@ -179,6 +179,8 @@ export global AppState {
     in-out property <bool> loading: false;
     // Empty string means "no error". Holds display-ready text resolved via I18n.
     in-out property <string> error-message;
+    // `Actions.retry-last-action` does what failed once more.
+    in-out property <bool> error-retryable: false;
 
     // --- Connection to the server ---
     // Only where everything is kept on a server (`Capabilities.server-storage`).
