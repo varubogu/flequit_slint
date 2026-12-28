@@ -145,34 +145,42 @@ impl Documents {
     /// `base` の版から枝分かれした、`user` の変更を作る。荷にはまだしない。何も変わらなければ `None`
     ///
     /// 端末が取り込むときと同じ決まりで、`user` に書けない変更なら [`StoreError::NotAWriter`]。
-    pub async fn draft(
+    pub async fn draft<T: Send + 'static>(
         &self,
         space: SpaceId,
         doc_type: DocumentType,
         base: Vec<ChangeHash>,
         user: UserId,
         patience: Duration,
-        write: impl FnOnce(&mut Draft<'_>) -> Result<(), AutomergeError> + Send + 'static,
-    ) -> Result<Option<Change>, DocumentError> {
+        write: impl FnOnce(&mut Draft<'_>) -> Result<T, AutomergeError> + Send + 'static,
+    ) -> Result<(Option<Change>, T), DocumentError> {
         self.visit(space, patience, move |assembled| {
             let document = &assembled.document;
-            if base
-                .iter()
-                .any(|hash| document.get_change_meta_by_hash(hash).is_none())
+            // 空の版は、どの文書にも無い時点を指す
+            if base.is_empty()
+                || base
+                    .iter()
+                    .any(|hash| document.get_change_meta_by_hash(hash).is_none())
             {
                 return Err(DocumentError::UnknownVersion);
             }
-            let mut written = document.clone();
-            let change = write_at(&mut written, &base, user, write)
-                .map_err(|error| DocumentError::Unfit(error.to_string()))?;
-            if let Some(change) = &change
-                && !may_write(document, &written, change, user, &doc_type)
-            {
-                return Err(StoreError::NotAWriter.into());
-            }
-            Ok(change)
+            draft_in(document, &base, user, &doc_type, write)
         })
         .await
+    }
+
+    /// まだ置き場の無い文書の、最初の変更を作る
+    pub async fn draft_new<T: Send + 'static>(
+        &self,
+        doc_type: DocumentType,
+        user: UserId,
+        write: impl FnOnce(&mut Draft<'_>) -> Result<T, AutomergeError> + Send + 'static,
+    ) -> Result<(Option<Change>, T), DocumentError> {
+        tokio::task::spawn_blocking(move || {
+            draft_in(&Automerge::new(), &[], user, &doc_type, write)
+        })
+        .await
+        .map_err(unreadable)?
     }
 
     async fn visit<T: Send + 'static>(
@@ -509,6 +517,30 @@ fn roots_of(document: &Automerge) -> Result<Vec<Principal>, DocumentError> {
             })
         })
         .collect())
+}
+
+/// `document` の `base` の版から枝分かれした変更を作り、端末が取り込めるものかを確かめる
+fn draft_in<T>(
+    document: &Automerge,
+    base: &[ChangeHash],
+    user: UserId,
+    doc_type: &DocumentType,
+    write: impl FnOnce(&mut Draft<'_>) -> Result<T, AutomergeError>,
+) -> Result<(Option<Change>, T), DocumentError> {
+    let mut written = document.clone();
+    let mut result = None;
+    let change = write_at(&mut written, base, user, |draft| {
+        result = Some(write(draft)?);
+        Ok(())
+    })
+    .map_err(|error| DocumentError::Unfit(error.to_string()))?;
+    if let Some(change) = &change
+        && !may_write(document, &written, change, user, doc_type)
+    {
+        return Err(StoreError::NotAWriter.into());
+    }
+    let result = result.ok_or_else(|| unreadable("nothing was written"))?;
+    Ok((change, result))
 }
 
 /// `document` に `change` を足した `written` を、端末が `user` の変更として取り込むか

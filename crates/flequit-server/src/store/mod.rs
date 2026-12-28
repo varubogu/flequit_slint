@@ -52,7 +52,7 @@ pub use readable::{AssembledCopy, SpaceVersion, VisibleSpace};
 pub use sessions::{IssuedTokens, REFRESH_TOKEN_LIFETIME, Session, SessionSummary};
 pub use space_keys::{NewKeys, SpaceKeys};
 pub use spaces::SpaceStatus;
-pub use web::WebKey;
+pub use web::{Membership, WebChange, WebKey, WebPlace};
 
 use flequit_infrastructure_automerge::signatures::SecretKey;
 use flequit_sync::SpaceId;

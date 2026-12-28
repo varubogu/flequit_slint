@@ -2,19 +2,29 @@
 //!
 //! 設計: `docs/ja/develop/design/data/web-app.md`「書く」「サーバに委ねる鍵」
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use automerge::Change;
-use flequit_infrastructure_automerge::signatures::{KeyList, KeyRole, PublicKey, SecretKey};
-use flequit_sync::{ContentMode, Principal, SpaceId};
-use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, Set, TransactionTrait};
+use flequit_infrastructure_automerge::signatures::{
+    KeyList, KeyRole, PublicKey, SecretKey, SignedDocumentId,
+};
+use flequit_model::types::id_types::UserId;
+use flequit_model::types::project_types::MemberRole;
+use flequit_sync::{
+    AccessList, AccessListDraft, AccessMember, ContentMode, DocumentKind, Principal, SpaceId,
+};
+use sea_orm::{
+    ColumnTrait, ConnectionTrait, DatabaseTransaction, EntityTrait, QueryFilter, Set,
+    TransactionTrait,
+};
 use uuid::Uuid;
 
-use super::entities::{web_key, web_write};
+use super::entities::{principal, space, space_member, web_key, web_write};
 use super::items::{Intake, RejectReason};
 use super::notices::Topic;
 use super::principals::{key_list, lock_principal};
-use super::{Store, StoreError, fixed, now_ms};
+use super::spaces::{current_access, find_or_create, member_principal, people_of, write_access};
+use super::{Store, StoreError, fixed, lock_space, now_ms};
 
 /// 済んだ書き込みを覚えておく時間（ミリ秒）。これより後に送り直されることは無いとみなす
 const WRITES_KEPT: i64 = 30 * 24 * 60 * 60 * 1000;
@@ -24,6 +34,43 @@ const WRITES_KEPT: i64 = 30 * 24 * 60 * 60 * 1000;
 pub struct WebKey {
     pub public_key: PublicKey,
     pub is_approved: bool,
+}
+
+/// ブラウザからの 1 つの操作で、文書 1 つに起きること
+#[derive(Clone, Debug)]
+pub struct WebChange {
+    pub place: WebPlace,
+    /// 何も変わらなければ `None`
+    pub change: Option<Change>,
+    /// 変わったメンバー。所有者だけが変えられる
+    pub members: Vec<Membership>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum WebPlace {
+    Space(SpaceId),
+    /// 新しいプロジェクト。置き場もここで作る
+    NewProject(SignedDocumentId),
+}
+
+/// メンバー 1 人に起きること
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Membership {
+    /// メンバーに加えるか、役割を変える
+    Given {
+        person: Principal,
+        role: MemberRole,
+        /// ブラウザが見ていた版でもメンバーだったか
+        was_member: bool,
+    },
+    Taken(UserId),
+}
+
+/// 置き場 1 つにすること
+#[derive(Default)]
+struct Step<'a> {
+    change: Option<&'a Change>,
+    members: Vec<Membership>,
 }
 
 impl Store {
@@ -76,25 +123,25 @@ impl Store {
 
     /// `changes` に委ねられた鍵で署名し、荷として足す。1 つでも預かれなければ、何も足さない
     ///
+    /// 新しいプロジェクトの置き場と、メンバーが変わったプロジェクトのアクセスの一覧も、同じ鍵で署名して書く。
+    /// 足したメンバーには `profile`（`actor` のプロフィールの文書）も見せる。見せないと、相手の端末は `actor` の
+    /// 変更を確かめられない。
+    ///
     /// 結果は、変更ごとのハッシュ（16 進）。何も変わらない文書は `None`。同じ `id` をもう一度渡すと、書かずに
     /// 前の結果を返す。`digest` は要求のハッシュで、違う要求に同じ `id` を使っていないかを見る。
     pub async fn write_from_web(
         &self,
         actor: &Principal,
+        profile: SignedDocumentId,
         id: Uuid,
         digest: &[u8; 32],
-        changes: &[(SpaceId, Option<Change>)],
+        changes: &[WebChange],
     ) -> Result<Vec<Option<String>>, StoreError> {
         let written: Vec<Option<String>> = changes
             .iter()
-            .map(|(_, change)| Some(hex::encode(change.as_ref()?.hash().0)))
+            .map(|web| Some(hex::encode(web.change.as_ref()?.hash().0)))
             .collect();
-        // どの要求も同じ順にロックし、待ち合って止まらないようにする
-        let ordered: BTreeMap<Uuid, &Change> = changes
-            .iter()
-            .filter_map(|(space, change)| Some((space.0, change.as_ref()?)))
-            .collect();
-        if ordered.is_empty() {
+        if written.iter().all(Option::is_none) {
             return Ok(written);
         }
         let txn = self.db.begin().await?;
@@ -111,14 +158,57 @@ impl Store {
             .await?
             .filter(|secret| is_delegated(&list, secret))
             .ok_or(StoreError::NotDelegated)?;
-        for (space, change) in &ordered {
-            let mut intake = Intake::open(&txn, &self.key, SpaceId(*space), actor).await?;
-            match intake.sign_and_store(&secret, change).await? {
-                None => intake.finish().await?,
-                Some(RejectReason::NotAWriter) => return Err(StoreError::NotAWriter),
-                Some(RejectReason::WrongMode) => return Err(StoreError::OtherMode),
-                Some(reason) => return Err(StoreError::Invalid(format!("change: {reason:?}"))),
+        let mut topics = Vec::new();
+        // どの要求も同じ順にロックし、待ち合って止まらないようにする
+        let mut steps: BTreeMap<Uuid, Step> = BTreeMap::new();
+        for web in changes {
+            let Some(change) = &web.change else { continue };
+            let space = match web.place {
+                WebPlace::Space(space) => space,
+                WebPlace::NewProject(doc) => {
+                    topics.push(Topic::Person(*actor));
+                    open_project(&txn, &secret, actor, doc).await?
+                }
+            };
+            let step = steps.entry(space.0).or_default();
+            step.change = Some(change);
+            step.members.extend(&web.members);
+            let added: Vec<Membership> = web
+                .members
+                .iter()
+                .filter_map(|member| match member {
+                    Membership::Given {
+                        person,
+                        was_member: false,
+                        ..
+                    } => Some(Membership::Given {
+                        person: *person,
+                        role: MemberRole::Viewer,
+                        was_member: false,
+                    }),
+                    _ => None,
+                })
+                .collect();
+            if !added.is_empty() {
+                let space = own_space(&txn, actor, profile).await?;
+                steps.entry(space.0).or_default().members.extend(added);
             }
+        }
+        for (space, step) in steps {
+            let space = SpaceId(space);
+            if let Some(change) = step.change {
+                let mut intake = Intake::open(&txn, &self.key, space, actor).await?;
+                match intake.sign_and_store(&secret, change).await? {
+                    None => intake.finish().await?,
+                    Some(RejectReason::NotAWriter) => return Err(StoreError::NotAWriter),
+                    Some(RejectReason::WrongMode) => return Err(StoreError::OtherMode),
+                    Some(reason) => return Err(StoreError::Invalid(format!("change: {reason:?}"))),
+                }
+            }
+            if !step.members.is_empty() {
+                topics.extend(change_members(&txn, &secret, actor, space, &step.members).await?);
+            }
+            topics.push(Topic::Space(space));
         }
         web_write::Entity::delete_many()
             .filter(web_write::Column::UserId.eq(actor.user.0))
@@ -138,10 +228,6 @@ impl Store {
         })
         .exec_without_returning(&txn)
         .await?;
-        let topics: Vec<Topic> = ordered
-            .keys()
-            .map(|space| Topic::Space(SpaceId(*space)))
-            .collect();
         self.commit(txn, topics).await?;
         Ok(written)
     }
@@ -175,6 +261,127 @@ impl Store {
         })
         .transpose()
     }
+}
+
+/// 新しいプロジェクトの置き場を作り、`actor` だけが読めるようにする
+async fn open_project(
+    txn: &DatabaseTransaction,
+    secret: &SecretKey,
+    actor: &Principal,
+    doc: SignedDocumentId,
+) -> Result<SpaceId, StoreError> {
+    let mode = ContentMode::Readable;
+    let space = find_or_create(txn, actor, doc, DocumentKind::Project, mode).await?;
+    let row = lock_space(txn, space).await?;
+    if row.access_seq.is_some() || row.kind != DocumentKind::Project.as_str() {
+        return Err(StoreError::Invalid("the project is already there".into()));
+    }
+    let list = AccessListDraft {
+        space,
+        doc,
+        owner: *actor,
+        members: Vec::new(),
+        content: mode,
+        key_epoch: None,
+    };
+    write_access(txn, &AccessList::sign(secret, None, list)?).await?;
+    Ok(space)
+}
+
+/// `owner` が載せている、文書 `doc` の置き場
+async fn own_space(
+    txn: &DatabaseTransaction,
+    owner: &Principal,
+    doc: SignedDocumentId,
+) -> Result<SpaceId, StoreError> {
+    let rows = space::Entity::find()
+        .filter(space::Column::CreatorUserId.eq(owner.user.0))
+        .filter(space::Column::CreatorRoot.eq(owner.root.0.to_vec()))
+        .filter(space::Column::Doc.eq(doc.0.to_vec()))
+        .filter(space::Column::AccessSeq.is_not_null())
+        .one(txn)
+        .await?;
+    rows.map(|row| SpaceId(row.id)).ok_or_else(|| {
+        StoreError::Invalid("the profile of the owner is not on the server yet".into())
+    })
+}
+
+/// アクセスの一覧のうち `changes` の人だけを変え、続きの一覧を書く。知らせる相手を返す
+///
+/// 中身を読める置き場だけで行う。方式は変えない。
+async fn change_members(
+    txn: &DatabaseTransaction,
+    secret: &SecretKey,
+    actor: &Principal,
+    space: SpaceId,
+    changes: &[Membership],
+) -> Result<Vec<Topic>, StoreError> {
+    let row = lock_space(txn, space).await?;
+    let current = current_access(txn, &row)
+        .await?
+        .ok_or(StoreError::NotFound)?;
+    if current.access.owner != *actor {
+        return Err(StoreError::NotAllowed(
+            "only the owner changes who has access",
+        ));
+    }
+    if current.access.content != ContentMode::Readable {
+        return Err(StoreError::OtherMode);
+    }
+    let left: HashSet<Principal> = space_member::Entity::find()
+        .filter(space_member::Column::SpaceId.eq(space.0))
+        .filter(space_member::Column::HasLeft.eq(true))
+        .all(txn)
+        .await?
+        .iter()
+        .map(member_principal)
+        .collect::<Result<_, _>>()?;
+    let mut members = current.access.members.clone();
+    // 退出した人を、読めるように戻さない
+    members.retain(|member| !left.contains(&member.principal));
+    for change in changes {
+        let (person, role, was_member) = match change {
+            Membership::Taken(user) => {
+                members.retain(|member| member.principal.user != *user);
+                continue;
+            }
+            Membership::Given {
+                person,
+                role,
+                was_member,
+            } => (person, role, was_member),
+        };
+        members.retain(|member| member.principal.user != person.user);
+        // 退出したことを、ブラウザがまだ見ていない
+        if *was_member && left.contains(person) {
+            return Err(StoreError::StaleAccess);
+        }
+        let is_known = principal::Entity::find_by_id((person.user.0, person.root.0.to_vec()))
+            .one(txn)
+            .await?
+            .is_some();
+        if !is_known {
+            return Err(StoreError::Invalid(
+                "the server does not know the member".into(),
+            ));
+        }
+        members.push(AccessMember {
+            principal: *person,
+            role: *role,
+        });
+    }
+    members.sort_by_key(|member| member.principal);
+    if members == current.access.members {
+        return Ok(Vec::new());
+    }
+    let next = AccessListDraft {
+        members,
+        ..current.access.clone()
+    };
+    let next = AccessList::sign(secret, Some(&current), next)?;
+    write_access(txn, &next).await?;
+    let gone = people_of(&current).filter(|person| people_of(&next).all(|other| other != *person));
+    Ok(gone.map(Topic::Person).collect())
 }
 
 async fn done_before(

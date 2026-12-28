@@ -12,7 +12,7 @@ use super::error::ApiError;
 use super::users::{parse_entries, to_wire};
 use super::{App, Body, Reply, reply};
 
-fn principal(user: Uuid, root: &str) -> Result<Principal, ApiError> {
+pub(super) fn principal(user: Uuid, root: &str) -> Result<Principal, ApiError> {
     Ok(Principal {
         user: UserId(user),
         root: KeyId::from_hex(root).map_err(|_| ApiError::bad_request("root is malformed"))?,

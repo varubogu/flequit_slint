@@ -2,6 +2,7 @@
 
 use chrono::Utc;
 use flequit_core::facades::{tag_facades, task_facades};
+use flequit_model::models::task_projects::project::Project;
 use flequit_model::models::task_projects::tag::Tag;
 use flequit_model::models::task_projects::task::{PartialTask, Task};
 use flequit_model::models::user_preferences::tag_bookmark::TagBookmark;
@@ -458,4 +459,216 @@ async fn nothing_more_is_signed_after_the_key_is_taken_back() {
     assert_eq!(task_on(&ann, &project, &early).await.title, "Early");
     // 読むのは続けられる
     assert_eq!(browser.project(project).await.0, seen);
+}
+
+fn new_project(owner: &UserId) -> Project {
+    let now = Utc::now();
+    Project {
+        id: ProjectId::new(),
+        name: "Made in a browser".into(),
+        description: None,
+        color: None,
+        order_index: 1,
+        is_archived: false,
+        status: None,
+        owner_id: Some(*owner),
+        created_at: now,
+        updated_at: now,
+        deleted: false,
+        updated_by: *owner,
+    }
+}
+
+fn is_refused<T>(result: &Result<T, WebError>) -> bool {
+    matches!(
+        result,
+        Err(
+            WebError::Document(DocumentError::Store(StoreError::NotAWriter)) | WebError::Invalid(_)
+        )
+    )
+}
+
+/// 所有者のアプリが動いていない間に、ブラウザだけで作り、招き、役割を変え、外す
+#[tokio::test(flavor = "multi_thread")]
+async fn a_project_is_made_and_shared_from_a_browser() {
+    let server = Server::start(ContentMode::Readable).await;
+    let ann = registered(&server, "Ann", "ann@example.com").await;
+    let bob = registered(&server, "Bob", "bob@example.com").await;
+    let browser = Browser::writing(&server, &ann).await;
+    let (ann_id, bob_id) = (ann.user().await, bob.user().await);
+
+    let made = new_project(&bob_id);
+    let first = Task {
+        project_id: made.id,
+        ..task(&ann, &made.id, "Pack").await
+    };
+    let nowhere = DocumentVersion::default();
+    let without_project = browser.edit(made.id, &nowhere, put(&first)).await;
+    assert!(is_refused(&without_project));
+    let mut edits = vec![ProjectEdit::PutProject(Box::new(made.clone()))];
+    edits.extend(put(&first));
+    let seen = browser
+        .edit(made.id, &nowhere, edits.clone())
+        .await
+        .unwrap();
+    let again = browser.edit(made.id, &nowhere, edits).await;
+    assert!(matches!(
+        again,
+        Err(WebError::Document(DocumentError::UnknownVersion))
+    ));
+    let (version, contents) = browser.project(made.id).await;
+    assert_eq!((version, contents.tasks.len()), (seen.clone(), 1));
+    // 所有者は、ログインしている人になる
+    assert_eq!(contents.project.owner_id, Some(ann_id));
+
+    // アプリは自分のプロジェクトとして受け取り、招待コードを作れる
+    ann.sync().await;
+    assert_eq!(name_of(&ann, &made.id).await, "Made in a browser");
+    assert_eq!(task_on(&ann, &made.id, &first).await.title, "Pack");
+    ann.rename(&made.id, "Trip").await;
+    assert_eq!(ann.sync().await.unwrap().refused, None);
+    join(&bob, &ann.invite(&made.id).await).await.unwrap();
+
+    let asked = browser.web.join_requests(&browser.actor).await.unwrap();
+    let [request] = &asked.requests[..] else {
+        panic!("{asked:?}");
+    };
+    assert_eq!(
+        (request.project_id, request.user_id, &*request.display_name),
+        (made.id, bob_id, "Bob")
+    );
+    // 断られても、もう一度頼める
+    let guest = principal_of(&bob).await;
+    let declined = browser
+        .web
+        .decline(&server.store, &browser.actor, made.id, &guest);
+    declined.await.unwrap();
+    let left = browser.web.join_requests(&browser.actor).await.unwrap();
+    assert!(left.requests.is_empty());
+    join(&bob, &ann.invite(&made.id).await).await.unwrap();
+
+    let give = |role, root: Option<&str>| {
+        vec![ProjectEdit::PutMember {
+            user_id: bob_id,
+            role,
+            root: root.map(Into::into),
+        }]
+    };
+    let (seen, _) = browser.project(made.id).await;
+    for refused in [
+        give(MemberRole::Owner, Some(&request.root)),
+        vec![ProjectEdit::RemoveMember { user_id: ann_id }],
+    ] {
+        assert!(is_refused(&browser.edit(made.id, &seen, refused).await));
+    }
+    // 起点が分からない人や、サーバの知らない起点の人は足せない
+    let stranger = "ab".repeat(32);
+    for root in [None, Some(&*stranger)] {
+        let refused = browser.edit(made.id, &seen, give(MemberRole::Editor, root));
+        assert!(refused.await.is_err());
+    }
+    let seen = browser
+        .edit(
+            made.id,
+            &seen,
+            give(MemberRole::Editor, Some(&request.root)),
+        )
+        .await
+        .unwrap();
+    let asked = browser.web.join_requests(&browser.actor).await.unwrap();
+    assert!(asked.requests.is_empty());
+
+    // Ann のアプリが同期しなくても、Bob の端末は確かめて取り込める
+    for _ in 0..2 {
+        let report = bob.sync().await.unwrap();
+        assert_eq!(report.received.quarantined_changes, 0);
+    }
+    assert_eq!(name_of(&bob, &made.id).await, "Trip");
+    assert_eq!(task_on(&bob, &made.id, &first).await.title, "Pack");
+    bob.rename(&made.id, "Bob's trip").await;
+    assert_eq!(bob.sync().await.unwrap().refused, None);
+    let (_, contents) = browser.project(made.id).await;
+    assert_eq!(contents.project.name, "Bob's trip");
+
+    // 編集者は、メンバーを変えられない
+    let of_bob = Browser::writing(&server, &bob).await;
+    let (bobs, _) = of_bob.project(made.id).await;
+    let itself = of_bob.edit(
+        made.id,
+        &bobs,
+        give(MemberRole::Editor, Some(&request.root)),
+    );
+    assert!(is_refused(&itself.await));
+    let others = vec![ProjectEdit::PutMember {
+        user_id: UserId::new(),
+        role: MemberRole::Editor,
+        root: Some(browser.actor.root.to_hex()),
+    }];
+    assert!(is_refused(&of_bob.edit(made.id, &bobs, others).await));
+
+    let seen = browser
+        .edit(made.id, &seen, give(MemberRole::Viewer, None))
+        .await
+        .unwrap();
+    bob.sync().await;
+    bob.rename(&made.id, "Bob again").await;
+    bob.sync().await;
+    // アプリの一覧とも食い違わない
+    let access_seq = async || {
+        let spaces = server.store.status(&browser.actor).await.unwrap();
+        let doc = SignedDocumentId::for_filename(&DocumentType::Project(made.id).filename());
+        let space = spaces.iter().find(|space| space.doc == doc).unwrap();
+        space.access_seq
+    };
+    let before = access_seq().await;
+    for _ in 0..2 {
+        let report = ann.sync().await.unwrap();
+        assert_eq!(report.received.quarantined_changes, 0);
+    }
+    assert_eq!(access_seq().await, before);
+    assert_eq!(name_of(&ann, &made.id).await, "Bob's trip");
+    let members = ann.members(&made.id).await;
+    assert_eq!(members[1], ("Bob".to_string(), MemberRole::Viewer));
+
+    let gone = vec![ProjectEdit::RemoveMember { user_id: bob_id }];
+    browser.edit(made.id, &seen, gone).await.unwrap();
+    let hidden = of_bob
+        .web
+        .read(&of_bob.actor, DocumentId::Project(made.id))
+        .await;
+    assert!(is_not_found(hidden));
+    ann.sync().await;
+    assert_eq!(ann.members(&made.id).await.len(), 1);
+}
+
+/// 退出した人を、退出を知らないブラウザが戻してしまわない
+#[tokio::test(flavor = "multi_thread")]
+async fn a_browser_does_not_bring_back_someone_who_left() {
+    let server = Server::start(ContentMode::Readable).await;
+    let (ann, bob, _, project) = three_people(&server).await;
+    let browser = Browser::writing(&server, &ann).await;
+    let (seen, _) = browser.project(project).await;
+    let bob_id = bob.user().await;
+    server_sharing::leave_project(&bob.repositories, &bob.store, &project)
+        .await
+        .unwrap();
+    let edits = vec![ProjectEdit::PutMember {
+        user_id: bob_id,
+        role: MemberRole::Viewer,
+        root: None,
+    }];
+    let refused = browser.edit(project, &seen, edits.clone()).await;
+    assert!(matches!(
+        refused,
+        Err(WebError::Document(DocumentError::Store(
+            StoreError::StaleAccess
+        )))
+    ));
+    // 退出を見た後なら、もう一度招ける
+    let (seen, _) = browser.project(project).await;
+    browser.edit(project, &seen, edits).await.unwrap();
+    let actor = principal_of(&bob).await;
+    let spaces = server.store.status(&actor).await.unwrap();
+    let doc = SignedDocumentId::for_filename(&DocumentType::Project(project).filename());
+    assert!(spaces.iter().any(|space| space.doc == doc));
 }

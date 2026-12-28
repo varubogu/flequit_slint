@@ -62,36 +62,7 @@ impl Store {
                 "a key list comes before the first space",
             ));
         }
-        let made = space::Entity::find()
-            .filter(space::Column::CreatorUserId.eq(creator.user.0))
-            .filter(space::Column::CreatorRoot.eq(creator.root.0.to_vec()))
-            .filter(space::Column::Doc.eq(doc.0.to_vec()))
-            .order_by_asc(space::Column::CreatedAt)
-            .order_by_asc(space::Column::Id)
-            .all(&txn)
-            .await?;
-        for row in made {
-            let id = SpaceId(row.id);
-            if (row.access_seq.is_none() && row.mode == mode.as_str())
-                || role_in(&txn, id, creator).await? == Some(MemberRole::Owner)
-            {
-                return Ok(id);
-            }
-        }
-        let id = SpaceId(Uuid::new_v4());
-        space::Entity::insert(space::ActiveModel {
-            id: Set(id.0),
-            doc: Set(doc.0.to_vec()),
-            kind: Set(kind.as_str().into()),
-            mode: Set(mode.as_str().into()),
-            creator_user_id: Set(creator.user.0),
-            creator_root: Set(creator.root.0.to_vec()),
-            last_seq: Set(0),
-            access_seq: Set(None),
-            created_at: Set(now_ms()),
-        })
-        .exec_without_returning(&txn)
-        .await?;
+        let id = find_or_create(&txn, creator, doc, kind, mode).await?;
         txn.commit().await?;
         Ok(id)
     }
@@ -269,6 +240,47 @@ impl Store {
     }
 }
 
+/// [`Store::create_space`] の本体。`creator` を押さえてから呼ぶ
+pub(super) async fn find_or_create(
+    txn: &impl ConnectionTrait,
+    creator: &Principal,
+    doc: SignedDocumentId,
+    kind: DocumentKind,
+    mode: ContentMode,
+) -> Result<SpaceId, StoreError> {
+    let made = space::Entity::find()
+        .filter(space::Column::CreatorUserId.eq(creator.user.0))
+        .filter(space::Column::CreatorRoot.eq(creator.root.0.to_vec()))
+        .filter(space::Column::Doc.eq(doc.0.to_vec()))
+        .order_by_asc(space::Column::CreatedAt)
+        .order_by_asc(space::Column::Id)
+        .all(txn)
+        .await?;
+    for row in made {
+        let id = SpaceId(row.id);
+        if (row.access_seq.is_none() && row.mode == mode.as_str())
+            || role_in(txn, id, creator).await? == Some(MemberRole::Owner)
+        {
+            return Ok(id);
+        }
+    }
+    let id = SpaceId(Uuid::new_v4());
+    space::Entity::insert(space::ActiveModel {
+        id: Set(id.0),
+        doc: Set(doc.0.to_vec()),
+        kind: Set(kind.as_str().into()),
+        mode: Set(mode.as_str().into()),
+        creator_user_id: Set(creator.user.0),
+        creator_root: Set(creator.root.0.to_vec()),
+        last_seq: Set(0),
+        access_seq: Set(None),
+        created_at: Set(now_ms()),
+    })
+    .exec_without_returning(txn)
+    .await?;
+    Ok(id)
+}
+
 /// 一覧が、所有者の失効していない端末鍵で署名されていて、退出した人を載せていないか
 pub(super) async fn check_writers(
     txn: &impl ConnectionTrait,
@@ -352,7 +364,7 @@ async fn readers(db: &impl ConnectionTrait, space: SpaceId) -> Result<Vec<Princi
 }
 
 /// 一覧に載っている人。所有者を含む
-fn people_of(list: &AccessList) -> impl Iterator<Item = Principal> + '_ {
+pub(super) fn people_of(list: &AccessList) -> impl Iterator<Item = Principal> + '_ {
     let members = list.access.members.iter().map(|member| member.principal);
     std::iter::once(list.access.owner).chain(members)
 }

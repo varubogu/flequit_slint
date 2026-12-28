@@ -7,7 +7,7 @@
 //!
 //! 設計: `docs/ja/develop/design/data/folder-sync.md`「メンバーの起点」
 
-use automerge::Automerge;
+use automerge::{Automerge, ReadDoc};
 use chrono::{DateTime, Utc};
 use flequit_model::types::id_types::UserId;
 use flequit_types::errors::repository_error::RepositoryError;
@@ -30,7 +30,7 @@ pub struct SigningRoot {
     pub updated_by: UserId,
 }
 
-const SIGNING_ROOTS: Collection<SigningRoot> =
+pub(crate) const SIGNING_ROOTS: Collection<SigningRoot> =
     Collection::new(SIGNING_ROOTS_KEY, |entry| entry.user_id.to_string());
 
 /// 文書にある起点
@@ -48,5 +48,9 @@ pub async fn write_signing_roots(
 
 /// メモリの中の文書にある起点
 pub fn signing_roots_in(doc: &Automerge) -> Result<Vec<SigningRoot>, AutomergeError> {
+    signing_roots_of(doc)
+}
+
+pub(crate) fn signing_roots_of(doc: &impl ReadDoc) -> Result<Vec<SigningRoot>, AutomergeError> {
     read_collection(doc, &SIGNING_ROOTS)
 }

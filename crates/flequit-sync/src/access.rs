@@ -5,7 +5,9 @@
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use flequit_infrastructure_automerge::signatures::{KeyId, PublicKey, SecretKey, SignedDocumentId};
+use flequit_infrastructure_automerge::signatures::{
+    KeyId, KeyList, KeyRole, PublicKey, SecretKey, SignedDocumentId,
+};
 use flequit_model::types::id_types::UserId;
 use flequit_model::types::project_types::MemberRole;
 use serde::{Deserialize, Serialize};
@@ -125,6 +127,27 @@ impl AccessList {
     /// 署名が `public` のもので正しいか（鍵 ID の一致も確かめる）
     pub fn verify(&self, public: &PublicKey) -> bool {
         public.key_id() == self.key && public.verify(&self.signed_bytes(), &self.sig)
+    }
+
+    /// `keys` の人の鍵の、正しい署名があるか。失効した鍵の署名も認める
+    ///
+    /// Web のためにサーバへ委ねた鍵の署名は、中身を読める方式の一覧だけで認める。方式を変える一覧は、呼び出す側が
+    /// 端末鍵の署名（[`Self::is_from_device_of`]）を求める。
+    pub fn is_from(&self, keys: &KeyList) -> bool {
+        keys.key(&self.key).is_some_and(|key| {
+            let may_sign = match key.role {
+                KeyRole::Device => true,
+                KeyRole::Server => self.access.content == ContentMode::Readable,
+                KeyRole::Recovery => false,
+            };
+            may_sign && self.verify(&key.public_key)
+        })
+    }
+
+    /// `keys` の人の端末鍵の、正しい署名があるか。失効した鍵の署名も認める
+    pub fn is_from_device_of(&self, keys: &KeyList) -> bool {
+        keys.key(&self.key)
+            .is_some_and(|key| key.role == KeyRole::Device && self.verify(&key.public_key))
     }
 
     /// `principal` の役割。載っていなければ `None`
@@ -336,6 +359,8 @@ struct WireEpoch {
 mod tests {
     use uuid::Uuid;
 
+    use flequit_infrastructure_automerge::signatures::KeyEntry;
+
     use super::*;
 
     fn person() -> Principal {
@@ -445,5 +470,40 @@ mod tests {
         ] {
             assert!(AccessList::sign(&key, None, access).is_err());
         }
+    }
+
+    #[test]
+    fn a_delegated_key_signs_readable_lists_only() {
+        let user = UserId::new();
+        let [recovery, device, server] = [(); 3].map(|()| SecretKey::generate());
+        let entries = [
+            KeyEntry::root(user, &recovery),
+            KeyEntry::add(user, KeyRole::Device, device.public_key(), &recovery),
+            KeyEntry::add(user, KeyRole::Server, server.public_key(), &device),
+        ];
+        let keys = KeyList::evaluate(user, recovery.key_id(), &entries);
+        let readable = AccessListDraft {
+            content: ContentMode::Readable,
+            key_epoch: None,
+            ..draft(Vec::new())
+        };
+        let sealed = AccessListDraft {
+            content: ContentMode::Sealed,
+            key_epoch: Some(KeyEpoch {
+                epoch: 1,
+                commitment: [7; 32],
+            }),
+            ..readable.clone()
+        };
+        let signed = |key: &SecretKey, access: &AccessListDraft| {
+            let list = AccessList::sign(key, None, access.clone()).unwrap();
+            (list.is_from(&keys), list.is_from_device_of(&keys))
+        };
+        assert_eq!(signed(&device, &readable), (true, true));
+        assert_eq!(signed(&device, &sealed), (true, true));
+        assert_eq!(signed(&server, &readable), (true, false));
+        assert_eq!(signed(&server, &sealed), (false, false));
+        assert_eq!(signed(&recovery, &readable), (false, false));
+        assert_eq!(signed(&SecretKey::generate(), &readable), (false, false));
     }
 }
