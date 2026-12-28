@@ -24,6 +24,9 @@ rustls = { version = "0.23", default-features = false, features = ["ring"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.10"
+# Not used here: `mac` is what the server's password hashing (argon2) turns on.
+# Without it the app and the workspace would each build their own sha2.
+digest = { version = "0.10", default-features = false, features = ["mac"] }
 thiserror.workspace = true
 tokio = { workspace = true, features = ["io-util", "net", "rt", "time"] }
 tracing.workspace = true
