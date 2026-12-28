@@ -5,6 +5,8 @@ import { Icon, IconName } from "icon.slint";
 // Dismissible error strip shown above the content area.
 export component ErrorBanner inherits Rectangle {
     in property <string> message;
+    // Set where doing the same again can end differently.
+    in property <bool> can-retry: false;
     callback dismissed();
     callback retried();
 
@@ -29,7 +31,7 @@ export component ErrorBanner inherits Rectangle {
             horizontal-stretch: 1;
         }
 
-        Rectangle {
+        if root.can-retry: Rectangle {
             width: max(Layout.touch-target, retry-text.preferred-width + 2 * Theme.space-sm);
             height: Layout.touch-target;
             border-radius: Theme.radius-sm;

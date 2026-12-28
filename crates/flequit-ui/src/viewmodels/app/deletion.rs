@@ -25,7 +25,7 @@ use slint::{ComponentHandle, Model, SharedString, Weak};
 
 use super::{
     SharedState, clear_selection, indexed_task_row, open_task, refresh_projects, refresh_tasks,
-    reload_projects, report_error, select_task,
+    reload_projects, report_error, retry, select_task,
 };
 use crate::UiError;
 use crate::adapters::datetime::DisplayTimezone;
@@ -322,9 +322,18 @@ async fn commit<R>(deps: &Deps<R>, pending: PendingDeletion)
 where
     R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
 {
+    let ticket = retry::begin(&deps.weak, &deps.state);
     if let Err(error) = delete_from_storage(&pending, &deps.repositories, &deps.platform).await {
         tracing::error!(%error, task_id = %pending.task_id, "failed to delete task");
-        report_error(&deps.weak, error.code());
+        let again = deps.clone();
+        retry::report_failed_write(
+            &deps.weak,
+            &deps.state,
+            ticket,
+            &error,
+            error.code(),
+            move |_| spawn_commit(&again, pending),
+        );
     }
     reload_projects(&deps.weak, &deps.state, &deps.repositories, deps.timezone).await;
 }

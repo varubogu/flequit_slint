@@ -184,7 +184,9 @@ fn post_rollback(weak: &Weak<AppWindow>, settings: UserSettings) {
         let message = window
             .global::<I18n>()
             .invoke_error_message("settings.save-failed".into());
-        window.global::<AppState>().set_error_message(message);
+        let app_state = window.global::<AppState>();
+        app_state.set_error_retryable(false);
+        app_state.set_error_message(message);
     });
     if let Err(error) = posted {
         tracing::error!(%error, "could not deliver settings rollback to UI");
