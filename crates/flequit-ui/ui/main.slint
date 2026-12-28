@@ -97,9 +97,18 @@ export component AppWindow inherits Window {
     private property <bool> inline-sidebar-collapsed:
         Layout.is-medium ? !AppState.sidebar-open : AppState.sidebar-collapsed;
     private property <int> keyboard-pane: 1;
+    private property <bool> dialog-open:
+        SettingsState.open || AppState.editor-open
+        || AppState.tag-manager-open || AppState.recurrence-open;
     private property <bool> keyboard-shortcuts-enabled:
-        !AppState.loading && !SettingsState.open && !AppState.editor-open
-        && !AppState.tag-manager-open && !AppState.recurrence-open;
+        !AppState.loading && !root.dialog-open;
+    // Something is drawn over the content, where the error strip normally sits.
+    private property <bool> shell-covered:
+        root.dialog-open || (Layout.is-compact && AppState.sidebar-open);
+    // Height taken by the error strip above whatever covers the content.
+    private property <length> error-strip-height: 0px;
+    private property <length> covering-error-height:
+        AppState.has-error && root.shell-covered ? root.error-strip-height : 0px;
 
     function focus-search() {
         root.keyboard-pane = 0;
@@ -206,7 +215,11 @@ export component AppWindow inherits Window {
         keys: @keys(Escape);
         enabled: !AppState.loading;
         activated => {
-            if (SettingsState.open) {
+            if (AppState.has-error && root.shell-covered) {
+                // The strip is outside the dialog's focus trap, so this is how
+                // the keyboard dismisses it.
+                Actions.dismiss-error();
+            } else if (SettingsState.open) {
                 Actions.close-settings();
             } else if (AppState.recurrence-open) {
                 AppState.recurrence-open = false;
@@ -279,7 +292,7 @@ export component AppWindow inherits Window {
                 }
             }
 
-            if AppState.has-error: Rectangle {
+            if AppState.has-error && !root.shell-covered: Rectangle {
                 height: banner.height + 2 * Theme.space-sm;
                 HorizontalLayout {
                     padding: Theme.space-sm;
@@ -324,7 +337,8 @@ export component AppWindow inherits Window {
     // --- Compact sidebar overlay ---
     if Layout.is-compact && AppState.sidebar-open: Rectangle {
         width: 100%;
-        height: 100%;
+        y: root.covering-error-height;
+        height: root.height - self.y;
         background: #00000080;
 
         TouchArea {
@@ -362,15 +376,52 @@ export component AppWindow inherits Window {
 
     // --- Project and list editor ---
     // Above the sidebar overlay: it can be opened from there.
-    if AppState.editor-open: ItemEditor { }
+    // Every dialog starts below the error strip, so an error hides none of it.
+    if AppState.editor-open: ItemEditor {
+        y: root.covering-error-height;
+        height: root.height - self.y;
+    }
 
-    if AppState.tag-manager-open: TagManager { }
+    if AppState.tag-manager-open: TagManager {
+        y: root.covering-error-height;
+        height: root.height - self.y;
+    }
 
     // --- Repeat schedule editor ---
-    if AppState.recurrence-open: RecurrenceEditor { }
+    if AppState.recurrence-open: RecurrenceEditor {
+        y: root.covering-error-height;
+        height: root.height - self.y;
+    }
 
     // --- Settings modal ---
-    if SettingsState.open: SettingsDialog { }
+    if SettingsState.open: SettingsDialog {
+        pushed-down: root.covering-error-height;
+        y: root.covering-error-height;
+        height: root.height - self.y;
+    }
+
+    // --- Error strip over a dialog ---
+    // The one in the content would be hidden behind whatever is open.
+    if AppState.has-error && root.shell-covered: Rectangle {
+        y: 0px;
+        width: 100%;
+        height: covering-banner.height + 2 * Theme.space-sm + Layout.safe-area-top;
+        background: #00000080;
+        init => { root.error-strip-height = self.height; }
+        changed height => { root.error-strip-height = self.height; }
+
+        TouchArea { }
+
+        covering-banner := ErrorBanner {
+            x: Theme.space-sm + Layout.safe-area-left;
+            y: Theme.space-sm + Layout.safe-area-top;
+            width: parent.width - 2 * Theme.space-sm
+                - Layout.safe-area-left - Layout.safe-area-right;
+            message: AppState.error-message;
+            dismissed => { Actions.dismiss-error(); }
+            retried => { Actions.retry-last-action(); }
+        }
+    }
 
     // --- Loading veil ---
     if AppState.loading: Rectangle {
