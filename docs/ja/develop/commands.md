@@ -245,10 +245,10 @@ macOS + Xcode が必要。Xcode の pre-build スクリプトが `cargo build` �
 | クロスコンパイル確認 | `cargo check --target aarch64-apple-ios -p flequit-app --features ios` |
 | Xcode プロジェクト生成 | `cd mobile/ios && xcodegen generate` |
 
-## Web ビルド（UI デモ）
+## Web ビルド
 
-`crates/flequit-web` は共有の `.slint` をサンプルデータで描画するプレビュー。
-永続化は無い。詳細は `web/README.md`。
+`crates/flequit-web` はアプリの画面をブラウザで動かし、データは同期サーバに置く。
+ブラウザからのログインはまだ無いので、手元の確認用のサーバで動かす。詳細は `web/README.md`。
 
 | 用途 | コマンド |
 | --- | --- |
@@ -257,7 +257,7 @@ macOS + Xcode が必要。Xcode の pre-build スクリプトが `cargo build` �
 | wasm ビルド | `cargo build --release -p flequit-web --target wasm32-unknown-unknown --features wasm` |
 | JS グルー生成 | `wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/flequit_web.wasm` |
 | 日本語フォント作成 | `pip install fonttools && ./scripts/build-web-font.py`（npm が要る） |
-| 配信 | `python3 -m http.server --directory web 8080` |
+| 使い捨てのサーバと一緒に配信 | `cargo run -p flequit-sync-tests --example web_preview`（`http://localhost:8080/app/`） |
 | ツール無しでの検証 | `cargo test -j 4 -p flequit-web`（ホスト向けにビルドされる） |
 
 ## 依存関係の監査

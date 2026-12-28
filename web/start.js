@@ -1,6 +1,8 @@
-// Starts the browser build: loads the program and the Japanese font together.
+// Starts Flequit in the browser: loads the program, the Japanese font and the
+// data, and asks before the page is closed with changes still on their way.
 
-import init, { start } from "./pkg/flequit_web.js";
+import { logIn } from "./login.js";
+import init, { connect, is_unsafe_to_leave, reconnect } from "./pkg/flequit_web.js";
 
 const status = document.getElementById("status");
 
@@ -36,14 +38,33 @@ const load = async (path) => {
   return new Uint8Array(await response.arrayBuffer());
 };
 
+let isOpen = false;
+
+window.addEventListener("online", () => {
+  if (isOpen) reconnect();
+});
+
+// Asked first, so that what is still to be sent is on its way when the page goes.
+window.addEventListener("beforeunload", (event) => {
+  if (isOpen && is_unsafe_to_leave()) event.preventDefault();
+});
+// Phones close a page in the background without asking.
+document.addEventListener("visibilitychange", () => {
+  if (isOpen && document.visibilityState === "hidden") is_unsafe_to_leave();
+});
+
 try {
-  const [font] = await Promise.all([load("./pkg/japanese.ttf"), init()]);
+  const [font, session] = await Promise.all([load("./pkg/japanese.ttf"), logIn(), init()]);
+  const { server, token, user, root, email } = session;
+  const flequit = await connect(server, token, user, root, email);
   status.remove();
-  start(navigator.language.split("-")[0], font);
+  isOpen = true;
+  flequit.open(navigator.language, font);
 } catch (error) {
   // winit leaves the event loop to the browser by throwing.
   if (!/exceptions for control flow/.test(String(error))) {
-    status.textContent = `Failed to start: ${error}`;
+    isOpen = false;
+    status.textContent = `Could not start: ${error.message ?? error}`;
     document.body.append(status);
     throw error;
   }

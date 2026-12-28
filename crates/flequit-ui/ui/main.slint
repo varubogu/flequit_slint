@@ -22,6 +22,7 @@ import { TaskListView } from "views/task-list/task-list.slint";
 import { TaskDetailView } from "views/task-detail/task-detail.slint";
 import { RecurrenceEditor } from "views/task-detail/recurrence-editor.slint";
 import { ErrorBanner } from "components/error-banner.slint";
+import { OfflineNotice } from "components/offline-notice.slint";
 import { IconButton } from "components/icon-button.slint";
 import { IconName } from "components/icon.slint";
 import { SettingsDialog } from "views/settings/settings-dialog.slint";
@@ -291,6 +292,8 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+
+            if !AppState.server-connected: OfflineNotice { }
 
             HorizontalLayout {
                 vertical-stretch: 1;

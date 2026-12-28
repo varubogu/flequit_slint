@@ -55,10 +55,12 @@ check_no_dep flequit-ui flequit-infrastructure-sqlite
 check_no_dep flequit-ui flequit-infrastructure-automerge
 check_no_dep flequit-ui flequit-repository
 
-# The browser build renders the shared .slint against sample data. Depending on
-# anything below the UI would drag in sea-orm/sqlx, which have no wasm backend,
-# and the crate would stop building for wasm32 with a wall of unrelated errors.
-for forbidden in flequit-ui flequit-core flequit-infrastructure flequit-repository flequit-model; do
+# The browser's entry point only joins the UI and the browser's storage. Everything
+# that stores or syncs natively has no wasm backend.
+for forbidden in flequit-core flequit-repository flequit-query flequit-sync flequit-server \
+                 flequit-infrastructure flequit-infrastructure-automerge \
+                 flequit-infrastructure-sqlite flequit-infrastructure-remote \
+                 sea-orm automerge ureq reqwest; do
   check_no_dep flequit-web "$forbidden"
 done
 

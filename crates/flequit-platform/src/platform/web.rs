@@ -1,16 +1,12 @@
 //! Browser (WebAssembly) backend.
 //!
-//! **UI only, by design.** Slint runs in the browser on the WebGL renderer, but
-//! nothing below the UI does: `sea-orm`/`sqlx`, the multi-threaded Tokio runtime
-//! and every desktop OS crate are unavailable on `wasm32-unknown-unknown`.
+//! A browser stores nothing: the data comes from the sync server and goes back
+//! there (`flequit-infrastructure-web`). What this backend provides is a
+//! capability set that hides every affordance the browser cannot honour, links
+//! that open in a new tab, and a log sink that reaches the developer console.
 //!
-//! That is not going to be fixed here. A browser build is never meant to store
-//! anything locally — it will talk to a Flequit backend server, which the
-//! desktop and mobile builds will also offer alongside local storage.
-//!
-//! What this backend provides is enough to run the Slint UI against in-memory
-//! data: a capability set that hides every affordance the browser cannot
-//! honour, and a log sink that reaches the developer console.
+//! The browser's colour scheme reaches the UI through the window's events, so
+//! [`Platform::system_theme`] stays unsupported.
 //!
 //! [`AppPaths`] points at a virtual root. Nothing in a browser build may touch
 //! the filesystem, so the paths exist only to satisfy the trait; any code that
@@ -23,7 +19,7 @@ use chrono::{DateTime, Utc};
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use crate::{
-    AppPaths, Capabilities, FileFilter, FileHandle, FormFactor, NotificationId,
+    AppPaths, Capabilities, Capability, FileFilter, FileHandle, FormFactor, NotificationId,
     NotificationRequest, PermissionState, Platform, PlatformError, PlatformResult,
 };
 
@@ -31,6 +27,9 @@ use crate::{
 unsafe extern "C" {
     #[wasm_bindgen(js_namespace = console, js_name = log)]
     fn console_log(message: &str);
+
+    #[wasm_bindgen(js_name = open)]
+    fn open_window(url: &str, target: &str, features: &str);
 }
 
 /// Writes one formatted line to the browser's developer console.
@@ -46,10 +45,9 @@ pub struct WebPlatform {
 impl WebPlatform {
     pub fn new() -> PlatformResult<Self> {
         Ok(Self {
-            // Deliberately empty. Advertising a capability the browser cannot
-            // honour would put dead buttons in the UI. `BackgroundSync` becomes
-            // true once the backend API client exists, and the rest stay false.
-            capabilities: Capabilities::default(),
+            // Advertising a capability the browser cannot honour would put dead
+            // buttons in the UI.
+            capabilities: Capabilities::from_supported([Capability::ServerStorage]),
             paths: AppPaths::rooted_at(PathBuf::from("/flequit")),
         })
     }
@@ -116,11 +114,10 @@ impl Platform for WebPlatform {
     }
 
     fn open_url(&self, url: &str) -> PlatformResult<()> {
-        // Deliberately not implemented via `window.open`: browsers block popups
-        // that are not a direct result of a user gesture, so it would fail
-        // silently more often than it worked.
-        let _ = url;
-        Err(PlatformError::Unsupported("opening urls in the browser"))
+        // Follows a click, so popup blockers let it through. The page behind the
+        // link gets no way back to this one, which also hides whether it opened.
+        open_window(url, "_blank", "noopener,noreferrer");
+        Ok(())
     }
 
     fn open_path(&self, path: &Path) -> PlatformResult<()> {

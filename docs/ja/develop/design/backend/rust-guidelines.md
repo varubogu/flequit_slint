@@ -47,6 +47,7 @@ flequit-platform (横断: flequit-types のみに依存)
 | `flequit-query` | `flequit-model` |
 | `flequit-web-api` | `flequit-model` |
 | `flequit-infrastructure-web` | `flequit-core`, `flequit-repository`, `flequit-model`, `flequit-types`, `flequit-platform`, `flequit-web-api` |
+| `flequit-web` | `flequit-ui`, `flequit-infrastructure-web`, `flequit-model`, `flequit-platform` |
 | `flequit-model` | `flequit-types` |
 | `flequit-platform` | `flequit-types` |
 

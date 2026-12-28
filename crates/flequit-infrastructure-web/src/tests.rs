@@ -522,7 +522,10 @@ async fn nothing_can_be_changed_without_the_server() {
             .unwrap();
         assert!(page.status.borrow().has_unsent);
         let refused = page.save(&task(page.project, page.me, "Go")).await;
-        assert!(matches!(refused, Err(RepositoryError::ConnectionError(_))));
+        assert!(matches!(
+            refused,
+            Err(RepositoryError::ServerUnreachable(_))
+        ));
         // 読むことはできる
         assert_eq!(page.titles().await, ["Pack"]);
         let asked = page.sync().await;

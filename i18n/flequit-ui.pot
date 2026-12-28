@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-12-26 12:22+0000\n"
+"POT-Creation-Date: 2026-12-28 08:18+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -130,6 +130,24 @@ msgstr ""
 #: crates/flequit-ui/ui/components/filter-target.slint
 msgctxt "FilterMenu"
 msgid "Remove from the search"
+msgstr ""
+
+#: crates/flequit-ui/ui/components/offline-notice.slint
+msgctxt "Connection"
+msgid ""
+"No connection to the server. Some of your changes have not reached it yet: "
+"keep this page open."
+msgstr ""
+
+#: crates/flequit-ui/ui/components/offline-notice.slint
+msgctxt "Connection"
+msgid ""
+"No connection to the server. You can look at everything, but not change it."
+msgstr ""
+
+#: crates/flequit-ui/ui/components/offline-notice.slint
+msgctxt "Connection"
+msgid "Connect now"
 msgstr ""
 
 #: crates/flequit-ui/ui/components/priority-select.slint
@@ -819,6 +837,18 @@ msgstr ""
 
 #: crates/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
+msgid ""
+"There is no connection to the server, so nothing was changed. Try again once "
+"it is back."
+msgstr ""
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "The server did not accept a change, so it was taken back."
+msgstr ""
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
 msgid "The server did not accept the request."
 msgstr ""
 
@@ -1075,7 +1105,18 @@ msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
+msgid "Your profile"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
 msgid "Users on this device"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid ""
+"Other people see this name on projects you share and tasks assigned to you."
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/account-settings.slint
@@ -2102,6 +2143,13 @@ msgstr ""
 #: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid ""
+"Approve people and change their roles here. Inviting, joining, leaving and "
+"handing over a project is done in the app."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid ""
 "Put a project on the sync server and send people its invite code, or share "
 "it through a folder of its own, separate from your sync folder."
 msgstr ""
@@ -2355,9 +2403,38 @@ msgctxt "Settings"
 msgid "Make a calendar link"
 msgstr ""
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
 msgctxt "Settings"
 msgid "Sync server"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+msgctxt "Settings"
+msgid ""
+"Your data is on this server. This browser keeps none of it once you close "
+"the page."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+msgctxt "Settings"
+msgid "Logged in as {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+msgctxt "Settings"
+msgid "No connection"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+msgctxt "Settings"
+msgid "Sending your changes…"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+msgctxt "Settings"
+msgid "Everything has reached the server."
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
@@ -2403,11 +2480,6 @@ msgstr ""
 #: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "Cancel login"
-msgstr ""
-
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
-msgctxt "Settings"
-msgid "Logged in as {0}"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
@@ -2565,6 +2637,11 @@ msgctxt "Settings"
 msgid ""
 "Data sync Sync history Failed changes Retry Diagnostics Calendar export Sync "
 "server"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/settings-categories.slint
+msgctxt "Settings"
+msgid "Display and input settings last until you close this page."
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/settings-categories.slint

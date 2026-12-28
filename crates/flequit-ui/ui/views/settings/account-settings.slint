@@ -178,9 +178,15 @@ export component AccountSettings inherits Rectangle {
 
         VerticalLayout {
             spacing: Theme.space-sm;
-            FieldLabel { text: @tr("Settings" => "Users on this device"); }
+            FieldLabel {
+                text: Capabilities.server-storage
+                    ? @tr("Settings" => "Your profile")
+                    : @tr("Settings" => "Users on this device");
+            }
             Text {
-                text: @tr("Settings" => "Other people see these names on projects you share and tasks assigned to you. This device's own account is not shown to anyone.");
+                text: Capabilities.server-storage
+                    ? @tr("Settings" => "Other people see this name on projects you share and tasks assigned to you.")
+                    : @tr("Settings" => "Other people see these names on projects you share and tasks assigned to you. This device's own account is not shown to anyone.");
                 color: Theme.text-muted;
                 font-size: Theme.font-size-sm;
                 wrap: word-wrap;
@@ -190,11 +196,11 @@ export component AccountSettings inherits Rectangle {
             }
         }
 
-        SigningKeys { }
+        if !Capabilities.server-storage: SigningKeys { }
 
         DeviceApprovalSection { }
 
-        Text {
+        if !Capabilities.server-storage: Text {
             text: @tr("Settings" => "Adding users kept in cloud storage or on a server will be available in a future version.");
             color: Theme.text-muted;
             font-size: Theme.font-size-base;

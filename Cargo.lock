@@ -2771,11 +2771,21 @@ dependencies = [
 name = "flequit-web"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
+ "chrono",
  "console_error_panic_hook",
+ "flequit-infrastructure-web",
+ "flequit-model",
+ "flequit-platform",
+ "flequit-ui",
+ "flequit-web-api",
  "i-slint-backend-testing",
  "slint",
- "slint-build",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
 ]
 
 [[package]]
