@@ -68,6 +68,10 @@ impl SigningPort for WebRepositories {
         Err(no_keys())
     }
 
+    fn approve_server_key(&self, _user_id: &UserId, _public_key: &str) -> Result<String> {
+        Err(no_keys())
+    }
+
     fn approve_with_recovery(
         &self,
         _user_id: &UserId,

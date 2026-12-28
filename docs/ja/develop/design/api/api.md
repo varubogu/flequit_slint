@@ -43,11 +43,10 @@ Flequit の同期サーバ（認証、②の結び付け、端末の承認、置
 | `GET /account` | アカウントのページ（ブラウザで開く。ログインし直しを求める） | - | ログイン方法の追加と削除の画面。操作は `POST /account/…` |
 | `POST /v1/auth/token` | トークンの発行・更新 | `grant_type`（`authorization_code` / `refresh_token`）, `code` + `code_verifier` または `refresh_token` | `access_token`, `refresh_token`, `expires_in`, `user_id`（②を結び付けるまでは null） |
 | `POST /v1/auth/revoke` | サインアウト | `refresh_token` | - |
-| `GET /v1/auth/sessions` | ログイン中の端末の一覧 | - | `sessions[{ id, device_id, device_name, last_used_at, is_current }]` |
-| `DELETE /v1/auth/sessions/{id}` | 端末ごとのサインアウト | - | - |
+| `GET /v1/auth/sessions` | ログイン中の端末とブラウザの一覧 | - | `sessions[{ id, device_id, device_name, is_browser, last_used_at, is_current }]` |
+| `DELETE /v1/auth/sessions/{id}` | 端末かブラウザのサインアウト。承認を待つブラウザを断るのも同じ | - | - |
 
-Web ではリフレッシュトークンを `HttpOnly` のクッキーで受け渡すため、`/v1/auth/token` と
-`/v1/auth/revoke` の `refresh_token` はクッキーから読む。
+ブラウザの画面は `/v1/auth/token` と `/v1/auth/revoke` の代わりに、クッキーを使う経路（「ブラウザのログイン」）を使う。
 
 ### 予定表の配信
 
@@ -108,12 +107,16 @@ Web ではリフレッシュトークンを `HttpOnly` のクッキーで受け�
 
 ### ブラウザのための読み書き
 
-設定 `web = true` のときだけある（無ければ `404`）。`sealed` のサーバでは `SYNC_005`。型は `flequit-web-api`、仕組みは
+設定 `web` のあるサーバだけにある（無ければ `404`）。`sealed` のサーバでは `SYNC_005`。承認済みの端末かブラウザが使える
+（`POST /v1/web/key` は端末だけ）。型は `flequit-web-api`、仕組みは
 [`../data/web-app.md`](../data/web-app.md)「読み書き」。
 
 | エンドポイント | 説明 | 主リクエスト | 主レスポンス |
 | --- | --- | --- | --- |
 | `POST /v1/web/key` | サーバが代わりに署名する鍵。無いか失効していれば作る | - | `public_key`, `is_approved`（鍵の一覧で認められているか） |
+| `GET /v1/web/access` | Web で使うことの様子 | - | `key`（上の応答と同じ。まだ作っていなければ `null`） |
+| `GET /v1/web/browsers` | 承認を待っているブラウザ | - | `browsers[{ id, name, confirmation_code, created_at }]` |
+| `POST /v1/web/browsers/{id}/approve` | ブラウザの承認。鍵を委ねていなければ `AUTH_006` | `confirmation_code`（見比べた値） | `{}` |
 | `GET /v1/web/documents` | 読める文書の一覧 | - | `documents[{ document: { kind, id }, version }]`, `is_preparing`（組み立てている途中の文書がある。聞き直す）, `has_unreadable` |
 | `GET /v1/web/projects/{id}` | プロジェクトの中身。ゴミ箱のものも含む | - | `version`, `contents` |
 | `GET /v1/web/profiles/{user_id}` | 自分か、共有相手のプロフィール。鍵の一覧は除く | - | 同上 |
@@ -127,6 +130,22 @@ Web ではリフレッシュトークンを `HttpOnly` のクッキーで受け�
 - 版は中を見ずに、同じかどうかだけを比べる。`versions` は `base` にその変更だけを足した時点で、ほかの人が書いた分は
   入っていない。続けて書くときの `base` に使い、一覧の版と違えば取り直す
 - 組み立てが 10 秒で終わらなければ `GENERAL_006`（`Retry-After: 5`）。一覧だけは `is_preparing` を付けて返す
+
+### ブラウザのログイン
+
+画面（`web/login.js`）だけが使う。仕組みは [`../data/web-app.md`](../data/web-app.md)「ログインと承認」。
+クッキーを使う経路（表の「クッキー」）は、`Origin` が自分のサーバでなければ `GENERAL_004`。
+
+| エンドポイント | 認証 | 説明 | 主リクエスト | 主レスポンス |
+| --- | --- | --- | --- | --- |
+| `GET /app/…` | - | 画面のファイル | - | - |
+| `GET /v1/web/login` | - | ログイン画面へ送る。`/app/?code=…` に戻る | - | - |
+| `POST /v1/web/session` | クッキー | 認可コードをログインに換える | `code` | `access_token`, `expires_in`, `version`（配っている画面の版）と、次の行 |
+| `GET /v1/web/session` | トークン | ログインの様子。承認を待つ間に見る | - | `session_id`, `user_id`, `root`（②がまだ無ければ `null`）, `email`, `is_approved`, `is_delegated`（鍵を委ねてある）, `confirmation_code`（承認されるまで） |
+| `POST /v1/web/session/renew` | クッキー | 新しいアクセストークン | - | `POST /v1/web/session` と同じ |
+| `POST /v1/web/session/end` | クッキー | サインアウト | - | `{}` |
+| `POST /v1/web/recovery/challenge` | トークン | 復旧鍵で署名する一度きりの値 | - | `nonce`, `key`（一緒に委ねる鍵の公開鍵。委ねてあれば `null`） |
+| `POST /v1/web/recovery` | トークン | 復旧鍵での承認 | `nonce`, `signature`, `entry`（鍵を委ねる、鍵の一覧の項目） | `GET /v1/web/session` と同じ |
 
 ## 4. エラー処理
 

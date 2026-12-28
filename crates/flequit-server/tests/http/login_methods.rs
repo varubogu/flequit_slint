@@ -399,7 +399,7 @@ pub async fn providers_follow_the_registration_setting(database: &TestDatabase) 
 }
 
 /// アカウントのページを、パスワードで開く
-async fn open_account(browser: &mut Browser, email: &str, password: &str) -> String {
+pub async fn open_account(browser: &mut Browser, email: &str, password: &str) -> String {
     let fields = [
         ("destination", "account"),
         ("email", email),
@@ -514,7 +514,7 @@ pub async fn ways_to_log_in_come_and_go(database: &TestDatabase) {
 }
 
 /// パスキーを 1 つ持つ認証器
-struct Authenticator {
+pub struct Authenticator {
     key: EcdsaKeyPair,
     id: Vec<u8>,
     user: String,
@@ -522,7 +522,7 @@ struct Authenticator {
 }
 
 impl Authenticator {
-    fn new() -> Self {
+    pub fn new() -> Self {
         let random = SystemRandom::new();
         let algorithm = &ECDSA_P256_SHA256_ASN1_SIGNING;
         let made = EcdsaKeyPair::generate_pkcs8(algorithm, &random).unwrap();
@@ -549,7 +549,7 @@ impl Authenticator {
         data
     }
 
-    fn create(&mut self, options: &Value) -> String {
+    pub fn create(&mut self, options: &Value) -> String {
         assert_eq!(options["rp"]["id"], "sync.example");
         let selection = &options["authenticatorSelection"];
         assert_eq!(selection["userVerification"], "required");
@@ -570,7 +570,7 @@ impl Authenticator {
         .to_string()
     }
 
-    fn get(&self, options: &Value) -> String {
+    pub fn get(&self, options: &Value) -> String {
         assert_eq!(options["rpId"], "sync.example");
         assert_eq!(options["userVerification"], "required");
         let client_data = Self::client_data("webauthn.get", options);
@@ -589,8 +589,8 @@ impl Authenticator {
     }
 }
 
-const LOGIN_OPTIONS: &str = "/v1/auth/passkey/options";
-const ADD_OPTIONS: &str = "/account/passkeys/options";
+pub const LOGIN_OPTIONS: &str = "/v1/auth/passkey/options";
+pub const ADD_OPTIONS: &str = "/account/passkeys/options";
 
 /// パスキーを足したアカウントと、その端末
 async fn with_passkey(server: &Server, browser: &mut Browser) -> (Device, Authenticator) {

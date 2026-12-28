@@ -1,6 +1,7 @@
 //! ログイン、②の登録、端末の承認のテスト。HTTP の要求から、両方のデータベースで確かめる
 //! （走らせ方は `tests/store/main.rs` を参照）
 
+mod browsers;
 mod client;
 mod events;
 mod login_methods;
@@ -25,6 +26,11 @@ use flequit_sync::{
 use sea_orm::{ConnectionTrait, Database};
 use serde_json::json;
 
+use browsers::{
+    a_browser_is_approved_from_a_device, a_browser_is_approved_with_the_recovery_key,
+    a_browser_reaches_nothing_but_its_own_api, a_known_passkey_approves_a_browser,
+    browsers_end_with_the_key_of_the_server, the_page_is_handed_out_with_its_policy,
+};
 use client::{Device, PASSWORD, REDIRECT, SERVER, Server, code_from, to_values};
 use events::{
     a_change_reaches_devices_on_another_server, a_connection_ends_with_its_login_or_approval,
@@ -44,6 +50,12 @@ on_both_databases!(
     a_guest_joins_and_leaves,
     a_browser_api_needs_an_approved_login,
     the_browser_api_is_there_only_when_asked_for,
+    the_page_is_handed_out_with_its_policy,
+    a_browser_is_approved_from_a_device,
+    a_browser_is_approved_with_the_recovery_key,
+    a_browser_reaches_nothing_but_its_own_api,
+    a_known_passkey_approves_a_browser,
+    browsers_end_with_the_key_of_the_server,
     a_sealed_server_hands_out_keys_it_cannot_open,
     two_devices_register_as_the_same_user,
     a_lone_device_comes_back_with_the_recovery_key,

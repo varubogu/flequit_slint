@@ -4,39 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Flequit</title>
-    <style>
-      html,
-      body {
-        margin: 0;
-        height: 100%;
-        background: #1b1b1f;
-        /* Slint renders text itself; this only affects the fallback message. */
-        font-family: system-ui, sans-serif;
-        color: #e5e5ea;
-      }
-
-      /* Slint writes the size the window would like to have on the canvas.
-         `!important` keeps it at the size of the page. */
-      #canvas {
-        display: block;
-        width: 100% !important;
-        height: 100% !important;
-        /* Fingers scroll the lists inside; the browser must not claim them. */
-        touch-action: none;
-      }
-
-      #status {
-        position: absolute;
-        inset: 0;
-        display: grid;
-        place-items: center;
-        pointer-events: none;
-      }
-    </style>
+    <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
     <canvas id="canvas"></canvas>
-    <div id="status">Loading…</div>
+    <div id="status">…</div>
+    <div id="message" role="dialog" hidden></div>
 
     <script type="module" src="./start.js"></script>
   </body>

@@ -21,6 +21,7 @@ use flequit_core::facades::server_sharing_facades as server_sharing;
 use flequit_core::facades::server_sync_facades::{
     self as server_sync, LoginOutcome, ServerLogin, ServerNotices, ServerSyncError,
 };
+use flequit_core::facades::web_access_facades as web_access;
 use flequit_model::types::id_types::ProjectId;
 use flequit_platform::runtime::{Instant, TaskHandle, sleep, timeout};
 use flequit_platform::{Capability, Platform};
@@ -28,7 +29,7 @@ use slint::{ModelRc, SharedString, VecModel};
 
 use super::{Context, post, sync};
 use crate::bindings::{
-    Actions, PendingDeviceItem, ServerContent, ServerProjectItem, SettingsCategory,
+    Actions, PendingDeviceItem, ServerContent, ServerProjectItem, SettingsCategory, WebAccessState,
 };
 use crate::error::UiError;
 use crate::viewmodels::app::account::{self, PlatformSecretStore};
@@ -371,24 +372,42 @@ where
     if !ask {
         return runs(context).pending.clone();
     }
-    let devices: Vec<PendingDeviceItem> =
-        match server_sync::pending_devices(context.repositories.as_ref(), &store(context)).await {
-            Ok(devices) => devices
-                .into_iter()
-                .map(|device| PendingDeviceItem {
-                    device_id: device.id.into(),
-                    device_name: device.device_name.into(),
-                    code: device.confirmation_code.into(),
-                    on_server: true,
-                })
-                .collect(),
-            Err(error) => {
-                tracing::debug!(%error, "could not ask for waiting devices");
-                Vec::new()
-            }
-        };
+    let (repositories, store) = (context.repositories.as_ref(), store(context));
+    let (waiting, browsers) = tokio::join!(
+        server_sync::pending_devices(repositories, &store),
+        web_access::waiting_browsers(repositories, &store),
+    );
+    let mut devices = Vec::new();
+    match waiting {
+        Ok(waiting) => devices.extend(waiting.into_iter().map(|device| PendingDeviceItem {
+            device_id: device.id.into(),
+            device_name: device.device_name.into(),
+            code: device.confirmation_code.into(),
+            on_server: true,
+            is_browser: false,
+        })),
+        Err(error) => tracing::debug!(%error, "could not ask for waiting devices"),
+    }
+    match browsers {
+        Ok(browsers) => devices.extend(browsers.into_iter().map(|browser| PendingDeviceItem {
+            device_id: browser.id.into(),
+            device_name: browser.name.into(),
+            code: browser.confirmation_code.into(),
+            on_server: true,
+            is_browser: true,
+        })),
+        Err(error) => tracing::debug!(%error, "could not ask for waiting browsers"),
+    }
     runs(context).pending.clone_from(&devices);
     devices
+}
+
+/// Whether what waits as `id` is a browser.
+fn is_browser<R>(context: &Context<R>, id: &str) -> bool {
+    let runs = runs(context);
+    runs.pending
+        .iter()
+        .any(|item| item.is_browser && item.device_id == id)
 }
 
 /// People asking to join the default user's projects on the server.
@@ -568,6 +587,16 @@ where
         let context = context.clone();
         actions.on_disconnect_server(move || {
             let context = context.clone();
+            if keeps_everything(context.platform.as_ref()) {
+                context.runtime.clone().spawn(async move {
+                    let repositories = context.repositories.as_ref();
+                    // Leaves the page, so this only returns when it did not work.
+                    if let Err(error) = web_access::leave(repositories, &store(&context)).await {
+                        report_error(&context.weak, ui_error(error).code());
+                    }
+                });
+                return;
+            }
             context.runtime.clone().spawn(async move {
                 post(&context.weak, |settings| {
                     settings.set_server_problem(SharedString::new());
@@ -587,6 +616,8 @@ where
                     settings.set_server_waiting_for_keys(false);
                     settings.set_server_calendars(ModelRc::default());
                     settings.set_server_calendar_link(SharedString::new());
+                    settings.set_web_access(WebAccessState::Unavailable);
+                    settings.set_server_logins(ModelRc::default());
                 });
                 super::update_unsent(&context).await;
                 super::refresh(&context).await;
@@ -693,13 +724,11 @@ where
             let context = context.clone();
             context.runtime.clone().spawn(async move {
                 let repositories = context.repositories.as_ref();
-                let approved = server_sync::approve_device(
-                    repositories,
-                    &store(&context),
-                    id.as_str(),
-                    code.as_str(),
-                )
-                .await;
+                let store = store(&context);
+                let approved = match is_browser(&context, &id) {
+                    true => web_access::approve_browser(repositories, &store, &id, &code).await,
+                    false => server_sync::approve_device(repositories, &store, &id, &code).await,
+                };
                 if let Err(error) = approved {
                     report_error(&context.weak, ui_error(error).code());
                 }
@@ -714,9 +743,12 @@ where
             let context = context.clone();
             context.runtime.clone().spawn(async move {
                 let repositories = context.repositories.as_ref();
-                if let Err(error) =
-                    server_sync::reject_device(repositories, &store(&context), id.as_str()).await
-                {
+                let store = store(&context);
+                let rejected = match is_browser(&context, &id) {
+                    true => web_access::end(repositories, &store, &id).await,
+                    false => server_sync::reject_device(repositories, &store, &id).await,
+                };
+                if let Err(error) = rejected {
                     report_error(&context.weak, ui_error(error).code());
                 }
                 super::refresh(&context).await;

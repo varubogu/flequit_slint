@@ -4,8 +4,10 @@ The same screens as the app, with everything kept on the sync server. The
 browser itself stores nothing. How it works and why:
 `docs/ja/develop/design/data/web-app.md`.
 
-**Logging in from a browser does not exist yet**, so the page only runs against
-the throwaway server below.
+The JavaScript here logs in (`login.js`), waits for the approval of the browser
+(`recovery.js` when that is done with the recovery key) and shows what there is
+to say before and over the canvas (`messages.js`, English and Japanese).
+Everything else is `crates/flequit-web`.
 
 ## Prerequisites
 
@@ -39,9 +41,13 @@ cargo run -p flequit-sync-tests --example web_preview
 ```
 
 This starts a real server with one person and one project, and serves the page
-from it. It takes the place of logging in by handing the access token to anyone
-who asks (`session.json`), so it only listens on this computer. Its data is gone
-when it stops. The token lasts 15 minutes: reload the page to get a new one.
+from it. It prints what to log in with, and approves each new browser by itself.
+With `-- --wait` it does not, and prints the recovery key to approve one with.
+The password is fixed, so it only listens on this computer. Its data is gone when
+it stops, and changed files are only served after starting it again.
+
+A real server serves this folder when its setting `web` names it
+(`docs/ja/develop/commands.md`).
 
 ## Checking it without a wasm toolchain
 
@@ -50,7 +56,7 @@ runs the page headless against a server that is only pretended.
 
 ## Not implemented
 
-- Logging in, and starting on the web without the app.
+- Starting on the web without the app.
 - Notifications and the file picker. `WebPlatform` does not report the
   capabilities, so the UI hides those affordances.
 - Settings are not kept: they last until the page is closed.

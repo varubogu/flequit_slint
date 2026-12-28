@@ -1,0 +1,96 @@
+import { Theme } from "../../globals/theme.slint";
+import { Actions } from "../../globals/actions.slint";
+import { Capabilities } from "../../globals/capabilities.slint";
+import { SettingsState } from "../../globals/settings.slint";
+import { ServerLoginItem, WebAccessState } from "../../globals/types.slint";
+import { DialogButton } from "../../components/dialog-button.slint";
+import { FieldLabel } from "settings-controls.slint";
+import { Note } from "folder-sync-settings.slint";
+import { Confirmation } from "project-sharing-settings.slint";
+
+component LoginRow inherits HorizontalLayout {
+    in property <ServerLoginItem> login;
+    spacing: Theme.space-sm;
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        Text {
+            text: root.login.name;
+            color: Theme.text;
+            font-size: Theme.font-size-base;
+            overflow: elide;
+        }
+        Note {
+            text: root.login.is-current
+                ? (root.login.is-browser
+                    ? @tr("Settings" => "This browser")
+                    : @tr("Settings" => "This device"))
+                : root.login.is-browser
+                ? @tr("Settings" => "Browser · last used {0}", root.login.last-used)
+                : @tr("Settings" => "App · last used {0}", root.login.last-used);
+        }
+    }
+    if !root.login.is-current: DialogButton {
+        label: @tr("Settings" => "Sign out {0}", root.login.name);
+        enabled: !SettingsState.web-access-busy;
+        destructive: true;
+        clicked => { Actions.end-server-login(root.login.id); }
+    }
+}
+
+// Settings > Data sync: using the server's web page, and what is logged in.
+export component WebAccessSection inherits VerticalLayout {
+    private property <bool> confirming-off: false;
+    spacing: Theme.space-xl;
+
+    if !Capabilities.server-storage && SettingsState.web-access != WebAccessState.unavailable: VerticalLayout {
+        spacing: Theme.space-sm;
+        FieldLabel { text: @tr("Settings" => "Use on the web"); }
+        Note {
+            text: @tr("Settings" => "Open your projects in a browser, without the app. The server then signs the changes you make there for you, so its operator could make changes in your name.");
+        }
+        if SettingsState.web-access == WebAccessState.off: HorizontalLayout {
+            alignment: start;
+            DialogButton {
+                label: @tr("Settings" => "Allow use on the web");
+                enabled: !SettingsState.web-access-busy;
+                clicked => { Actions.turn-on-web-access(); }
+            }
+        }
+        if SettingsState.web-access == WebAccessState.on: VerticalLayout {
+            spacing: Theme.space-sm;
+            Text {
+                text: @tr("Settings" => "Open {0} in a browser and log in. You approve each new browser once, in Settings > Account.", SettingsState.web-address);
+                color: Theme.text;
+                font-size: Theme.font-size-base;
+                wrap: word-wrap;
+            }
+            if !root.confirming-off: HorizontalLayout {
+                alignment: start;
+                DialogButton {
+                    label: @tr("Settings" => "Stop use on the web");
+                    enabled: !SettingsState.web-access-busy;
+                    clicked => { root.confirming-off = true; }
+                }
+            }
+            if root.confirming-off: Confirmation {
+                message: @tr("Settings" => "All your browsers are signed out. What you changed in them stays.");
+                confirm-label: @tr("Settings" => "Stop and sign out the browsers");
+                confirmed => {
+                    root.confirming-off = false;
+                    Actions.turn-off-web-access();
+                }
+                cancelled => { root.confirming-off = false; }
+            }
+        }
+    }
+
+    if SettingsState.server-logins.length > 0: VerticalLayout {
+        spacing: Theme.space-sm;
+        FieldLabel { text: @tr("Settings" => "Logged in to the server"); }
+        Note {
+            text: @tr("Settings" => "If you do not know one of these, sign it out and change how you log in.");
+        }
+        for login in SettingsState.server-logins: LoginRow { login: login; }
+    }
+}

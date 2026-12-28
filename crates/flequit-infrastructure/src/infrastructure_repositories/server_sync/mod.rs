@@ -14,6 +14,7 @@ mod run;
 mod session;
 mod sharing;
 mod state;
+mod web_access;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};

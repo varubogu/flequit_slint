@@ -147,6 +147,6 @@ pub(super) fn parse_entries(values: &[Value]) -> Result<Vec<KeyEntry>, ApiError>
         .collect()
 }
 
-fn fixed_hex(value: &str) -> Option<[u8; 32]> {
+pub fn fixed_hex(value: &str) -> Option<[u8; 32]> {
     hex::decode(value).ok()?.try_into().ok()
 }

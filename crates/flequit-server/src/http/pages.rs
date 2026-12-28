@@ -39,8 +39,24 @@ pub struct Authorization {
 }
 
 impl Authorization {
+    /// このサーバが配る画面のためのログイン
+    pub fn for_browser(page: &Url, code_challenge: String, name: &str) -> Self {
+        Self {
+            redirect_uri: page.as_str().into(),
+            // コードを換える値はクッキーにだけあり、ほかの人のコードは換えられない。戻ったことを別に確かめなくてよい
+            state: String::new(),
+            code_challenge,
+            code_challenge_method: "S256".into(),
+            // ブラウザには何も残さないので、ログインのたびに違う端末になる
+            device_id: Uuid::new_v4(),
+            device_name: name.into(),
+        }
+    }
+
     /// 正しければ、コードを渡す先を返す。違うときは、どこへも戻さずに画面で断る
-    pub fn redirect(&self) -> Option<Url> {
+    ///
+    /// `page` は、このサーバが配る画面。配っていなければ、そこへは戻さない。
+    fn redirect(&self, page: Option<&Url>) -> Option<Url> {
         let is_challenge = self.code_challenge_method == "S256"
             && self.code_challenge.len() == 43
             && self
@@ -59,11 +75,17 @@ impl Authorization {
             && url.fragment().is_none()
             && url.username().is_empty()
             && url.password().is_none();
-        (is_loopback || self.redirect_uri == APP_REDIRECT).then_some(url)
+        (is_loopback || self.redirect_uri == APP_REDIRECT || page == Some(&url)).then_some(url)
     }
 
-    fn grant(&self, account: Uuid) -> AuthorizationGrant {
+    /// `passkey` は、ログインに使ったパスキー
+    fn grant(&self, app: &Shared, account: Uuid, passkey: Option<Uuid>) -> AuthorizationGrant {
+        let is_browser = app
+            .page_url()
+            .is_some_and(|page| page.as_str() == self.redirect_uri);
         AuthorizationGrant {
+            is_browser,
+            passkey,
             account,
             code_challenge: self.code_challenge.clone(),
             device_id: self.device_id,
@@ -88,7 +110,11 @@ impl Authorization {
     }
 
     /// 同じ値のまま `path` の画面へ移るリンク
-    fn link(&self, path: &str) -> String {
+    pub fn link(&self, path: &str) -> String {
+        escape(&self.address(path))
+    }
+
+    pub fn address(&self, path: &str) -> String {
         let mut url = Url::parse("http://unused").expect("a constant URL");
         url.query_pairs_mut()
             .append_pair("redirect_uri", &self.redirect_uri)
@@ -97,7 +123,7 @@ impl Authorization {
             .append_pair("code_challenge_method", &self.code_challenge_method)
             .append_pair("device_id", &self.device_id.to_string())
             .append_pair("device_name", &self.device_name);
-        escape(&format!("{path}?{}", url.query().unwrap_or_default()))
+        format!("{path}?{}", url.query().unwrap_or_default())
     }
 }
 
@@ -111,6 +137,13 @@ fn hidden(fields: &[(&str, &str)]) -> String {
         );
     }
     html
+}
+
+impl Shared {
+    /// 決めた所へだけ戻るログインか
+    fn leads_back(&self, authorization: &Authorization) -> bool {
+        authorization.redirect(self.page_url()).is_some()
+    }
 }
 
 /// ログインした後に進む所
@@ -133,10 +166,10 @@ pub struct DestinationFields {
 
 impl DestinationFields {
     /// 正しくなければ `None`。画面で断る
-    pub fn read(self) -> Option<Destination> {
+    pub fn read(self, app: &Shared) -> Option<Destination> {
         match (&*self.destination, self.authorization) {
             ("account", None) => Some(Destination::Account),
-            ("", Some(authorization)) if authorization.redirect().is_some() => {
+            ("", Some(authorization)) if app.leads_back(&authorization) => {
                 Some(Destination::App(authorization))
             }
             _ => None,
@@ -154,13 +187,23 @@ impl Destination {
 
     /// ログインし終えた人を送り出す
     pub async fn arrive(&self, app: &Shared, account: Uuid) -> Result<Response, StoreError> {
+        self.arrive_with(app, account, None).await
+    }
+
+    /// `passkey` でログインし終えた人を送り出す
+    pub async fn arrive_with(
+        &self,
+        app: &Shared,
+        account: Uuid,
+        passkey: Option<Uuid>,
+    ) -> Result<Response, StoreError> {
         match self {
             Self::App(authorization) => {
                 // 預けている間に変わることは無いが、確かめた先にだけ戻す
                 let redirect = authorization
-                    .redirect()
+                    .redirect(app.page_url())
                     .ok_or_else(|| StoreError::Corrupt("a login leads nowhere".into()))?;
-                let grant = authorization.grant(account);
+                let grant = authorization.grant(app, account, passkey);
                 let code = app.store.create_authorization_code(&grant).await?;
                 Ok(return_to_app(redirect, &code, &authorization.state))
             }
@@ -176,7 +219,7 @@ pub async fn login_form(
 ) -> Response {
     let text = Text::of(&headers);
     match query {
-        Ok(Query(authorization)) if authorization.redirect().is_some() => {
+        Ok(Query(authorization)) if app.leads_back(&authorization) => {
             login_page(text, &app, &Destination::App(authorization), "", None)
         }
         _ => refused(text),
@@ -202,7 +245,7 @@ pub async fn login(
     };
     let Some(destination) = fields
         .destination
-        .read()
+        .read(&app)
         .filter(|_| app.login.has_passwords)
     else {
         return refused(text);
@@ -247,7 +290,7 @@ pub async fn register_form(
 ) -> Response {
     let text = Text::of(&headers);
     match query {
-        Ok(Query(authorization)) if authorization.redirect().is_some() && can_register(&app) => {
+        Ok(Query(authorization)) if app.leads_back(&authorization) && can_register(&app) => {
             register_page(text, &app, &authorization, "", "", None)
         }
         _ => refused(text),
@@ -273,7 +316,7 @@ pub async fn register(
     let Some(fields) = accept(&app, &headers, form) else {
         return refused(text);
     };
-    let Some(redirect) = fields.authorization.redirect() else {
+    let Some(redirect) = fields.authorization.redirect(app.page_url()) else {
         return refused(text);
     };
     if !can_register(&app) {
@@ -293,7 +336,7 @@ pub async fn register(
         let hash = app.passwords.hash(fields.password.clone()).await?;
         let account = app.store.register(&email, &hash, invite).await?;
         app.store
-            .create_authorization_code(&fields.authorization.grant(account))
+            .create_authorization_code(&fields.authorization.grant(&app, account, None))
             .await
     }
     .await;
@@ -645,7 +688,7 @@ mod tests {
             "http://[::1]:49152/callback",
             APP_REDIRECT,
         ] {
-            assert!(authorization(good).redirect().is_some(), "{good}");
+            assert!(authorization(good).redirect(None).is_some(), "{good}");
         }
         for bad in [
             "https://evil.example/callback",
@@ -657,9 +700,24 @@ mod tests {
             "http://127.0.0.1:49152/callback?x=1",
             "com.varubogu.flequit:/other",
             "javascript:alert(1)",
+            "https://sync.example/app/",
             "",
         ] {
-            assert!(authorization(bad).redirect().is_none(), "{bad}");
+            assert!(authorization(bad).redirect(None).is_none(), "{bad}");
+        }
+        let page = Url::parse("https://sync.example/app/").unwrap();
+        assert!(authorization(page.as_str()).redirect(Some(&page)).is_some());
+        for near in [
+            "https://sync.example/app",
+            "https://sync.example/app/?x=1",
+            "https://sync.example/app/other",
+            "https://evil.example/app/",
+            "http://sync.example/app/",
+        ] {
+            assert!(
+                authorization(near).redirect(Some(&page)).is_none(),
+                "{near}"
+            );
         }
     }
 
@@ -667,10 +725,10 @@ mod tests {
     fn a_plain_challenge_is_refused() {
         let mut plain = authorization(APP_REDIRECT);
         plain.code_challenge_method = "plain".into();
-        assert!(plain.redirect().is_none());
+        assert!(plain.redirect(None).is_none());
         let mut short = authorization(APP_REDIRECT);
         short.code_challenge.pop();
-        assert!(short.redirect().is_none());
+        assert!(short.redirect(None).is_none());
     }
 
     #[test]

@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 
 use async_trait::async_trait;
+use chrono::DateTime;
 use flequit_core::ports::folder_sync::MemberRequest;
 use flequit_core::ports::server_sharing::{AskedProject, ServerInvite, ServerSharingPort};
 use flequit_core::ports::server_sync::{
@@ -13,8 +14,9 @@ use flequit_core::ports::server_sync::{
     ServerPrivacy, ServerSyncError, ServerSyncPort, ServerSyncReport,
 };
 use flequit_core::ports::signing::SecretStore;
+use flequit_core::ports::web_access::{ServerSession, WaitingBrowser, WebAccessPort, WebKey};
 use flequit_model::types::id_types::{DeviceId, ProjectId, UserId};
-use flequit_web_api::{DocumentId, JoinRequest};
+use flequit_web_api::{ApproveBrowser, DocumentId, JoinRequest};
 use uuid::Uuid;
 
 use super::{Result, WebRepositories};
@@ -84,12 +86,13 @@ impl ServerSyncPort for WebRepositories {
         match login.0 {}
     }
 
+    /// 残りを送ってから、このブラウザのログインを終え、ページを閉じる
     async fn sign_out<S: SecretStore>(
         &self,
         _connection: &ServerConnection,
         _store: &S,
     ) -> ServerResult<()> {
-        only_in_the_app()
+        self.line.ask(Command::SignOut).await
     }
 
     async fn server_account<S: SecretStore>(
@@ -324,5 +327,89 @@ impl ServerSharingPort for WebRepositories {
             roots.insert(request.user_id, request.root.clone());
         });
         Ok(true)
+    }
+}
+
+fn login_id(id: &str) -> ServerResult<Uuid> {
+    Uuid::parse_str(id).map_err(|error| ServerSyncError::Refused(error.to_string()))
+}
+
+#[async_trait]
+impl WebAccessPort for WebRepositories {
+    async fn web_key<S: SecretStore>(
+        &self,
+        _connection: &ServerConnection,
+        _store: &S,
+    ) -> ServerResult<Option<WebKey>> {
+        let access = self.line.ask(Command::WebAccess).await?;
+        Ok(access.key.map(|key| WebKey {
+            public_key: key.public_key,
+            is_approved: key.is_approved,
+        }))
+    }
+
+    /// 鍵を認めるには端末の鍵が要る
+    async fn make_web_key<S: SecretStore>(
+        &self,
+        _connection: &ServerConnection,
+        _store: &S,
+    ) -> ServerResult<WebKey> {
+        only_in_the_app()
+    }
+
+    async fn waiting_browsers<S: SecretStore>(
+        &self,
+        _connection: &ServerConnection,
+        _store: &S,
+    ) -> ServerResult<Vec<WaitingBrowser>> {
+        let waiting = self.line.ask(Command::WaitingBrowsers).await?;
+        let browsers = waiting.browsers.into_iter().map(|browser| WaitingBrowser {
+            id: browser.id.to_string(),
+            name: browser.name,
+            confirmation_code: browser.confirmation_code,
+        });
+        Ok(browsers.collect())
+    }
+
+    async fn approve_browser<S: SecretStore>(
+        &self,
+        _connection: &ServerConnection,
+        id: &str,
+        confirmation_code: &str,
+        _store: &S,
+    ) -> ServerResult<()> {
+        let id = login_id(id)?;
+        let request = ApproveBrowser {
+            confirmation_code: confirmation_code.into(),
+        };
+        self.line
+            .ask(|reply| Command::ApproveBrowser(id, request, reply))
+            .await
+    }
+
+    async fn server_sessions<S: SecretStore>(
+        &self,
+        _connection: &ServerConnection,
+        _store: &S,
+    ) -> ServerResult<Vec<ServerSession>> {
+        let logins = self.line.ask(Command::Logins).await?;
+        let sessions = logins.sessions.into_iter().map(|login| ServerSession {
+            id: login.id.to_string(),
+            name: login.device_name,
+            is_browser: login.is_browser,
+            last_used_at: DateTime::from_timestamp_millis(login.last_used_at),
+            is_current: login.is_current,
+        });
+        Ok(sessions.collect())
+    }
+
+    async fn end_server_session<S: SecretStore>(
+        &self,
+        _connection: &ServerConnection,
+        id: &str,
+        _store: &S,
+    ) -> ServerResult<()> {
+        let id = login_id(id)?;
+        self.line.ask(|reply| Command::EndLogin(id, reply)).await
     }
 }

@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-/// アクセストークン。メモリにだけ持つ。ログインの側が、期限の前に入れ替える
+/// アクセストークン。メモリにだけ持つ。期限が切れたら入れ替える
 #[derive(Clone, Default)]
 pub struct AccessToken(Arc<Mutex<String>>);
 

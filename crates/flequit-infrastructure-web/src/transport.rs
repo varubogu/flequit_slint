@@ -1,9 +1,10 @@
 //! サーバとのやりとりの口
 
 use flequit_core::ports::server_sync::ServerSyncError;
-use flequit_web_api::{Document, DocumentId, Documents, JoinRequest, JoinRequests};
-use flequit_web_api::{WriteRequest, Written};
+use flequit_web_api::{ApproveBrowser, Document, DocumentId, Documents, JoinRequest, JoinRequests};
+use flequit_web_api::{Logins, WaitingBrowsers, WebAccess, WriteRequest, Written};
 use thiserror::Error;
+use uuid::Uuid;
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum TransportError {
@@ -55,6 +56,17 @@ pub trait Transport {
     ) -> impl Future<Output = Result<Written, TransportError>>;
     fn join_requests(&self) -> impl Future<Output = Result<JoinRequests, TransportError>>;
     fn decline(&self, request: &JoinRequest) -> impl Future<Output = Result<(), TransportError>>;
+    fn web_access(&self) -> impl Future<Output = Result<WebAccess, TransportError>>;
+    fn waiting_browsers(&self) -> impl Future<Output = Result<WaitingBrowsers, TransportError>>;
+    fn approve_browser(
+        &self,
+        id: Uuid,
+        request: &ApproveBrowser,
+    ) -> impl Future<Output = Result<(), TransportError>>;
+    fn logins(&self) -> impl Future<Output = Result<Logins, TransportError>>;
+    fn end_login(&self, id: Uuid) -> impl Future<Output = Result<(), TransportError>>;
+    /// このブラウザをサインアウトする。できれば、ページごと閉じるので戻らない
+    fn sign_out(&self) -> impl Future<Output = Result<(), TransportError>>;
     /// 更新の合図を受け取り始める。合図が実際に届くと分かってから返る
     fn notices(&self) -> impl Future<Output = Result<Self::Notices, TransportError>>;
 }

@@ -211,6 +211,56 @@ pub struct DelegatedKey {
     pub is_approved: bool,
 }
 
+/// Web で使うことの様子
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct WebAccess {
+    /// サーバが代わりに署名する鍵。まだ作っていなければ無い
+    pub key: Option<DelegatedKey>,
+}
+
+/// 承認を待っているブラウザ
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct WaitingBrowsers {
+    pub browsers: Vec<WaitingBrowser>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct WaitingBrowser {
+    pub id: Uuid,
+    /// 名乗っているだけの名前
+    pub name: String,
+    /// そのブラウザの画面にも出ている値。利用者が見比べる
+    pub confirmation_code: String,
+    /// UNIX 時刻（ミリ秒）
+    pub created_at: i64,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct ApproveBrowser {
+    /// 利用者が見比べた値
+    pub confirmation_code: String,
+}
+
+/// アカウントにログイン中の端末とブラウザ。最近使った順
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct Logins {
+    pub sessions: Vec<Login>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct Login {
+    pub id: Uuid,
+    pub device_id: Uuid,
+    pub device_name: String,
+    /// 古いサーバは送らない
+    #[serde(default)]
+    pub is_browser: bool,
+    /// UNIX 時刻（ミリ秒）
+    pub last_used_at: i64,
+    /// 要求した端末かブラウザ自身
+    pub is_current: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use chrono::Utc;

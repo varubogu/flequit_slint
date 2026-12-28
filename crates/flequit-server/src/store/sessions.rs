@@ -13,7 +13,10 @@ use sea_orm::{
 use uuid::Uuid;
 
 use super::accounts::{Purpose, linked_principal, millis, take_token};
-use super::entities::{login_account, login_attempt, one_time_token, refresh_token, session};
+use super::browsers::{WAITING_LIFETIME, new_confirmation_code};
+use super::entities::{
+    login_account, login_attempt, one_time_token, passkey, refresh_token, session,
+};
 use super::notices::Topic;
 use super::principals::key_list;
 use super::{AuthorizationGrant, Store, StoreError, fixed, now_ms};
@@ -32,7 +35,16 @@ pub struct IssuedTokens {
     pub refresh_token: String,
 }
 
-/// 要求してきた端末
+/// 認可コードを換えるもの。ほかのもののコードは換えられない
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Client {
+    /// アプリの端末
+    App,
+    /// サーバが配る画面を開いたブラウザ
+    Browser,
+}
+
+/// 要求してきた端末かブラウザ
 #[derive(Clone, Debug)]
 pub struct Session {
     pub id: Uuid,
@@ -42,7 +54,10 @@ pub struct Session {
     pub principal: Option<Principal>,
     /// この端末が持つと確かめた端末鍵
     pub device_key: Option<PublicKey>,
-    /// 端末鍵が②の鍵の一覧で有効。置き場を読み書きできる
+    /// 端末鍵を持たず、サーバの組み立てた中身だけを読み書きする
+    pub is_browser: bool,
+    /// 中身を読み書きできる。端末では、端末鍵が②の鍵の一覧で有効なこと。ブラウザでは、承認されていて、
+    /// 代わりに署名する鍵をサーバに委ねてあること
     pub is_approved: bool,
 }
 
@@ -51,6 +66,7 @@ pub struct SessionSummary {
     pub id: Uuid,
     pub device_id: Uuid,
     pub device_name: String,
+    pub is_browser: bool,
     /// UNIX 時刻（ミリ秒）
     pub last_used_at: i64,
 }
@@ -61,12 +77,14 @@ impl Store {
         &self,
         code: &str,
         code_verifier: &str,
+        client: Client,
     ) -> Result<IssuedTokens, StoreError> {
         let txn = self.db.begin().await?;
         let payload = take_token(&txn, Purpose::AuthorizationCode, code).await?;
         let grant: AuthorizationGrant = serde_json::from_str(&payload)
             .map_err(|e| StoreError::Corrupt(format!("authorization grant: {e}")))?;
-        if URL_SAFE_NO_PAD.encode(token_hash(code_verifier)) != grant.code_challenge {
+        let is_theirs = grant.is_browser == (client == Client::Browser);
+        if !is_theirs || URL_SAFE_NO_PAD.encode(token_hash(code_verifier)) != grant.code_challenge {
             // コードは使い切る。横取りした人が検証値を試し続けられないようにする
             txn.commit().await?;
             return Err(StoreError::BadCredentials);
@@ -78,6 +96,17 @@ impl Store {
             .await?;
         let now = now_ms();
         let id = Uuid::new_v4();
+        let is_approved = match grant.passkey {
+            Some(passkey) if grant.is_browser => passkey::Entity::find_by_id(passkey)
+                .one(&txn)
+                .await?
+                .is_some_and(|passkey| passkey.approves_browsers),
+            _ => false,
+        };
+        let lifetime = match grant.is_browser && !is_approved {
+            true => WAITING_LIFETIME,
+            false => REFRESH_TOKEN_LIFETIME,
+        };
         session::Entity::insert(session::ActiveModel {
             id: Set(id),
             account_id: Set(grant.account),
@@ -86,13 +115,18 @@ impl Store {
             device_key: Set(None),
             created_at: Set(now),
             last_used_at: Set(now),
-            expires_at: Set(now + millis(REFRESH_TOKEN_LIFETIME)),
+            expires_at: Set(now + millis(lifetime)),
+            is_browser: Set(grant.is_browser),
+            browser_code: Set(grant.is_browser.then(new_confirmation_code)),
+            approved_at: Set(is_approved.then_some(now)),
+            passkey_id: Set(grant.passkey),
         })
         .exec_without_returning(&txn)
         .await?;
-        let issued = issue(&txn, id).await?;
-        let has_ended = replaced.rows_affected > 0;
-        self.commit(txn, has_ended.then_some(Topic::Account(grant.account)))
+        let issued = self.issue(&txn, id).await?;
+        // 承認を待つブラウザは、承認できる端末に知らせる
+        let is_news = replaced.rows_affected > 0 || grant.is_browser;
+        self.commit(txn, is_news.then_some(Topic::Account(grant.account)))
             .await?;
         Ok(issued)
     }
@@ -116,6 +150,7 @@ impl Store {
             return Err(StoreError::TokenReused);
         }
         let now = now_ms();
+        // ブラウザのものは `renew_browser` だけが受け取る
         let extended = session::Entity::update_many()
             .col_expr(session::Column::LastUsedAt, now.into())
             .col_expr(
@@ -124,12 +159,13 @@ impl Store {
             )
             .filter(session::Column::Id.eq(row.session_id))
             .filter(session::Column::ExpiresAt.gt(now))
+            .filter(session::Column::IsBrowser.eq(false))
             .exec(&txn)
             .await?;
         if extended.rows_affected == 0 {
             return Err(StoreError::BadCredentials);
         }
-        let issued = issue(&txn, row.session_id).await?;
+        let issued = self.issue(&txn, row.session_id).await?;
         txn.commit().await?;
         Ok(issued)
     }
@@ -155,7 +191,7 @@ impl Store {
 
     /// 続いているセッション。サインアウトや期限切れなら `None`
     pub async fn session(&self, id: Uuid) -> Result<Option<Session>, StoreError> {
-        load(&self.db, id).await
+        self.load(&self.db, id).await
     }
 
     /// アカウントにログイン中の端末。最近使った順
@@ -172,6 +208,7 @@ impl Store {
                 id: row.id,
                 device_id: row.device_id,
                 device_name: row.device_name,
+                is_browser: row.is_browser,
                 last_used_at: row.last_used_at,
             })
             .collect())
@@ -213,55 +250,69 @@ impl Store {
             .await?;
         Ok(())
     }
-}
 
-async fn issue(txn: &impl ConnectionTrait, id: Uuid) -> Result<IssuedTokens, StoreError> {
-    let token = random_token();
-    refresh_token::Entity::insert(refresh_token::ActiveModel {
-        hash: Set(token_hash(&token)),
-        session_id: Set(id),
-        is_used: Set(false),
-        created_at: Set(now_ms()),
-    })
-    .exec_without_returning(txn)
-    .await?;
-    Ok(IssuedTokens {
-        session: load(txn, id).await?.ok_or(StoreError::BadCredentials)?,
-        refresh_token: token,
-    })
-}
+    async fn issue(
+        &self,
+        txn: &impl ConnectionTrait,
+        id: Uuid,
+    ) -> Result<IssuedTokens, StoreError> {
+        let token = random_token();
+        refresh_token::Entity::insert(refresh_token::ActiveModel {
+            hash: Set(token_hash(&token)),
+            session_id: Set(id),
+            is_used: Set(false),
+            created_at: Set(now_ms()),
+        })
+        .exec_without_returning(txn)
+        .await?;
+        Ok(IssuedTokens {
+            session: self
+                .load(txn, id)
+                .await?
+                .ok_or(StoreError::BadCredentials)?,
+            refresh_token: token,
+        })
+    }
 
-pub(super) async fn load(
-    db: &impl ConnectionTrait,
-    id: Uuid,
-) -> Result<Option<Session>, StoreError> {
-    let Some(row) = session::Entity::find_by_id(id)
-        .one(db)
-        .await?
-        .filter(|row| row.expires_at > now_ms())
-    else {
-        return Ok(None);
-    };
-    let Some(account) = login_account::Entity::find_by_id(row.account_id)
-        .one(db)
-        .await?
-    else {
-        return Ok(None);
-    };
-    let principal = linked_principal(&account)?;
-    let device_key = device_key(&row)?;
-    let is_approved = match (&principal, &device_key) {
-        (Some(principal), Some(key)) => is_approved(&key_list(db, principal).await?, key),
-        _ => false,
-    };
-    Ok(Some(Session {
-        id: row.id,
-        account: row.account_id,
-        device_id: row.device_id,
-        principal,
-        device_key,
-        is_approved,
-    }))
+    pub(super) async fn load(
+        &self,
+        db: &impl ConnectionTrait,
+        id: Uuid,
+    ) -> Result<Option<Session>, StoreError> {
+        let Some(row) = session::Entity::find_by_id(id)
+            .one(db)
+            .await?
+            .filter(|row| row.expires_at > now_ms())
+        else {
+            return Ok(None);
+        };
+        let Some(account) = login_account::Entity::find_by_id(row.account_id)
+            .one(db)
+            .await?
+        else {
+            return Ok(None);
+        };
+        let principal = linked_principal(&account)?;
+        let device_key = device_key(&row)?;
+        let is_approved = match (&principal, &device_key) {
+            (Some(principal), None) if row.is_browser && row.approved_at.is_some() => {
+                self.may_write_for(db, principal).await?
+            }
+            (Some(principal), Some(key)) if !row.is_browser => {
+                is_approved(&key_list(db, principal).await?, key)
+            }
+            _ => false,
+        };
+        Ok(Some(Session {
+            id: row.id,
+            account: row.account_id,
+            device_id: row.device_id,
+            principal,
+            device_key,
+            is_browser: row.is_browser,
+            is_approved,
+        }))
+    }
 }
 
 pub(super) fn device_key(row: &session::Model) -> Result<Option<PublicKey>, StoreError> {

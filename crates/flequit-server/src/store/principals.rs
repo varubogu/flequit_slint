@@ -10,6 +10,7 @@ use sea_orm::{
     ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder, Set, TransactionTrait,
 };
 
+use super::browsers::end_browsers_unless_delegated;
 use super::entities::{key_entry, principal, principal_key};
 use super::notices::Topic;
 use super::{Store, StoreError, fixed, now_ms, to_db};
@@ -114,6 +115,12 @@ pub(super) async fn insert_key_entries(
             .exec_without_returning(txn)
             .await?;
         }
+    }
+    let has_revoked = added
+        .iter()
+        .any(|(entry, _)| matches!(entry.op, KeyEntryOp::Revoke { .. }));
+    if has_revoked {
+        end_browsers_unless_delegated(txn, principal, &list).await?;
     }
     Ok(added.len())
 }

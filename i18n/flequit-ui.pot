@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-12-28 08:18+0000\n"
+"POT-Creation-Date: 2026-12-28 08:37+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1892,6 +1892,11 @@ msgid "Code: {0}"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "A browser. The server signs the changes you make in it for you."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
 #: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Approve {0}"
@@ -1903,6 +1908,7 @@ msgctxt "Settings"
 msgid "Reject {0}"
 msgstr ""
 
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
 #: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "This device"
@@ -1957,12 +1963,12 @@ msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
-msgid "Devices waiting for approval"
+msgid "Waiting for your approval"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
-msgid "Approve only if the code matches the one on the new device."
+msgid "Approve only what you logged in yourself, if it shows the same code."
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
@@ -2437,6 +2443,17 @@ msgctxt "Settings"
 msgid "Everything has reached the server."
 msgstr ""
 
+#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+msgctxt "Settings"
+msgid "Sign out"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+msgctxt "Settings"
+msgid "Change how you log in"
+msgstr ""
+
 #: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid ""
@@ -2564,11 +2581,6 @@ msgstr ""
 #: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "Log out of the server"
-msgstr ""
-
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
-msgctxt "Settings"
-msgid "Change how you log in"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
@@ -2712,6 +2724,76 @@ msgstr ""
 #: crates/flequit-ui/ui/views/settings/settings-dialog.slint
 msgctxt "Settings"
 msgid "Configure Flequit preferences"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "This browser"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "Browser · last used {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "App · last used {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "Sign out {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "Use on the web"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid ""
+"Open your projects in a browser, without the app. The server then signs the "
+"changes you make there for you, so its operator could make changes in your "
+"name."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "Allow use on the web"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid ""
+"Open {0} in a browser and log in. You approve each new browser once, in "
+"Settings > Account."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "Stop use on the web"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "All your browsers are signed out. What you changed in them stays."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "Stop and sign out the browsers"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "Logged in to the server"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "If you do not know one of these, sign it out and change how you log in."
 msgstr ""
 
 #: crates/flequit-ui/ui/views/sidebar/account-menu.slint

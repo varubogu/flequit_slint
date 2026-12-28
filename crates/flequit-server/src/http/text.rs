@@ -53,6 +53,7 @@ pub struct Text {
     pub last_method: &'static str,
     pub log_out: &'static str,
     pub add_expired: &'static str,
+    pub browser: &'static str,
 }
 
 impl Text {
@@ -116,6 +117,7 @@ static JA: Text = Text {
     last_method: "最後のログイン方法は外せません。先にほかの方法を足してください。",
     log_out: "このページを閉じる",
     add_expired: "時間が経ちすぎました。もう一度ログインしてください。",
+    browser: "ブラウザ",
 };
 
 static EN: Text = Text {
@@ -168,4 +170,5 @@ static EN: Text = Text {
     last_method: "You cannot remove the last way to log in. Add another one first.",
     log_out: "Leave this page",
     add_expired: "This took too long. Log in again.",
+    browser: "Browser",
 };

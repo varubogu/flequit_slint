@@ -21,8 +21,11 @@ use flequit_server::documents::DocumentError;
 use flequit_server::store::{Notices, StoreError};
 use flequit_server::web::WebError;
 use flequit_web_api::{
-    Document, DocumentId, Documents, JoinRequest, JoinRequests, WriteRequest, Written,
+    ApproveBrowser, Document, DocumentId, Documents, JoinRequest, JoinRequests, Logins,
+    WaitingBrowsers, WebAccess, WriteRequest, Written,
 };
+
+use uuid::Uuid;
 
 use super::calendars::{save, task};
 use super::support::MemoryStore;
@@ -82,6 +85,30 @@ impl Transport for Direct<'_> {
             .web
             .decline(store, &self.0.actor, request.project_id, &requester);
         declined.await.map_err(meaning)
+    }
+
+    async fn web_access(&self) -> Result<WebAccess, TransportError> {
+        Err(TransportError::NotFound)
+    }
+
+    async fn waiting_browsers(&self) -> Result<WaitingBrowsers, TransportError> {
+        Err(TransportError::NotFound)
+    }
+
+    async fn approve_browser(&self, _: Uuid, _: &ApproveBrowser) -> Result<(), TransportError> {
+        Err(TransportError::NotFound)
+    }
+
+    async fn logins(&self) -> Result<Logins, TransportError> {
+        Err(TransportError::NotFound)
+    }
+
+    async fn end_login(&self, _: Uuid) -> Result<(), TransportError> {
+        Err(TransportError::NotFound)
+    }
+
+    async fn sign_out(&self) -> Result<(), TransportError> {
+        Err(TransportError::NotFound)
     }
 
     async fn notices(&self) -> Result<DirectNotices, TransportError> {

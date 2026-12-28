@@ -6,3 +6,4 @@ pub mod server_sync;
 pub mod signing;
 
 pub use infrastructure_repositories::*;
+pub mod web_access;

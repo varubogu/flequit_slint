@@ -82,7 +82,7 @@ database_url = "sqlite://server.db"    # または database_url_file に、接�
 storage_key_file = "storage.key"
 registration = "invite"                # open / invite / closed
 content = "readable"                   # 運営者が中身を読める readable（既定）/ 読めない sealed
-web = false                            # true でブラウザからの読み書きを受け付ける（readable だけ。画面はまだ無い）
+web = "web"                            # ブラウザの画面のフォルダ。無ければブラウザからは使えない（readable だけ）
 ```
 
 | 用途 | コマンド（`cargo run -p flequit-server --` に続けて書く） |
@@ -96,6 +96,8 @@ web = false                            # true でブラウザからの読み書�
 | バックアップから戻した後、起動の前に 1 度だけ | `after-restore` |
 
 - 設定ファイルの場所は `--config` で変える
+- `web` には、[Web ビルド](#web-ビルド) で作ったものを含む `web/` フォルダを指定する。画面は `{public_url}/app/`。中身を入れ替えたら
+  サーバを起動し直す
 - `content` は使い始めた後でも変えられる（次の項）
 - PostgreSQL を使う実行ファイルは `--features postgres` を付けてビルドする
 
@@ -212,6 +214,13 @@ node scripts/test-server-browser.cjs
 
 後ろにフォルダを付けると、画面の画像をそこに残す。
 
+ブラウザの画面のログインと承認は、次で確かめる。先に [Web ビルド](#web-ビルド) を済ませ、8080 番を空けておく。
+
+```bash
+cargo build -p flequit-sync-tests --example web_preview
+node scripts/test-web-browser.cjs
+```
+
 ## モバイルビルド
 
 手順の詳細は `mobile/android/README.md` と `mobile/ios/README.md`。
@@ -248,7 +257,7 @@ macOS + Xcode が必要。Xcode の pre-build スクリプトが `cargo build` �
 ## Web ビルド
 
 `crates/flequit-web` はアプリの画面をブラウザで動かし、データは同期サーバに置く。
-ブラウザからのログインはまだ無いので、手元の確認用のサーバで動かす。詳細は `web/README.md`。
+詳細は `web/README.md`。
 
 | 用途 | コマンド |
 | --- | --- |
