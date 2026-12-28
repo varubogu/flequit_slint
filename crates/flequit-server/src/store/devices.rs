@@ -5,7 +5,7 @@ use std::time::Duration;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyEntryOp, PublicKey};
-use flequit_sync::LinkProof;
+use flequit_sync::{LinkProof, Principal};
 use sea_orm::sea_query::{Expr, OnConflict};
 use sea_orm::{
     ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder, Set, SqlErr,
@@ -86,19 +86,7 @@ impl Store {
             if !is_approved(&list, &proof.public_key) {
                 return Err(StoreError::DeviceNotApproved);
             }
-            login_account::Entity::update_many()
-                .col_expr(login_account::Column::UserId, proof.principal.user.0.into())
-                .col_expr(
-                    login_account::Column::Root,
-                    proof.principal.root.0.to_vec().into(),
-                )
-                .filter(login_account::Column::Id.eq(account.id))
-                .exec(&txn)
-                .await
-                .map_err(|error| match error.sql_err() {
-                    Some(SqlErr::UniqueConstraintViolation(_)) => StoreError::AlreadyInUse("user"),
-                    _ => error.into(),
-                })?;
+            link_account(&txn, account.id, &proof.principal).await?;
         } else if list
             .key(&proof.public_key.key_id())
             .is_some_and(|key| key.cutoff.is_some())
@@ -247,6 +235,25 @@ pub(super) async fn lock_account(
         .one(txn)
         .await?
         .ok_or(StoreError::BadCredentials)
+}
+
+/// ②の無いアカウントに `person` を結び付ける
+pub(super) async fn link_account(
+    txn: &impl ConnectionTrait,
+    account: Uuid,
+    person: &Principal,
+) -> Result<(), StoreError> {
+    login_account::Entity::update_many()
+        .col_expr(login_account::Column::UserId, person.user.0.into())
+        .col_expr(login_account::Column::Root, person.root.0.to_vec().into())
+        .filter(login_account::Column::Id.eq(account))
+        .exec(txn)
+        .await
+        .map_err(|error| match error.sql_err() {
+            Some(SqlErr::UniqueConstraintViolation(_)) => StoreError::AlreadyInUse("user"),
+            _ => error.into(),
+        })?;
+    Ok(())
 }
 
 async fn requests_of(

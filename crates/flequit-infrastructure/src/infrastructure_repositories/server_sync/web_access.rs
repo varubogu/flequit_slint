@@ -27,9 +27,11 @@ impl WebAccessPort for InfrastructureRepositories {
                 client.web_access(&token).await
             })
             .await?;
+        let is_web_only = access.is_web_only;
         Ok(access.key.map(|key| WebKey {
             public_key: key.public_key,
             is_approved: key.is_approved,
+            is_web_only,
         }))
     }
 
@@ -47,6 +49,8 @@ impl WebAccessPort for InfrastructureRepositories {
         Ok(WebKey {
             public_key: key.public_key,
             is_approved: key.is_approved,
+            // 頼んでいるのがアプリ
+            is_web_only: false,
         })
     }
 

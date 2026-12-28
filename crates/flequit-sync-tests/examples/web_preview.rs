@@ -6,7 +6,8 @@
 //!
 //! 使い捨てのサーバに 1 人を登録し、最初のプロジェクトを載せて、`web/` の画面を配る。ログインは本物で、新しい
 //! ブラウザは、一緒に動いているアプリの代わりが自動で承認する。`--wait` を付けると承認せず、復旧鍵を表示する。
-//! **パスワードは決まっているので、手元だけで使う。**
+//! アカウントを新しく作れば、アプリを使わずに始めるところも見られる（パスキーが要る）。
+//! **パスワードは決まっていて、だれでも登録できるので、手元だけで使う。**
 
 #[path = "../tests/two_devices/support.rs"]
 #[allow(dead_code)]
@@ -63,7 +64,7 @@ async fn main() {
     app.sync().await;
 
     let url = Url::parse("http://localhost:8080/").unwrap();
-    let login = LoginSettings::passwords(Registration::Closed);
+    let login = LoginSettings::passwords(Registration::Open);
     let service = http::router(server.store.clone(), url.clone(), login, Some(page))
         .await
         .unwrap();

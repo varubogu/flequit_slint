@@ -698,7 +698,8 @@ export struct ServerCalendarItem {
 
 // Whether the user's data can be used on the server's web page. Unavailable also
 // until the server was asked.
-export enum WebAccessState { unavailable, off, on }
+// only-web: on, and the app is not in use yet.
+export enum WebAccessState { unavailable, off, on, only-web }
 
 // A device or browser logged in to the sync server.
 export struct ServerLoginItem {

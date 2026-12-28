@@ -9,6 +9,7 @@ use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use automerge::ChangeHash;
+use chrono::Utc;
 use flequit_infrastructure_automerge::errors::automerge_error::AutomergeError;
 use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
 use flequit_infrastructure_automerge::infrastructure::draft::Draft;
@@ -28,14 +29,19 @@ use flequit_web_api::{
 };
 use sha2::{Digest, Sha256};
 use thiserror::Error;
+use uuid::Uuid;
 
 use crate::documents::{DocumentError, Documents, doc_id, has_asked};
 use crate::store::{
-    Membership, SpaceVersion, Store, StoreError, VisibleSpace, WebChange, WebPlace,
+    FirstDocument, Membership, Session, SpaceVersion, Store, StoreError, VisibleSpace, WebChange,
+    WebPlace, WebStart,
 };
 
 /// 1 つの要求の間、文書の組み立てを待つ時間
 const PATIENCE: Duration = Duration::from_secs(10);
+
+/// 始めるときに受け付ける名前の長さ
+const MAX_NAME: usize = 100;
 
 #[derive(Debug, Error)]
 pub enum WebError {
@@ -289,6 +295,114 @@ impl Web {
         let id = DocumentId::Project(project);
         let space = self.find(actor, &shelf, id, deadline).await?.space;
         Ok(store.remove_member_request(actor, space, requester).await?)
+    }
+
+    /// アプリを使っていない人のプロフィールと個人設定を作り、`session` のブラウザから使い始められるようにする
+    ///
+    /// `display_name` は、プロジェクトを共有する相手にも見える。アカウントの名前（メールアドレス）は写さない。
+    pub async fn start(
+        &self,
+        session: &Session,
+        server: &str,
+        start: &WebStart,
+        display_name: &str,
+    ) -> Result<(), WebError> {
+        let display_name = display_name.trim();
+        if display_name.is_empty() || display_name.chars().count() > MAX_NAME {
+            return Err(WebError::Invalid("the name does not fit".into()));
+        }
+        let person = start.principal();
+        let now = Utc::now();
+        let id = person.user;
+        let profile = User {
+            id,
+            // アプリが作るものと同じ形
+            handle_id: format!("user_{}", &id.to_string()[..8]),
+            display_name: display_name.into(),
+            email: None,
+            avatar_url: None,
+            bio: None,
+            timezone: None,
+            is_active: true,
+            created_at: now,
+            updated_at: now,
+            deleted: false,
+            updated_by: id,
+            signing_root: Some(person.root.to_hex()),
+            signing_keys: vec![start.root.to_json(), start.delegation.to_json()],
+        };
+        let (profile, ()) = self
+            .documents
+            .draft_new(DocumentType::Profile(id), id, move |draft| {
+                draft.create_user(&profile)
+            })
+            .await?;
+        let (preferences, ()) = self
+            .documents
+            .draft_new(DocumentType::Preferences(id), id, |draft| {
+                draft.create_preferences()
+            })
+            .await?;
+        let documents: Vec<FirstDocument> = [
+            (DocumentKind::Profile, DocumentType::Profile(id), profile),
+            (
+                DocumentKind::Preferences,
+                DocumentType::Preferences(id),
+                preferences,
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(kind, doc_type, change)| {
+            Some(FirstDocument {
+                kind,
+                doc: doc_id(&doc_type),
+                change: change?,
+            })
+        })
+        .collect();
+        Ok(self
+            .store
+            .start_on_web(session, server, start, &documents)
+            .await?)
+    }
+
+    /// サーバだけが知っている鍵の一覧の項目を、`actor` のプロフィールに足す
+    ///
+    /// プロフィールに無い鍵の変更は、ほかの端末が確かめられない。端末があれば、同期のときに端末が足す。
+    pub async fn carry_keys(&self, actor: &Principal) -> Result<(), WebError> {
+        let deadline = Deadline::start();
+        let shelf = self.shelf(actor, deadline).await?;
+        let id = DocumentId::Profile(actor.user);
+        let space = self.find(actor, &shelf, id, deadline).await?.space;
+        let contents = self.documents.contents(space, deadline.left()).await?;
+        let entries: Vec<String> = self
+            .store
+            .key_entries(actor)
+            .await?
+            .iter()
+            .map(|entry| entry.to_json())
+            .collect();
+        let doc_type = DocumentType::Profile(actor.user);
+        let (change, ()) = self
+            .documents
+            .draft(
+                space,
+                doc_type.clone(),
+                contents.version.clone(),
+                actor.user,
+                deadline.left(),
+                move |draft| draft.add_signing_keys(&entries),
+            )
+            .await?;
+        let write = WebChange {
+            place: WebPlace::Space(space),
+            change,
+            members: Vec::new(),
+        };
+        self.store
+            .write_from_web(actor, doc_id(&doc_type), Uuid::new_v4(), &[0; 32], &[write])
+            .await?;
+        Ok(())
     }
 
     async fn shelf(&self, actor: &Principal, deadline: Deadline) -> Result<Shelf, WebError> {

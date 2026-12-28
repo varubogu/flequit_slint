@@ -114,7 +114,7 @@ Flequit の同期サーバ（認証、②の結び付け、端末の承認、置
 | エンドポイント | 説明 | 主リクエスト | 主レスポンス |
 | --- | --- | --- | --- |
 | `POST /v1/web/key` | サーバが代わりに署名する鍵。無いか失効していれば作る | - | `public_key`, `is_approved`（鍵の一覧で認められているか） |
-| `GET /v1/web/access` | Web で使うことの様子 | - | `key`（上の応答と同じ。まだ作っていなければ `null`） |
+| `GET /v1/web/access` | Web で使うことの様子 | - | `key`（上の応答と同じ。まだ作っていなければ `null`）, `is_web_only`（使えるが、端末鍵が無い） |
 | `GET /v1/web/browsers` | 承認を待っているブラウザ | - | `browsers[{ id, name, confirmation_code, created_at }]` |
 | `POST /v1/web/browsers/{id}/approve` | ブラウザの承認。鍵を委ねていなければ `AUTH_006` | `confirmation_code`（見比べた値） | `{}` |
 | `GET /v1/web/documents` | 読める文書の一覧 | - | `documents[{ document: { kind, id }, version }]`, `is_preparing`（組み立てている途中の文書がある。聞き直す）, `has_unreadable` |
@@ -141,11 +141,13 @@ Flequit の同期サーバ（認証、②の結び付け、端末の承認、置
 | `GET /app/…` | - | 画面のファイル | - | - |
 | `GET /v1/web/login` | - | ログイン画面へ送る。`/app/?code=…` に戻る | - | - |
 | `POST /v1/web/session` | クッキー | 認可コードをログインに換える | `code` | `access_token`, `expires_in`, `version`（配っている画面の版）と、次の行 |
-| `GET /v1/web/session` | トークン | ログインの様子。承認を待つ間に見る | - | `session_id`, `user_id`, `root`（②がまだ無ければ `null`）, `email`, `is_approved`, `is_delegated`（鍵を委ねてある）, `confirmation_code`（承認されるまで） |
+| `GET /v1/web/session` | トークン | ログインの様子。承認を待つ間に見る | - | `session_id`, `user_id`, `root`（②がまだ無ければ `null`）, `can_start`（②が無く、アプリを使わずに始められる）, `email`, `is_approved`, `is_delegated`（鍵を委ねてある）, `confirmation_code`（承認されるまで） |
 | `POST /v1/web/session/renew` | クッキー | 新しいアクセストークン | - | `POST /v1/web/session` と同じ |
 | `POST /v1/web/session/end` | クッキー | サインアウト | - | `{}` |
 | `POST /v1/web/recovery/challenge` | トークン | 復旧鍵で署名する一度きりの値 | - | `nonce`, `key`（一緒に委ねる鍵の公開鍵。委ねてあれば `null`） |
 | `POST /v1/web/recovery` | トークン | 復旧鍵での承認 | `nonce`, `signature`, `entry`（鍵を委ねる、鍵の一覧の項目） | `GET /v1/web/session` と同じ |
+| `POST /v1/web/start/challenge` | トークン | アプリを使わずに始めるための一度きりの値。始められないログインは `GENERAL_004` | - | `nonce`, `key`（委ねる鍵の公開鍵） |
+| `POST /v1/web/start` | トークン | 始める。サーバがもう知っている②は `AUTH_005` | `nonce`, `signature`, `display_name`（100 文字まで）, `root`（復旧鍵を足す項目）, `entry`（鍵を委ねる項目） | `GET /v1/web/session` と同じ |
 
 ## 4. エラー処理
 

@@ -3,6 +3,7 @@
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use flequit_infrastructure_automerge::signatures::PublicKey;
+use flequit_model::types::id_types::UserId;
 use flequit_server::store::recovery_message;
 use serde_json::Value;
 use uuid::Uuid;
@@ -160,7 +161,7 @@ pub async fn a_browser_is_approved_from_a_device(database: &TestDatabase) {
     let device = first_device(&server, &person).await;
     assert_eq!(
         device.get("/v1/web/access").await.data(),
-        json!({ "key": null })
+        json!({ "key": null, "is_web_only": false })
     );
     let mut page = WebPage::with_password(&server).await;
     assert!(!page.is_approved().await);
@@ -431,5 +432,155 @@ pub async fn browsers_end_with_the_key_of_the_server(database: &TestDatabase) {
     ] {
         assert_eq!(answer.error(), (409, "SYNC_005".into()));
     }
+    close(server).await;
+}
+
+/// パスキーを足したアカウント。②はまだ無い
+async fn account_with_passkey(server: &Server, email: &str) -> Authenticator {
+    Device::new(server, "nowhere").register(email).await;
+    let mut account = Browser::new(server);
+    open_account(&mut account, email, PASSWORD).await;
+    let mut key = Authenticator::new();
+    let options = account.submit(ADD_OPTIONS, &[]).await.data();
+    let credential = key.create(&options);
+    let fields = [("name", "My phone"), ("credential", &*credential)];
+    account.submit("/account/passkeys", &fields).await;
+    key
+}
+
+/// 復旧鍵を作ったブラウザが送るもの
+fn starting(page: &WebPage, challenge: &Value, user: UserId, recovery: &SecretKey) -> Value {
+    let nonce = hex::decode(challenge["nonce"].as_str().unwrap()).unwrap();
+    let message = recovery_message(SERVER, page.id(), &nonce.try_into().unwrap());
+    let key: [u8; 32] = hex::decode(challenge["key"].as_str().unwrap())
+        .unwrap()
+        .try_into()
+        .unwrap();
+    let key = PublicKey::from_bytes(&key).unwrap();
+    let entries = to_values(&[
+        KeyEntry::root(user, recovery),
+        KeyEntry::add(user, KeyRole::Server, key, recovery),
+    ]);
+    json!({
+        "nonce": challenge["nonce"],
+        "signature": URL_SAFE_NO_PAD.encode(recovery.sign(&message)),
+        "display_name": " Ann ",
+        "root": entries[0],
+        "entry": entries[1],
+    })
+}
+
+const CHALLENGE: &str = "/v1/web/start/challenge";
+const START: &str = "/v1/web/start";
+
+pub async fn starting_takes_more_than_a_password(database: &TestDatabase) {
+    let server = open_server(database).await;
+    let key = account_with_passkey(&server, EMAIL).await;
+    // 足しただけでは足りず、それで入っていること
+    let page = WebPage::with_password(&server).await;
+    assert_eq!(page.state["can_start"], false);
+    let refused = page.post(CHALLENGE, json!({})).await;
+    assert_eq!(refused.error(), (403, "GENERAL_004".into()));
+
+    let trusted = WebPage::with_passkey(&server, &key).await;
+    assert_eq!(trusted.state["can_start"], true);
+    assert_eq!(trusted.state["user_id"], Value::Null);
+    let challenge = trusted.post(CHALLENGE, json!({})).await.data();
+    let recovery = SecretKey::generate();
+    let user = UserId::new();
+    let body = starting(&page, &challenge, user, &recovery);
+    let refused = page.post(START, body).await;
+    assert_eq!(refused.error(), (403, "GENERAL_004".into()));
+    // アプリのログインからは始められない
+    let mut app = Device::new(&server, "laptop");
+    app.log_in(EMAIL, PASSWORD).await;
+    assert_eq!(app.post(CHALLENGE, json!({})).await.status, 403);
+    assert!(!trusted.is_approved().await);
+    close(server).await;
+}
+
+pub async fn somebody_starts_without_the_app(database: &TestDatabase) {
+    let server = open_server(database).await;
+    let key = account_with_passkey(&server, EMAIL).await;
+    let page = WebPage::with_passkey(&server, &key).await;
+    let ask = async |page: &WebPage| page.post(CHALLENGE, json!({})).await.data();
+    let recovery = SecretKey::generate();
+    let user = UserId::new();
+    let invalid = (400, "GENERAL_002".to_string());
+
+    // 渡した値は、別のブラウザでは使えない
+    let other = WebPage::with_passkey(&server, &key).await;
+    let given = ask(&other).await;
+    let answer = page.post(START, starting(&page, &given, user, &recovery));
+    assert_eq!(answer.await.error(), invalid);
+    // 別のブラウザのための署名も通らない
+    let challenge = ask(&page).await;
+    let answer = page.post(START, starting(&other, &challenge, user, &recovery));
+    assert_eq!(answer.await.error(), invalid);
+    // 復旧鍵を持っていなければ、ほかの人の起点は名乗れない
+    let challenge = ask(&page).await;
+    let mut body = starting(&page, &challenge, user, &recovery);
+    let stranger = starting(&page, &challenge, user, &SecretKey::generate());
+    body["signature"] = stranger["signature"].clone();
+    assert_eq!(page.post(START, body).await.error(), invalid);
+    // 認めてもらうのは、サーバが今作った鍵だけ
+    let challenge = ask(&page).await;
+    let mut body = starting(&page, &challenge, user, &recovery);
+    let added = SecretKey::generate().public_key();
+    for role in [KeyRole::Server, KeyRole::Device] {
+        body["entry"] = to_values(&[KeyEntry::add(user, role, added, &recovery)])[0].clone();
+        let challenge = ask(&page).await;
+        let fresh = starting(&page, &challenge, user, &recovery);
+        body["nonce"] = fresh["nonce"].clone();
+        body["signature"] = fresh["signature"].clone();
+        assert_eq!(page.post(START, body.clone()).await.error(), invalid);
+    }
+    // 名前は要る
+    let challenge = ask(&page).await;
+    for name in [" ".to_string(), "x".repeat(101)] {
+        let mut body = starting(&page, &challenge, user, &recovery);
+        body["display_name"] = json!(name);
+        assert_eq!(page.post(START, body).await.status, 400);
+    }
+    assert!(!page.is_approved().await);
+    let state = page.get("/v1/web/session").await.data();
+    assert_eq!(state["user_id"], Value::Null, "nothing is left behind");
+
+    // 断られた後も始められる
+    let body = starting(&page, &challenge, user, &recovery);
+    let state = page.post(START, body.clone()).await.data();
+    assert_eq!(state["is_approved"], true);
+    assert_eq!(state["is_delegated"], true);
+    assert_eq!(state["user_id"], user.to_string());
+    let root = recovery.public_key().key_id().to_hex();
+    assert_eq!(state["root"], root);
+    assert!(page.is_approved().await);
+    assert_eq!(page.get("/v1/web/access").await.data()["is_web_only"], true);
+    let documents = page.get("/v1/web/documents").await.data();
+    assert_eq!(documents["documents"].as_array().unwrap().len(), 2);
+    let profile = page.get(&format!("/v1/web/profiles/{user}")).await;
+    assert!(profile.text.contains("\"display_name\":\"Ann\""));
+    assert!(!profile.text.contains(EMAIL), "others see the profile");
+
+    // 1 度だけ。待っていた別のブラウザも、もう始められない
+    assert_eq!(page.post(START, body).await.status, 403);
+    let body = starting(&other, &given, UserId::new(), &SecretKey::generate());
+    assert_eq!(other.post(START, body).await.status, 403);
+    // 使ったパスキーは、次のブラウザの承認になる
+    assert!(
+        WebPage::with_passkey(&server, &key)
+            .await
+            .is_approved()
+            .await
+    );
+
+    // ほかの人のアカウントは、すでにいる②にはなれない
+    let elsewhere = "elsewhere@example.com";
+    let second = account_with_passkey(&server, elsewhere).await;
+    let page = WebPage::with_passkey(&server, &second).await;
+    let challenge = ask(&page).await;
+    let body = starting(&page, &challenge, user, &recovery);
+    let taken = (409, "AUTH_005".to_string());
+    assert_eq!(page.post(START, body).await.error(), taken);
     close(server).await;
 }

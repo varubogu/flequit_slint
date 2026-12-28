@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-12-28 08:37+0000\n"
+"POT-Creation-Date: 2026-12-28 09:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2441,6 +2441,19 @@ msgstr ""
 #: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
 msgctxt "Settings"
 msgid "Everything has reached the server."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+msgctxt "Settings"
+msgid "Your recovery key"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+msgctxt "Settings"
+msgid ""
+"You use Flequit only in browsers so far. Check that you still have the "
+"recovery key you wrote down when you started: adding the app takes it, and "
+"it cannot be shown again."
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/server-storage-settings.slint

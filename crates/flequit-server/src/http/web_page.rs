@@ -26,7 +26,7 @@ use super::users::fixed_hex;
 use super::{App, Body, Reply, Shared, reply, token};
 use crate::page_files::INDEX;
 use crate::secret::{random_token, token_hash};
-use crate::store::{Client, IssuedTokens, REFRESH_TOKEN_LIFETIME, Session, StoreError};
+use crate::store::{Client, IssuedTokens, REFRESH_TOKEN_LIFETIME, Session, StoreError, WebStart};
 
 /// 画面の場所。公開 URL からの相対
 pub const PATH: &str = "app/";
@@ -50,6 +50,8 @@ pub fn routes() -> Router<App> {
         .route("/v1/web/session/end", post(end))
         .route("/v1/web/recovery/challenge", post(recovery_challenge))
         .route("/v1/web/recovery", post(recover))
+        .route("/v1/web/start/challenge", post(start_challenge))
+        .route("/v1/web/start", post(start))
 }
 
 async fn index(State(App(app)): State<App>, headers: HeaderMap) -> Response {
@@ -164,6 +166,8 @@ struct LoginState {
     session_id: String,
     /// ②がまだ無ければ無い
     user_id: Option<String>,
+    /// ②が無くても、アプリを使わずにここで始められる
+    can_start: bool,
     root: Option<String>,
     /// アカウントの名前
     email: String,
@@ -196,6 +200,7 @@ async fn describe(app: &Shared, session: &Session) -> Result<LoginState, StoreEr
     Ok(LoginState {
         session_id: session.id.to_string(),
         user_id: session.principal.map(|person| person.user.as_str()),
+        can_start: app.store.may_start_on_web(session).await?,
         root: session.principal.map(|person| person.root.to_hex()),
         email: app.store.name_of(session.account).await?,
         is_approved: session.is_approved,
@@ -271,6 +276,9 @@ async fn begin(
     if let Some(earlier) = browser::read(&app, &headers, browser::SESSION) {
         app.store.revoke(earlier).await?;
     }
+    if session.is_approved {
+        carry_keys(&app, &session).await;
+    }
     answer(&app, &session, &refresh_token).await
 }
 
@@ -336,24 +344,58 @@ struct Recovery {
     entry: Option<Value>,
 }
 
+fn malformed(what: &str) -> ApiError {
+    ApiError::bad_request(format!("{what} is malformed"))
+}
+
+fn parse_signature(text: &str) -> Result<[u8; 64], ApiError> {
+    URL_SAFE_NO_PAD
+        .decode(text)
+        .ok()
+        .and_then(|signature| signature.try_into().ok())
+        .ok_or_else(|| malformed("signature"))
+}
+
+fn parse_entry(entry: &Value) -> Result<KeyEntry, ApiError> {
+    KeyEntry::from_json(&entry.to_string()).map_err(|_| malformed("entry"))
+}
+
+/// 端末の無い人のプロフィールに、新しく認めた鍵を載せる。できなくてもログインは止めず、次のログインでやり直す
+async fn carry_keys(app: &Shared, session: &Session) {
+    let Some(actor) = &session.principal else {
+        return;
+    };
+    let carried = async {
+        let key = app.store.existing_web_key(actor).await?;
+        match key.is_some_and(|key| key.is_approved && !key.has_devices) {
+            true => app.web.carry_keys(actor).await,
+            false => Ok(()),
+        }
+    };
+    if let Err(error) = carried.await {
+        tracing::warn!(%error, "could not put the keys into the profile");
+    }
+}
+
+/// 承認された後の様子
+async fn after_approval(app: &Shared, session: &Session) -> Result<LoginState, ApiError> {
+    let session = app
+        .store
+        .session(session.id)
+        .await?
+        .ok_or_else(ApiError::unauthorized)?;
+    Ok(describe(app, &session).await?)
+}
+
 async fn recover(
     State(App(app)): State<App>,
     Watcher { session, .. }: Watcher,
     Body(request): Body<Recovery>,
 ) -> Reply<LoginState> {
     let session = browser_of(session)?;
-    let malformed = |what: &str| ApiError::bad_request(format!("{what} is malformed"));
     let nonce = fixed_hex(&request.nonce).ok_or_else(|| malformed("nonce"))?;
-    let signature = URL_SAFE_NO_PAD
-        .decode(&request.signature)
-        .ok()
-        .and_then(|signature| signature.try_into().ok())
-        .ok_or_else(|| malformed("signature"))?;
-    let entry = request
-        .entry
-        .map(|entry| KeyEntry::from_json(&entry.to_string()))
-        .transpose()
-        .map_err(|_| malformed("entry"))?;
+    let signature = parse_signature(&request.signature)?;
+    let entry = request.entry.as_ref().map(parse_entry).transpose()?;
     app.store
         .approve_with_recovery(
             &session,
@@ -363,12 +405,53 @@ async fn recover(
             entry.as_ref(),
         )
         .await?;
-    let session = app
-        .store
-        .session(session.id)
-        .await?
-        .ok_or_else(ApiError::unauthorized)?;
-    reply(describe(&app, &session).await?)
+    carry_keys(&app, &session).await;
+    reply(after_approval(&app, &session).await?)
+}
+
+/// 始めるときに署名してもらう値と、認めてもらう鍵
+async fn start_challenge(
+    State(App(app)): State<App>,
+    Watcher { session, .. }: Watcher,
+) -> Reply<Challenge> {
+    let challenge = app.store.start_challenge(&browser_of(session)?).await?;
+    reply(Challenge {
+        nonce: hex::encode(challenge.nonce),
+        key: Some(hex::encode(challenge.key.as_bytes())),
+    })
+}
+
+/// ブラウザが作った②。復旧鍵そのものは送られてこない
+#[derive(Deserialize)]
+struct Start {
+    nonce: String,
+    signature: String,
+    /// ほかの人にも見える名前
+    display_name: String,
+    /// 復旧鍵が自分自身を追加する項目
+    root: Value,
+    /// サーバの鍵を認める項目
+    entry: Value,
+}
+
+/// アプリを使わずに、ここで始める
+async fn start(
+    State(App(app)): State<App>,
+    Watcher { session, .. }: Watcher,
+    Body(request): Body<Start>,
+) -> Reply<LoginState> {
+    let session = browser_of(session)?;
+    let start = WebStart {
+        nonce: fixed_hex(&request.nonce).ok_or_else(|| malformed("nonce"))?,
+        root: parse_entry(&request.root)?,
+        delegation: parse_entry(&request.entry)?,
+        signature: parse_signature(&request.signature)?,
+    };
+    let server = app.public_url.as_str();
+    app.web
+        .start(&session, server, &start, &request.display_name)
+        .await?;
+    reply(after_approval(&app, &session).await?)
 }
 
 #[cfg(test)]

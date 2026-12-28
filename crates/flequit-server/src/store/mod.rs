@@ -23,6 +23,7 @@ mod sessions;
 mod space_keys;
 mod spaces;
 mod web;
+mod web_start;
 
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -55,6 +56,7 @@ pub use sessions::{Client, IssuedTokens, REFRESH_TOKEN_LIFETIME, Session, Sessio
 pub use space_keys::{NewKeys, SpaceKeys};
 pub use spaces::SpaceStatus;
 pub use web::{Membership, WebChange, WebKey, WebPlace};
+pub use web_start::{FirstDocument, StartChallenge, WebStart};
 
 use flequit_infrastructure_automerge::signatures::SecretKey;
 use flequit_sync::SpaceId;

@@ -29,11 +29,15 @@ pub struct Browser<'a> {
 
 impl<'a> Browser<'a> {
     pub async fn of(server: &'a Server, person: &Device) -> Self {
+        Self::acting(server, principal_of(person).await)
+    }
+
+    pub fn acting(server: &'a Server, actor: Principal) -> Self {
         let store = server.store.clone();
         Self {
             server,
             web: Web::new(store.clone(), Documents::new(store)),
-            actor: principal_of(person).await,
+            actor,
         }
     }
 

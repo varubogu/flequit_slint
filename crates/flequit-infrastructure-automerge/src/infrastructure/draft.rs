@@ -262,6 +262,39 @@ impl Draft<'_> {
         self.put(&USERS, user.id.to_string(), &user)
     }
 
+    /// まだ何も無い文書に、`user` のプロフィールを、鍵の一覧ごと作る
+    pub fn create_user(&mut self, user: &User) -> Result<(), AutomergeError> {
+        let user = User {
+            id: self.user,
+            ..user.clone()
+        };
+        self.put(&USERS, user.id.to_string(), &user)
+    }
+
+    /// 自分のプロフィールの鍵の一覧に、足りない項目を足す
+    pub fn add_signing_keys(&mut self, entries: &[String]) -> Result<(), AutomergeError> {
+        let mut user = read_collection(&self.tx, &USERS)?
+            .into_iter()
+            .find(|existing| existing.id == self.user)
+            .ok_or_else(|| missing("the user"))?;
+        let known = user.signing_keys.len();
+        for entry in entries {
+            if !user.signing_keys.contains(entry) {
+                user.signing_keys.push(entry.clone());
+            }
+        }
+        if user.signing_keys.len() == known {
+            return Ok(());
+        }
+        user.updated_at = Utc::now();
+        self.put(&USERS, user.id.to_string(), &user)
+    }
+
+    /// まだ何も無い文書に、空の個人設定を作る
+    pub fn create_preferences(&mut self) -> Result<(), AutomergeError> {
+        self.map_in(&ROOT, TAG_BOOKMARKS).map(drop)
+    }
+
     pub fn put_tag_bookmark(&mut self, bookmark: &TagBookmark) -> Result<(), AutomergeError> {
         let bookmark = TagBookmark {
             user_id: self.user,
