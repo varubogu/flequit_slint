@@ -2529,6 +2529,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "flequit-infrastructure-web"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "flequit-core",
+ "flequit-model",
+ "flequit-platform",
+ "flequit-repository",
+ "flequit-types",
+ "flequit-web-api",
+ "futures-util",
+ "js-sys",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+]
+
+[[package]]
 name = "flequit-model"
 version = "0.1.0"
 dependencies = [
@@ -2688,6 +2712,7 @@ dependencies = [
  "flequit-core",
  "flequit-infrastructure",
  "flequit-infrastructure-automerge",
+ "flequit-infrastructure-web",
  "flequit-model",
  "flequit-query",
  "flequit-repository",

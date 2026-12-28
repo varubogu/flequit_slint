@@ -93,6 +93,14 @@ for forbidden in tokio sea-orm automerge slint flequit-query flequit-repository 
   check_no_dep flequit-web-api "$forbidden"
 done
 
+# The browser's storage is memory and requests to the server. Everything else that
+# stores or signs has no wasm backend, or belongs to the server.
+for forbidden in sea-orm automerge ureq reqwest slint flequit-ui flequit-sync \
+                 flequit-infrastructure flequit-infrastructure-automerge \
+                 flequit-infrastructure-sqlite flequit-infrastructure-remote; do
+  check_no_dep flequit-infrastructure-web "$forbidden"
+done
+
 # The platform crate is a leaf: it must not pull in domain or storage layers.
 for forbidden in flequit-model flequit-repository flequit-core flequit-infrastructure; do
   check_no_dep flequit-platform "$forbidden"
@@ -116,8 +124,11 @@ for forbidden in slint flequit-ui flequit-core flequit-infrastructure \
 done
 check_no_dep flequit-core flequit-infrastructure-remote
 check_no_dep flequit-ui flequit-infrastructure-remote
+check_no_dep flequit-core flequit-infrastructure-web
+check_no_dep flequit-ui flequit-infrastructure-web
+check_no_dep flequit-app flequit-infrastructure-web
 for crate in flequit-core flequit-infrastructure flequit-infrastructure-automerge \
-             flequit-infrastructure-remote \
+             flequit-infrastructure-remote flequit-infrastructure-web \
              flequit-ui flequit-app; do
   check_no_dep "$crate" flequit-server
 done

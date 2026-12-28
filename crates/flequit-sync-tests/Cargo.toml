@@ -17,6 +17,7 @@ doctest = false
 flequit-core.workspace = true
 flequit-infrastructure.workspace = true
 flequit-infrastructure-automerge.workspace = true
+flequit-infrastructure-web.workspace = true
 flequit-model.workspace = true
 flequit-query.workspace = true
 flequit-repository.workspace = true

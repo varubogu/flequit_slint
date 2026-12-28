@@ -1,0 +1,39 @@
+[package]
+name = "flequit-infrastructure-web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Storage for the browser: in memory, read from and written to the sync server."
+
+[lib]
+name = "flequit_infrastructure_web"
+
+[features]
+default = []
+# The browser's own `fetch`. Off for host builds, where it could not run and
+# `wasm-bindgen` would change the features of what the app is built from.
+wasm = ["dep:js-sys", "dep:wasm-bindgen", "dep:wasm-bindgen-futures"]
+
+[dependencies]
+flequit-core.workspace = true
+flequit-model.workspace = true
+flequit-platform.workspace = true
+flequit-repository.workspace = true
+flequit-types.workspace = true
+flequit-web-api.workspace = true
+
+async-trait.workspace = true
+chrono.workspace = true
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+js-sys = { version = "0.3", optional = true }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+wasm-bindgen = { workspace = true, optional = true }
+wasm-bindgen-futures = { version = "0.4", optional = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "time"] }
