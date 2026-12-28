@@ -12,7 +12,7 @@ use flequit_infrastructure_automerge::infrastructure::server_spaces::{JoinStage,
 use flequit_infrastructure_automerge::infrastructure::signing_roots::read_signing_roots;
 use flequit_infrastructure_automerge::infrastructure::task_projects::member::read_members;
 use flequit_infrastructure_automerge::signatures::{
-    ChangeHash, KeyId, KeyList, KeyRole, SignedDocumentId,
+    ChangeHash, KeyEntry, KeyId, KeyList, KeyRole, SignedDocumentId,
 };
 use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_model::types::project_types::MemberRole;
@@ -1037,7 +1037,19 @@ impl InfrastructureRepositories {
         else {
             return Ok(());
         };
-        let keys = to_values(&user.signing_keys)?;
+        // 効かない項目が 1 つでもあると、サーバはまとめて断る
+        let entries: Vec<KeyEntry> = user
+            .signing_keys
+            .iter()
+            .filter_map(|entry| KeyEntry::from_json(entry).ok())
+            .collect();
+        let list = KeyList::evaluate(person.user, person.root, &entries);
+        let in_effect: Vec<String> = entries
+            .iter()
+            .filter(|entry| list.is_in_effect(entry))
+            .map(KeyEntry::to_json)
+            .collect();
+        let keys = to_values(&in_effect)?;
         let added = self
             .server_sessions
             .call(&run.identity.connection, run.store, |client, token| {

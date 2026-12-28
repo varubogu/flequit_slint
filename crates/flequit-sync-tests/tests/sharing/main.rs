@@ -540,6 +540,68 @@ async fn a_project_shared_through_a_folder_moves_to_the_server(content: ContentM
     }
 }
 
+/// サーバに登録していない人の鍵は、所有者が届ける。効かない項目が混ざっていても、その人の変更は載る
+///
+/// `sealed` は、鍵を届ける前に包みを送って断られることがある（`plans/plan.md` 5.6）
+#[tokio::test(flavor = "multi_thread")]
+async fn changes_of_someone_without_an_account_move_along() {
+    let server = Server::start(ContentMode::Readable).await;
+    let ann = registered(&server, "Ann", "ann@example.com").await;
+    let bob = Device::of("Bob", "bob@example.com")
+        .await
+        .named("Bob")
+        .await;
+    bob.set_up_signing().await;
+    let bob_principal = calendars::principal_of(&bob).await;
+    let web = SecretKey::generate();
+    let web_key = KeyEntry::add(
+        bob_principal.user,
+        KeyRole::Server,
+        web.public_key(),
+        &calendars::device_key(&bob),
+    );
+    let sneaked_in = SecretKey::generate().public_key();
+    let by_web = KeyEntry::add(bob_principal.user, KeyRole::Device, sneaked_in, &web);
+    let users = &bob.repositories.users;
+    let id = bob_principal.user;
+    let mut user = users.find_by_id(&id).await.unwrap().unwrap();
+    user.signing_keys
+        .extend([web_key.to_json(), by_web.to_json()]);
+    users.save(&user, &id, &chrono::Utc::now()).await.unwrap();
+
+    let project = ann.own_project().await.id;
+    let folder = tempfile::TempDir::new().unwrap();
+    let shared = sharing::SharedFolder {
+        project_id: project,
+        folder: folder.path().into(),
+    };
+    let code = sharing::share_project(&ann.repositories, &project, folder.path())
+        .await
+        .unwrap();
+    sharing::join_with_invite(&bob.repositories, &code, folder.path())
+        .await
+        .unwrap();
+    sharing::approve_member(&ann.repositories, &shared, &id, MemberRole::Editor)
+        .await
+        .unwrap();
+    let sync = async |device: &Device| {
+        sharing::sync_shared(&device.repositories, &shared)
+            .await
+            .unwrap();
+    };
+    sync(&bob).await;
+    bob.rename(&project, "Bob in the folder").await;
+    sync(&bob).await;
+    sync(&ann).await;
+    assert_eq!(name_of(&ann, &project).await, "Bob in the folder");
+
+    ann.put_on_server(&project, true).await;
+    assert_eq!(ann.sync().await.unwrap().refused, None);
+    let on_server = server.store.key_entries(&bob_principal).await.unwrap();
+    assert!(on_server.contains(&web_key));
+    assert!(!on_server.contains(&by_web));
+}
+
 /// ほかの人が勝手に作った置き場には、何も送らない
 async fn a_space_made_by_a_stranger_gets_nothing(content: ContentMode) {
     let server = Server::start(content).await;
