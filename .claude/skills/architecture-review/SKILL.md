@@ -28,6 +28,8 @@ Checks:
 - `flequit-core` must not depend on any infrastructure crate.
 - `flequit-web-api` (types shared by the browser and the server) depends only on
   `flequit-model`.
+- `flequit-infrastructure-web` (the browser's storage) uses no database, Automerge or
+  other `flequit-infrastructure*`; core, UI and the app never depend on it.
 - No crate depends on something later in the chain.
 - Run `./scripts/check-crate-deps.sh` and `cargo tree -p <crate>` to confirm.
 
