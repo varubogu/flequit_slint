@@ -27,7 +27,7 @@ use flequit_core::ports::server_sync::{
 };
 use flequit_core::ports::signing::SecretStore;
 use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
-use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyEntryOp, KeyId, SignedDocumentId};
+use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyId, SignedDocumentId};
 use flequit_model::types::id_types::{DeviceId, ProjectId, UserId};
 use flequit_model::types::project_types::MemberRole;
 use flequit_sync::api::{
@@ -488,18 +488,7 @@ impl ServerSyncPort for InfrastructureRepositories {
         Ok(entries
             .iter()
             .filter_map(|entry| KeyEntry::from_json(entry).ok())
-            .filter(|entry| {
-                let is_known = match &entry.op {
-                    KeyEntryOp::Add { public_key, .. } => list.key(&public_key.key_id()).is_some(),
-                    KeyEntryOp::Revoke { key, .. } => list.key(key).is_some(),
-                    KeyEntryOp::Receive { .. } => true,
-                };
-                entry.user == identity.user_id
-                    && is_known
-                    && list
-                        .key(&entry.by)
-                        .is_some_and(|by| entry.verify(&by.public_key))
-            })
+            .filter(|entry| list.is_in_effect(entry))
             .map(|entry| entry.to_json())
             .collect())
     }

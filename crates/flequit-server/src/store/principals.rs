@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyEntryOp, KeyId, KeyList, KeyRole};
+use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyEntryOp, KeyId, KeyList};
 use flequit_model::types::id_types::UserId;
 use flequit_sync::Principal;
 use sea_orm::sea_query::Expr;
@@ -82,7 +82,8 @@ pub(super) async fn insert_key_entries(
                 "a key entry is approved by a revoked key".into(),
             ));
         }
-        if !is_in_effect(&list, entry) {
+        // サーバへ委ねた鍵が承認したものも、ここで断る
+        if !list.is_in_effect(entry) {
             return Err(StoreError::Invalid(
                 "a key entry is not approved by a valid key".into(),
             ));
@@ -115,23 +116,6 @@ pub(super) async fn insert_key_entries(
         }
     }
     Ok(added.len())
-}
-
-/// 項目が `list` の中で効いているか: 同じ人のもので、有効な鍵が承認していて、起点を騙っていない
-fn is_in_effect(list: &KeyList, entry: &KeyEntry) -> bool {
-    let approved = list
-        .key(&entry.by)
-        .is_some_and(|approver| entry.user == list.user && entry.verify(&approver.public_key));
-    let target = match &entry.op {
-        KeyEntryOp::Add { public_key, role } => list
-            .key(&public_key.key_id())
-            .is_some_and(|key| key.role == *role),
-        KeyEntryOp::Revoke { key, .. } => *key != list.root && list.key(key).is_some(),
-        KeyEntryOp::Receive { .. } => list
-            .key(&entry.by)
-            .is_some_and(|key| key.role != KeyRole::Server),
-    };
-    approved && target
 }
 
 /// この人についての書き込みを、トランザクションが終わるまで独り占めする（`lock_space` と同じやり方）。
