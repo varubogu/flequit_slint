@@ -18,9 +18,9 @@ use flequit_ui::bindings::{
     AccountUserItem, AccountUserKind, Actions, AddTargetItem, AddTargetProjectItem, AncestorItem,
     AppState, AppWindow, BookmarkedTagItem, CalendarBlock, CalendarChip, CalendarFeedItem,
     CalendarFeedProblem, Capabilities, ColorOption, DeviceKeyItem, DueButtonSetting, DueFilterItem,
-    EditorKind, FailedSyncChangeItem, FilterHighlight, FilterKind, FolderUserItem, GanttRow,
-    GanttRowKind, GanttSpan, HabitCell, HabitMark, HabitRow, Layout, MemberItem, MemberRequestItem,
-    PendingDeviceItem, ProjectItem, QuarantineItem, QueryEdit, RecurrenceEnd,
+    EditorKind, EditorState, FailedSyncChangeItem, FilterHighlight, FilterKind, FolderUserItem,
+    GanttRow, GanttRowKind, GanttSpan, HabitCell, HabitMark, HabitRow, Layout, MemberItem,
+    MemberRequestItem, PendingDeviceItem, ProjectItem, QuarantineItem, QueryEdit, RecurrenceEnd,
     RecurrenceMonthlyMode, RecurrencePresetSetting, RecurrenceState, RecurrenceUnit,
     RecurrenceWeekOfMonth, ReminderItem, ReminderPresetSetting, ReminderUnit, ScheduleDay,
     ScheduleEdge, ScheduleScale, SearchSuggestion, SearchSuggestionKind, ServerCalendarItem,
@@ -5336,6 +5336,248 @@ fn a_busy_button_ignores_the_keyboard() {
     settle();
     press_key(&window, ' ');
     assert_eq!(*asked.borrow(), 4, "the button kept the keyboard");
+}
+
+/// Opens or closes one dialog, with the content it needs.
+type SetDialogOpen = fn(&AppWindow, bool);
+
+/// Every dialog, with a control that leads out of it.
+const DIALOGS: [(&str, SetDialogOpen, &str); 4] = [
+    (
+        "settings",
+        |window, open| window.global::<SettingsState>().set_open(open),
+        "Close settings",
+    ),
+    (
+        "project editor",
+        |window, open| {
+            let state = window.global::<AppState>();
+            state.set_editor(EditorState {
+                kind: EditorKind::Project,
+                name: "My Tasks".into(),
+                ..Default::default()
+            });
+            state.set_editor_open(open);
+        },
+        "Cancel",
+    ),
+    (
+        "tag manager",
+        |window, open| window.global::<AppState>().set_tag_manager_open(open),
+        "Close",
+    ),
+    (
+        "repeat editor",
+        |window, open| {
+            let state = window.global::<AppState>();
+            state.set_recurrence(recurrence_state("t1"));
+            state.set_recurrence_open(open);
+        },
+        "Cancel",
+    ),
+];
+
+/// What the error strip and the task list reported.
+#[derive(Default)]
+struct ErrorCalls {
+    retried: RefCell<u32>,
+    dismissed: RefCell<u32>,
+    moved: Rc<RefCell<Vec<i32>>>,
+}
+
+/// An active window with a selected task, whose error goes away when it is
+/// dismissed or retried.
+fn window_for_errors(width: f32, height: f32) -> (AppWindow, Rc<ErrorCalls>) {
+    let window = window_with_content();
+    resize(&window, width, height);
+    window
+        .window()
+        .dispatch_event(slint::platform::WindowEvent::WindowActiveChanged(true));
+    window
+        .global::<AppState>()
+        .set_selected_task_id("t1".into());
+    let calls = Rc::new(ErrorCalls::default());
+    let actions = window.global::<Actions>();
+    let (weak, seen) = (window.as_weak(), Rc::clone(&calls));
+    actions.on_dismiss_error(move || {
+        *seen.dismissed.borrow_mut() += 1;
+        let window = weak.unwrap();
+        window.global::<AppState>().set_error_message("".into());
+    });
+    let (weak, seen) = (window.as_weak(), Rc::clone(&calls));
+    actions.on_retry_last_action(move || {
+        *seen.retried.borrow_mut() += 1;
+        let window = weak.unwrap();
+        window.global::<AppState>().set_error_message("".into());
+    });
+    let seen = Rc::clone(&calls);
+    actions.on_move_task_selection(move |delta| seen.moved.borrow_mut().push(delta));
+    (window, calls)
+}
+
+fn raise_retryable_error(window: &AppWindow) {
+    let state = window.global::<AppState>();
+    state.set_error_retryable(true);
+    state.set_error_message("Something went wrong".into());
+    settle();
+    settle();
+}
+
+fn error_banner_count(window: &AppWindow) -> usize {
+    ElementHandle::find_by_element_type_name(window, "ErrorBanner").count()
+}
+
+/// The strip and the way out of the dialog both fit the window, from the
+/// smallest one to both sides of every breakpoint.
+fn an_error_over_a_dialog_is_operable_at_every_width() {
+    for (width, height) in [
+        (320.0, 480.0),
+        (599.0, 800.0),
+        (600.0, 800.0),
+        (1023.0, 800.0),
+        (1024.0, 800.0),
+    ] {
+        for (name, set_open, way_out) in DIALOGS {
+            let place = format!("{name} at {width}");
+            let (window, calls) = window_for_errors(width, height);
+            set_open(&window, true);
+            settle();
+            assert_eq!(error_banner_count(&window), 0, "{place}");
+
+            raise_retryable_error(&window);
+            assert_eq!(error_banner_count(&window), 1, "{place}");
+            let banner = ElementHandle::find_by_element_type_name(&window, "ErrorBanner")
+                .next()
+                .unwrap();
+            let (origin, size) = (banner.absolute_position(), banner.size());
+            assert!(
+                origin.x >= 0.0
+                    && origin.y >= 0.0
+                    && origin.x + size.width <= width
+                    && size.height > 0.0,
+                "the error does not fit: {place}, {origin:?} {size:?}"
+            );
+            let exit = ElementHandle::find_by_accessible_label(&window, way_out)
+                .next()
+                .unwrap_or_else(|| panic!("{way_out:?} is missing: {place}"));
+            let (exit_origin, exit_size) = (exit.absolute_position(), exit.size());
+            assert!(
+                exit_origin.y >= origin.y + size.height
+                    && exit_origin.y + exit_size.height <= height,
+                "{way_out:?} is covered or pushed out: {place}, {exit_origin:?}"
+            );
+
+            assert!(click(&window, "Retry"), "{place}");
+            assert_eq!(*calls.retried.borrow(), 1, "Retry is covered: {place}");
+
+            // An error still there when the dialog closes moves to the content.
+            raise_retryable_error(&window);
+            set_open(&window, false);
+            settle();
+            assert_eq!(error_banner_count(&window), 1, "{place}");
+            assert!(click(&window, "Dismiss the error"), "{place}");
+            assert_eq!(*calls.dismissed.borrow(), 1, "{place}");
+        }
+    }
+}
+
+/// Tabs until `done`, probing with Down on the way: every dialog ignores it,
+/// and the task list behind them does not.
+fn tab_until(window: &AppWindow, key: char, done: impl Fn() -> bool) -> bool {
+    for _ in 0..80 {
+        press_key(window, key);
+        press_key(window, slint::platform::Key::DownArrow.into());
+        press_key(window, ' ');
+        if done() {
+            return true;
+        }
+    }
+    false
+}
+
+/// Escape only dismisses the error, so "Retry" has to be within reach of Tab,
+/// and using it must not leave the window without a focused control.
+fn an_error_can_be_handled_with_the_keyboard() {
+    // Shift+Tab reaches the end of the strip from the start of the dialog, and
+    // Tab its start from the end of the dialog.
+    let back = char::from(slint::platform::Key::Backtab);
+    for (name, set_open, _) in DIALOGS {
+        let (window, calls) = window_for_errors(1200.0, 800.0);
+        set_open(&window, true);
+        // Dialogs take the focus by a timer.
+        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(1));
+        raise_retryable_error(&window);
+        assert!(
+            !focus_escapes_while_tabbing(&window, &calls.moved),
+            "the focus left the {name} while the error was shown"
+        );
+        window.global::<AppState>().set_error_message("".into());
+        settle();
+        assert!(
+            !focus_escapes_while_tabbing(&window, &calls.moved),
+            "the focus left the {name} after the error went"
+        );
+    }
+
+    // The tag manager writes while it stays open, so there is something to retry.
+    for (key, retried, dismissed) in [('\t', 1, 0), (back, 0, 1)] {
+        let (window, calls) = window_for_errors(1200.0, 800.0);
+        window.global::<AppState>().set_tag_manager_open(true);
+        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(1));
+        raise_retryable_error(&window);
+        assert!(
+            tab_until(&window, key, || error_banner_count(&window) == 0),
+            "the strip is out of reach of {key:?}"
+        );
+        assert_eq!(
+            (*calls.retried.borrow(), *calls.dismissed.borrow()),
+            (retried, dismissed)
+        );
+        assert!(calls.moved.borrow().is_empty());
+        // The button went with the error; Escape still reaches the dialog.
+        settle();
+        press_key(&window, slint::platform::Key::Escape.into());
+        assert!(!window.global::<AppState>().get_tag_manager_open());
+    }
+
+    // Escape on the strip's own button, with the settings over another dialog:
+    // the focus returns to the settings, not to what they cover.
+    let (window, calls) = window_for_errors(1200.0, 800.0);
+    let weak = window.as_weak();
+    window.global::<Actions>().on_close_settings(move || {
+        let window = weak.unwrap();
+        window.global::<SettingsState>().set_open(false);
+    });
+    window.global::<AppState>().set_tag_manager_open(true);
+    settle();
+    window.global::<SettingsState>().set_open(true);
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(1));
+    raise_retryable_error(&window);
+    // From the settings' first control over their start to "Dismiss the error".
+    press_key(&window, back);
+    press_key(&window, back);
+    press_key(&window, slint::platform::Key::Escape.into());
+    settle();
+    assert_eq!(*calls.dismissed.borrow(), 1);
+    assert!(window.global::<SettingsState>().get_open());
+    press_key(&window, '\t');
+    press_key(&window, ' ');
+    assert!(
+        !window.global::<SettingsState>().get_open(),
+        "the focus is not at the start of the settings"
+    );
+
+    // Without a dialog the strip is an ordinary stop, and the shortcuts work
+    // after it is gone.
+    let (window, calls) = window_for_errors(1200.0, 800.0);
+    raise_retryable_error(&window);
+    let on_strip = || error_banner_count(&window) == 0;
+    assert!(tab_until(&window, '\t', on_strip));
+    assert_eq!(*calls.retried.borrow(), 1);
+    let before = window.global::<AppState>().get_focus_search_request();
+    press_key(&window, slint::platform::Key::F6.into());
+    press_key(&window, slint::platform::Key::F6.into());
+    assert!(window.global::<AppState>().get_focus_search_request() > before);
 }
 
 /// Out of reach of the server, the page says so and offers to try at once.

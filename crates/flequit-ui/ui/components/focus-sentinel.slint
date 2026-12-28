@@ -14,6 +14,10 @@
 // sentinel it lands on does not fire `wrapped` again; the next Tab continues
 // from that end into the dialog's own controls.
 //
+// While the error strip is shown above the dialog, its buttons join the round.
+// The strip follows the dialogs in `main.slint`, so `tail` is disabled to let
+// Tab walk on into it, and `head` hands over to `error-tail`, the strip's end.
+//
 // The element carries no size and no touch area, so it is invisible to the
 // pointer and to the layout.
 export component FocusSentinel inherits FocusScope {

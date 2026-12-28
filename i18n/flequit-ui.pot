@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-12-28 11:49+0000\n"
+"POT-Creation-Date: 2026-12-28 16:26+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -102,7 +102,6 @@ msgctxt "DateTimePicker"
 msgid "Not set"
 msgstr ""
 
-#: crates/flequit-ui/ui/components/error-banner.slint
 #: crates/flequit-ui/ui/components/error-banner.slint
 msgctxt "ErrorBanner"
 msgid "Retry"

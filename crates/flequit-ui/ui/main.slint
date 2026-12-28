@@ -22,6 +22,7 @@ import { TaskListView } from "views/task-list/task-list.slint";
 import { TaskDetailView } from "views/task-detail/task-detail.slint";
 import { RecurrenceEditor } from "views/task-detail/recurrence-editor.slint";
 import { ErrorBanner } from "components/error-banner.slint";
+import { FocusSentinel } from "components/focus-sentinel.slint";
 import { OfflineNotice } from "components/offline-notice.slint";
 import { IconButton } from "components/icon-button.slint";
 import { IconName } from "components/icon.slint";
@@ -109,6 +110,21 @@ export component AppWindow inherits Window {
     private property <length> error-strip-height: 0px;
     private property <length> covering-error-height:
         AppState.has-error && root.shell-covered ? root.error-strip-height : 0px;
+    private property <bool> error-over-dialog: AppState.has-error && root.dialog-open;
+    // The settings can be opened over another dialog, which must not take the
+    // focus then.
+    private property <int> settings-focus-request: 0;
+    private property <int> dialog-focus-request: 0;
+
+    function focus-below-error() {
+        if (SettingsState.open) {
+            root.settings-focus-request += 1;
+        } else if (root.dialog-open) {
+            root.dialog-focus-request += 1;
+        } else {
+            shortcut-scope.focus();
+        }
+    }
 
     function focus-search() {
         root.keyboard-pane = 0;
@@ -216,8 +232,6 @@ export component AppWindow inherits Window {
         enabled: !AppState.loading;
         activated => {
             if (AppState.has-error && root.shell-covered) {
-                // The strip is outside the dialog's focus trap, so this is how
-                // the keyboard dismisses it.
                 Actions.dismiss-error();
             } else if (SettingsState.open) {
                 Actions.close-settings();
@@ -303,6 +317,7 @@ export component AppWindow inherits Window {
                         can-retry: AppState.error-retryable;
                         dismissed => { Actions.dismiss-error(); }
                         retried => { Actions.retry-last-action(); }
+                        focus-released => { root.focus-below-error(); }
                     }
                 }
             }
@@ -379,23 +394,35 @@ export component AppWindow inherits Window {
     // Above the sidebar overlay: it can be opened from there.
     // Every dialog starts below the error strip, so an error hides none of it.
     if AppState.editor-open: ItemEditor {
+        error-shown: root.error-over-dialog;
+        focus-request: root.dialog-focus-request;
+        tabbed-before-start => { error-tail.focus(); }
         y: root.covering-error-height;
         height: root.height - self.y;
     }
 
     if AppState.tag-manager-open: TagManager {
+        error-shown: root.error-over-dialog;
+        focus-request: root.dialog-focus-request;
+        tabbed-before-start => { error-tail.focus(); }
         y: root.covering-error-height;
         height: root.height - self.y;
     }
 
     // --- Repeat schedule editor ---
     if AppState.recurrence-open: RecurrenceEditor {
+        error-shown: root.error-over-dialog;
+        focus-request: root.dialog-focus-request;
+        tabbed-before-start => { error-tail.focus(); }
         y: root.covering-error-height;
         height: root.height - self.y;
     }
 
     // --- Settings modal ---
     if SettingsState.open: SettingsDialog {
+        error-shown: root.error-over-dialog;
+        focus-request: root.settings-focus-request;
+        tabbed-before-start => { error-tail.focus(); }
         pushed-down: root.covering-error-height;
         y: root.covering-error-height;
         height: root.height - self.y;
@@ -422,7 +449,15 @@ export component AppWindow inherits Window {
             can-retry: AppState.error-retryable;
             dismissed => { Actions.dismiss-error(); }
             retried => { Actions.retry-last-action(); }
+            focus-released => { root.focus-below-error(); }
         }
+    }
+
+    // Closes the Tab round of a dialog and the strip above it; see FocusSentinel.
+    // Outside the strip so that the dialogs can reach it.
+    error-tail := FocusSentinel {
+        enabled: root.error-over-dialog;
+        wrapped => { root.focus-below-error(); }
     }
 
     // --- Loading veil ---

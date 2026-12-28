@@ -11,6 +11,14 @@ import { IconName } from "../../components/icon.slint";
 import { FocusSentinel } from "../../components/focus-sentinel.slint";
 
 export component TagManager inherits Rectangle {
+    // The error strip above the dialog is part of the Tab round; see
+    // FocusSentinel.
+    in property <bool> error-shown;
+    // Counts up when the focus comes back from the strip.
+    in property <int> focus-request;
+    changed focus-request => { head.focus(); }
+    callback tabbed-before-start();
+
     // Opened on one tag (see `AppState.tag-manager-start`), the manager has no
     // list to go back to: leaving that tag's editor closes it.
     property <TagManagerStart> opened-on: TagManagerStart.list;
@@ -92,7 +100,13 @@ export component TagManager inherits Rectangle {
 
         // Keeps Tab inside the dialog; see FocusSentinel.
         head := FocusSentinel {
-            wrapped => { tail.focus(); }
+            wrapped => {
+                if (root.error-shown) {
+                    root.tabbed-before-start();
+                } else {
+                    tail.focus();
+                }
+            }
         }
 
         VerticalLayout {
@@ -283,6 +297,7 @@ export component TagManager inherits Rectangle {
         }
 
         tail := FocusSentinel {
+            enabled: !root.error-shown;
             wrapped => { head.focus(); }
         }
     }
