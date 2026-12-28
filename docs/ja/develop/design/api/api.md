@@ -1,6 +1,6 @@
 # Web API 設計書
 
-Flequit の同期サーバ（認証、②の結び付け、端末の承認、置き場と荷の送受信、共有、読めない方式の鍵の受け渡し、方式の変更まで実装済み。更新の通知と予定表の配信も実装済み）の API の一覧。同期の仕組みは [`../data/server-sync.md`](../data/server-sync.md)。
+Flequit の同期サーバ（認証、②の結び付け、端末の承認、置き場と荷の送受信、共有、読めない方式の鍵の受け渡し、方式の変更まで実装済み。更新の通知、予定表の配信、ブラウザのための読み書きも実装済み）の API の一覧。同期の仕組みは [`../data/server-sync.md`](../data/server-sync.md)。
 
 ## 1. 基本設計
 
@@ -106,7 +106,25 @@ Web ではリフレッシュトークンを `HttpOnly` のクッキーで受け�
 `GET /v1/sync/events`（Server-Sent Events）。イベントは `changed` だけで、中身は無い。
 詳しくは [`../data/server-events.md`](../data/server-events.md)。
 
-Web のための API（`/v1/web/…`）は設計（[`../data/web-app.md`](../data/web-app.md)）に従い、実装するときにここへ足す。
+### ブラウザのための読み書き
+
+設定 `web = true` のときだけある（無ければ `404`）。`sealed` のサーバでは `SYNC_005`。型は `flequit-web-api`、仕組みは
+[`../data/web-app.md`](../data/web-app.md)「読み書き」。
+
+| エンドポイント | 説明 | 主リクエスト | 主レスポンス |
+| --- | --- | --- | --- |
+| `POST /v1/web/key` | サーバが代わりに署名する鍵。無いか失効していれば作る | - | `public_key`, `is_approved`（鍵の一覧で認められているか） |
+| `GET /v1/web/documents` | 読める文書の一覧 | - | `documents[{ document: { kind, id }, version }]`, `is_preparing`（組み立てている途中の文書がある。聞き直す）, `has_unreadable` |
+| `GET /v1/web/projects/{id}` | プロジェクトの中身。ゴミ箱のものも含む | - | `version`, `contents` |
+| `GET /v1/web/profiles/{user_id}` | 自分か、共有相手のプロフィール。鍵の一覧は除く | - | 同上 |
+| `GET /v1/web/preferences` | 自分の個人設定（タグのピン留め） | - | 同上 |
+| `POST /v1/web/writes` | 1 回の操作での変更。全部入るか、全部入らない | `id`（操作ごとの一度きりの ID）, `writes[{ base, kind, … }]`（`base` は元にした版。16 MiB まで） | `versions[]`（書いた後の版。`writes` と同じ順） |
+
+- `kind` は `project`（`project_id`, `edits[{ op, value }]`）・`profile`（`user`）・`preferences`（`edits`）のどれか。同じ文書は
+  1 つの要求に 1 度だけ
+- 版は中を見ずに、同じかどうかだけを比べる。`versions` は `base` にその変更だけを足した時点で、ほかの人が書いた分は
+  入っていない。続けて書くときの `base` に使い、一覧の版と違えば取り直す
+- 組み立てが 10 秒で終わらなければ `GENERAL_006`（`Retry-After: 5`）。一覧だけは `is_preparing` を付けて返す
 
 ## 4. エラー処理
 
@@ -119,6 +137,7 @@ Web のための API（`/v1/web/…`）は設計（[`../data/web-app.md`](../dat
 | 認証 | `AUTH_003` | リフレッシュトークンの再使用を検知（セッションを失効） |
 | 認証 | `AUTH_004` | 端末が承認されていない |
 | 認証 | `AUTH_005` | メールアドレス・アカウント・②が、すでに別のものと結び付いている |
+| 認証 | `AUTH_006` | サーバに署名を委ねていないか、委ねるのをやめた |
 | 同期 | `SYNC_001` | 記録の連番が続かない（足りない荷から送り直す） |
 | 同期 | `SYNC_002` | 同じ連番に違う記録がある |
 | 同期 | `SYNC_003` | 署名か鍵が無効 |
@@ -128,6 +147,7 @@ Web のための API（`/v1/web/…`）は設計（[`../data/web-app.md`](../dat
 | 同期 | `SYNC_007` | アクセスの一覧が古い（取り込んで作り直す） |
 | 同期 | `SYNC_008` | 同期の形式の版が合わない |
 | 同期 | `SYNC_009` | 保存量の上限を超えた |
+| 同期 | `SYNC_010` | ブラウザの見ていた版をサーバが知らない（取り直してからやり直す） |
 | 一般 | `GENERAL_001` | サーバーエラー |
 | 一般 | `GENERAL_002` | 無効なリクエスト |
 | 一般 | `GENERAL_003` | 無いか、読む権限が無い |

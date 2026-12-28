@@ -41,10 +41,11 @@ flequit-platform (横断: flequit-types のみに依存)
 | `flequit-infrastructure-*` | `flequit-repository`, `flequit-model`, `flequit-types`, `flequit-platform` |
 | `flequit-infrastructure-remote` | `flequit-sync` |
 | `flequit-sync` | `flequit-infrastructure-automerge`, `flequit-model`, `flequit-types` |
-| `flequit-server` | `flequit-sync`, `flequit-infrastructure-automerge`, `flequit-query`, `flequit-model`, `flequit-types` |
+| `flequit-server` | `flequit-sync`, `flequit-web-api`, `flequit-infrastructure-automerge`, `flequit-query`, `flequit-model`, `flequit-types` |
 | `flequit-core` | `flequit-repository`, `flequit-query`, `flequit-model`, `flequit-types` |
 | `flequit-repository` | `flequit-model`, `flequit-types` |
 | `flequit-query` | `flequit-model` |
+| `flequit-web-api` | `flequit-model` |
 | `flequit-model` | `flequit-types` |
 | `flequit-platform` | `flequit-types` |
 

@@ -258,3 +258,24 @@ entity!(assembled_document, "assembled_documents", {
     seq: i64,
     body: Vec<u8>,
 });
+
+entity!(web_key, "web_keys", {
+    #[sea_orm(primary_key, auto_increment = false)]
+    user_id: Uuid,
+    #[sea_orm(primary_key, auto_increment = false)]
+    root: Vec<u8>,
+    secret: Vec<u8>,
+    created_at: i64,
+});
+
+entity!(web_write, "web_writes", {
+    #[sea_orm(primary_key, auto_increment = false)]
+    user_id: Uuid,
+    #[sea_orm(primary_key, auto_increment = false)]
+    root: Vec<u8>,
+    #[sea_orm(primary_key, auto_increment = false)]
+    id: Uuid,
+    digest: Vec<u8>,
+    changes: String,
+    created_at: i64,
+});

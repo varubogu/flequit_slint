@@ -5,6 +5,7 @@ mod changing_modes;
 #[path = "../two_devices/support.rs"]
 #[allow(dead_code)]
 mod support;
+mod web;
 
 use flequit_core::facades::project_sharing_facades as sharing;
 use flequit_core::facades::server_sharing_facades::{self as server_sharing, ServerSharedProject};

@@ -961,25 +961,32 @@ async fn load_project(document: &Document) -> Result<Option<Project>, Repository
 
 /// ドキュメント直下にプロジェクト基本情報を 1 つの変更で書く。変わった値だけが書かれる
 async fn save_project(document: &Document, project: &Project) -> Result<(), RepositoryError> {
-    fn json<T: serde::Serialize>(value: &T) -> Result<serde_json::Value, RepositoryError> {
-        serde_json::to_value(value).map_err(|e| RepositoryError::SerializationError(e.to_string()))
-    }
-    let fields = [
-        ("id", json(&project.id.to_string())?),
+    let fields =
+        project_fields(project).map_err(|e| RepositoryError::SerializationError(e.to_string()))?;
+    document.save_root_fields(&fields).await?;
+    Ok(())
+}
+
+/// ドキュメント直下に置く、プロジェクトの基本情報
+pub(crate) fn project_fields(
+    project: &Project,
+) -> Result<[(&'static str, serde_json::Value); 12], serde_json::Error> {
+    use serde_json::to_value as json;
+
+    Ok([
+        ("id", json(project.id.to_string())?),
         ("name", json(&project.name)?),
         ("description", json(&project.description)?),
         ("color", json(&project.color)?),
-        ("order_index", json(&project.order_index)?),
-        ("is_archived", json(&project.is_archived)?),
+        ("order_index", json(project.order_index)?),
+        ("is_archived", json(project.is_archived)?),
         ("status", json(&project.status)?),
-        ("owner_id", json(&project.owner_id)?),
-        ("created_at", json(&project.created_at)?),
-        ("updated_at", json(&project.updated_at)?),
-        ("updated_by", json(&project.updated_by)?),
-        ("deleted", json(&project.deleted)?),
-    ];
-    document.save_root_fields(&fields).await?;
-    Ok(())
+        ("owner_id", json(project.owner_id)?),
+        ("created_at", json(project.created_at)?),
+        ("updated_at", json(project.updated_at)?),
+        ("updated_by", json(project.updated_by)?),
+        ("deleted", json(project.deleted)?),
+    ])
 }
 
 /// 削除済みなら復元して真を返す

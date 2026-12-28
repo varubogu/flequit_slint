@@ -137,9 +137,8 @@ async fn serve(
 ) -> JoinHandle<()> {
     let url = Url::parse(url).unwrap();
     store.set_content_target(content).await.unwrap();
-    let router = http::router(store, url, LoginSettings::passwords(Registration::Open))
-        .await
-        .unwrap();
+    let login = LoginSettings::passwords(Registration::Open);
+    let router = http::router(store, url, login, true).await.unwrap();
     let tampering = tampering.clone();
     let router = router.layer(middleware::from_fn(move |request, next| {
         tampering.clone().pass(request, next)

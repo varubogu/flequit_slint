@@ -26,6 +26,7 @@ flequit-model.workspace = true
 flequit-query.workspace = true
 flequit-infrastructure-automerge.workspace = true
 flequit-sync.workspace = true
+flequit-web-api.workspace = true
 
 # These crates share dependencies with the app. Their versions and features are
 # picked so that they switch nothing on there: otherwise `cargo test --workspace`

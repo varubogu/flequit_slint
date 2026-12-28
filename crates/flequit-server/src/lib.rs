@@ -4,6 +4,7 @@
 //! - [`http`][]: API とログイン画面
 //! - [`documents`][]: 荷から組み立てた文書
 //! - [`calendar`][]: 予定表の配信
+//! - [`web`][]: ブラウザからの読み書き
 //! - [`providers`][]: 外部の ID プロバイダ
 //! - [`passkeys`][]: パスキーの応答の確認
 //! - [`config`][]: 設定ファイル
@@ -19,3 +20,4 @@ mod password;
 pub mod providers;
 mod secret;
 pub mod store;
+pub mod web;

@@ -34,6 +34,7 @@ pub struct SpaceVersion {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct VisibleSpace {
     pub version: SpaceVersion,
+    pub owner: Principal,
     /// 今の一覧が、その人自身の端末鍵で署名されている。ほかの人が勝手に載せたり所有者にしたりしたのではない
     pub is_own: bool,
 }
@@ -84,6 +85,7 @@ impl Store {
                     .is_some_and(|key| key.role == KeyRole::Device && list.verify(&key.public_key));
             spaces.push(VisibleSpace {
                 version: version(&row)?,
+                owner: list.access.owner,
                 is_own,
             });
         }

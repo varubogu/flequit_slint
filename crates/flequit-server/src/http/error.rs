@@ -54,6 +54,15 @@ impl ApiError {
         }
     }
 
+    /// ブラウザが見ていた版を、サーバが知らない
+    pub fn unknown_version() -> Self {
+        Self::new(
+            StatusCode::CONFLICT,
+            "SYNC_010",
+            "the server does not know the version the change is based on",
+        )
+    }
+
     pub fn expired() -> Self {
         Self::new(
             StatusCode::UNAUTHORIZED,
@@ -76,6 +85,8 @@ impl From<StoreError> for ApiError {
             StoreError::BadCredentials => Self::unauthorized(),
             StoreError::TokenReused => Self::new(StatusCode::UNAUTHORIZED, "AUTH_003", message),
             StoreError::DeviceNotApproved => Self::new(StatusCode::FORBIDDEN, "AUTH_004", message),
+            StoreError::NotDelegated => Self::new(StatusCode::FORBIDDEN, "AUTH_006", message),
+            StoreError::NotAWriter => Self::new(StatusCode::FORBIDDEN, "SYNC_004", message),
             StoreError::AlreadyInUse(_) => Self::new(StatusCode::CONFLICT, "AUTH_005", message),
             StoreError::TooManyAttempts(_) => {
                 Self::new(StatusCode::TOO_MANY_REQUESTS, "GENERAL_005", message)
