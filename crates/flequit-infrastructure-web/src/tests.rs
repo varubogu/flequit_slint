@@ -18,6 +18,7 @@ use flequit_core::ports::server_sync::{
     ServerSyncReport,
 };
 use flequit_core::ports::signing::SecretStore;
+use flequit_core::ports::web_access::WebAccessPort;
 use flequit_model::models::task_projects::project::Project;
 use flequit_model::models::task_projects::tag::Tag;
 use flequit_model::models::task_projects::task::Task;
@@ -33,11 +34,13 @@ use flequit_repository::repositories::project_relation_repository_trait::Project
 use flequit_repository::repositories::project_repository_trait::ProjectRepository;
 use flequit_types::errors::repository_error::RepositoryError;
 use flequit_web_api::{
-    Contents, Document, DocumentId, DocumentSummary, DocumentVersion, Documents, Edits,
-    JoinRequest, JoinRequests, PreferencesContents, ProjectContents, ProjectEdit, WriteRequest,
-    Written,
+    ApproveBrowser, Contents, DelegatedKey, Document, DocumentId, DocumentSummary, DocumentVersion,
+    Documents, Edits, JoinRequest, JoinRequests, Login, Logins, PreferencesContents,
+    ProjectContents, ProjectEdit, WaitingBrowser as Waiting, WaitingBrowsers, WebAccess,
+    WriteRequest, Written,
 };
 use tokio::sync::{Notify, watch};
+use uuid::Uuid;
 
 use crate::memory::ProjectData;
 use crate::{Link, Status, Transport, TransportError, TransportNotices, WebIdentity};
@@ -63,6 +66,10 @@ struct Fake {
     /// 次の書き込みを、合図まで待たせる
     slow_write: RefCell<Option<Rc<Notify>>>,
     notices: Notify,
+    /// 承認を待っているブラウザ
+    browser: Cell<Option<Uuid>>,
+    /// サインアウトしたとき、それまでに届いていた要求の数
+    left_after: Cell<Option<usize>>,
 }
 
 fn version(of: u32) -> DocumentVersion {
@@ -229,6 +236,66 @@ impl Transport for Rc<Fake> {
 
     async fn decline(&self, _request: &JoinRequest) -> Result<(), TransportError> {
         self.check()
+    }
+
+    async fn web_access(&self) -> Result<WebAccess, TransportError> {
+        self.check()?;
+        let key = DelegatedKey {
+            public_key: "ab".into(),
+            is_approved: true,
+        };
+        Ok(WebAccess { key: Some(key) })
+    }
+
+    async fn waiting_browsers(&self) -> Result<WaitingBrowsers, TransportError> {
+        self.check()?;
+        let browsers = self.browser.get().into_iter().map(|id| Waiting {
+            id,
+            name: "Firefox".into(),
+            confirmation_code: "123456 123456".into(),
+            created_at: 0,
+        });
+        Ok(WaitingBrowsers {
+            browsers: browsers.collect(),
+        })
+    }
+
+    async fn approve_browser(
+        &self,
+        id: Uuid,
+        request: &ApproveBrowser,
+    ) -> Result<(), TransportError> {
+        self.check()?;
+        assert_eq!(self.browser.take(), Some(id));
+        assert_eq!(request.confirmation_code, "123456 123456");
+        Ok(())
+    }
+
+    async fn logins(&self) -> Result<Logins, TransportError> {
+        self.check()?;
+        let sessions = self.browser.get().into_iter().map(|id| Login {
+            id,
+            device_id: id,
+            device_name: "Firefox".into(),
+            is_browser: true,
+            last_used_at: 1_000,
+            is_current: false,
+        });
+        Ok(Logins {
+            sessions: sessions.collect(),
+        })
+    }
+
+    async fn end_login(&self, id: Uuid) -> Result<(), TransportError> {
+        self.check()?;
+        assert_eq!(self.browser.take(), Some(id));
+        Ok(())
+    }
+
+    async fn sign_out(&self) -> Result<(), TransportError> {
+        self.check()?;
+        self.left_after.set(Some(self.requests.borrow().len()));
+        Ok(())
     }
 
     async fn notices(&self) -> Result<FakeNotices, TransportError> {
@@ -880,6 +947,58 @@ async fn only_what_the_role_allows_is_changed() {
             .set_project_member(&page.project, &UserId::new(), editor, &page.me)
             .await;
         assert!(refused.is_err());
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_new_browser_is_approved_or_turned_away() {
+    open(nothing, async |page| {
+        let (web, to) = (&page.repositories, page.connection());
+        assert!(
+            web.waiting_browsers(&to, &NoStore)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        for approves in [true, false] {
+            page.server.browser.set(Some(Uuid::new_v4()));
+            let waiting = web.waiting_browsers(&to, &NoStore).await.unwrap();
+            let (id, code) = (&waiting[0].id, &waiting[0].confirmation_code);
+            let sessions = web.server_sessions(&to, &NoStore).await.unwrap();
+            assert_eq!(&sessions[0].id, id);
+            assert!(sessions[0].is_browser);
+            match approves {
+                true => web.approve_browser(&to, id, code, &NoStore).await.unwrap(),
+                false => web.end_server_session(&to, id, &NoStore).await.unwrap(),
+            }
+            assert_eq!(page.server.browser.get(), None);
+        }
+        assert!(
+            web.web_key(&to, &NoStore)
+                .await
+                .unwrap()
+                .unwrap()
+                .is_approved
+        );
+        assert!(web.make_web_key(&to, &NoStore).await.is_err());
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn signing_out_sends_what_is_left_first() {
+    open(nothing, async |page| {
+        let (web, to) = (&page.repositories, page.connection());
+        page.save(&task(page.project, page.me, "Pack"))
+            .await
+            .unwrap();
+        page.server.is_down.set(true);
+        assert!(web.sign_out(&to, &NoStore).await.is_err());
+        assert_eq!(page.server.left_after.get(), None);
+        page.server.is_down.set(false);
+        web.sign_out(&to, &NoStore).await.unwrap();
+        assert_eq!(page.server.left_after.get(), Some(1));
     })
     .await;
 }

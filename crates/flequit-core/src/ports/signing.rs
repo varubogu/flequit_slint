@@ -67,6 +67,13 @@ pub trait SigningPort: Send + Sync {
         public_key: &str,
     ) -> Result<String, RepositoryError>;
 
+    /// この端末の鍵で、サーバの鍵 `public_key` が代わりに署名するのを認める項目（JSON）
+    fn approve_server_key(
+        &self,
+        user_id: &UserId,
+        public_key: &str,
+    ) -> Result<String, RepositoryError>;
+
     /// 復旧鍵で、`public_key` の端末鍵の追加に署名した項目（JSON）。復旧鍵が起点と合わなければエラー
     fn approve_with_recovery(
         &self,

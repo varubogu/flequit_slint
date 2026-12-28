@@ -78,6 +78,7 @@ mod schedule;
 mod server_calendar;
 mod sidebar;
 mod sync_diagnostics;
+mod web_access;
 use crate::viewmodels::tag_editor;
 use crate::viewmodels::tag_suggestion;
 use query::{publish_search, refresh_tasks};
@@ -629,6 +630,14 @@ where
         server_calendar::bind(
             window,
             &self.state,
+            &self.repositories,
+            &self.platform,
+            &self.runtime,
+            self.settings.search_memory(window),
+            self.timezone,
+        );
+        web_access::bind(
+            window,
             &self.repositories,
             &self.platform,
             &self.runtime,

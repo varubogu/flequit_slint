@@ -24,9 +24,10 @@ use flequit_ui::bindings::{
     RecurrenceMonthlyMode, RecurrencePresetSetting, RecurrenceState, RecurrenceUnit,
     RecurrenceWeekOfMonth, ReminderItem, ReminderPresetSetting, ReminderUnit, ScheduleDay,
     ScheduleEdge, ScheduleScale, SearchSuggestion, SearchSuggestionKind, ServerCalendarItem,
-    ServerCalendarProblem, ServerContent, ServerProjectItem, SettingsCategory, SettingsState,
-    SharedProjectItem, StatusFilterItem, SubTaskItem, SyncProjectItem, TagItem, TagManagerStart,
-    TaskItem, TaskListItem, TaskPriority, TaskSort, TaskStatus, TaskView, Theme, ThemeMode,
+    ServerCalendarProblem, ServerContent, ServerLoginItem, ServerProjectItem, SettingsCategory,
+    SettingsState, SharedProjectItem, StatusFilterItem, SubTaskItem, SyncProjectItem, TagItem,
+    TagManagerStart, TaskItem, TaskListItem, TaskPriority, TaskSort, TaskStatus, TaskView, Theme,
+    ThemeMode, WebAccessState,
 };
 use i_slint_backend_testing::ElementHandle;
 use slint::{Brush, Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -3719,6 +3720,7 @@ fn the_folder_sync_controls_reach_their_handlers() {
         device_name: "Laptop".into(),
         code: "123456 654321".into(),
         on_server: false,
+        is_browser: false,
     }])));
     settings.set_device_keys(ModelRc::new(VecModel::from(vec![
         DeviceKeyItem {
@@ -3907,6 +3909,7 @@ fn the_sync_server_controls_reach_their_handlers() {
         device_name: "Laptop".into(),
         code: "123456".into(),
         on_server: true,
+        is_browser: false,
     }])));
     settle();
     scroll_settings_to(&window, "Approve Laptop");
@@ -4065,6 +4068,69 @@ fn the_calendar_link_controls_reach_their_handlers() {
     settings.set_server_content(ServerContent::Sealed);
     settle();
     assert!(!activate(&window, "Make a calendar link"));
+}
+
+/// The operator gets to sign for the user, so nothing is offered before the
+/// server was asked, and stopping asks first because it signs browsers out.
+fn the_web_access_controls_reach_their_handlers() {
+    let window = window_with_content();
+    let calls = Rc::new(RefCell::new(Vec::<String>::new()));
+    {
+        let actions = window.global::<Actions>();
+        let seen = Rc::clone(&calls);
+        actions.on_turn_on_web_access(move || seen.borrow_mut().push("on".to_string()));
+        let seen = Rc::clone(&calls);
+        actions.on_turn_off_web_access(move || seen.borrow_mut().push("off".to_string()));
+        let seen = Rc::clone(&calls);
+        actions.on_end_server_login(move |id| seen.borrow_mut().push(format!("end {id}")));
+        let seen = Rc::clone(&calls);
+        actions.on_disconnect_server(move || seen.borrow_mut().push("leave".to_string()));
+    }
+    let settings = window.global::<SettingsState>();
+    settings.set_server_url("https://sync.example/".into());
+    settings.set_selected_category(SettingsCategory::DataSync);
+    settings.set_open(true);
+    settle();
+    assert!(!activate(&window, "Allow use on the web"));
+
+    settings.set_web_access(WebAccessState::Off);
+    settle();
+    scroll_settings_to(&window, "Allow use on the web");
+    assert!(activate(&window, "Allow use on the web"));
+
+    settings.set_web_access(WebAccessState::On);
+    let login = |id: &str, name: &str, is_current: bool| ServerLoginItem {
+        id: id.into(),
+        name: name.into(),
+        is_browser: !is_current,
+        is_current,
+        last_used: "2026-12-28".into(),
+    };
+    settings.set_server_logins(ModelRc::new(VecModel::from(vec![
+        login("s1", "Desktop", true),
+        login("s2", "Firefox", false),
+    ])));
+    settle();
+    scroll_settings_to(&window, "Stop use on the web");
+    assert!(activate(&window, "Stop use on the web"));
+    settle();
+    assert_eq!(calls.borrow().len(), 1, "stopping asks first");
+    assert!(activate(&window, "Stop and sign out the browsers"));
+    settle();
+    scroll_settings_to(&window, "Sign out Firefox");
+    assert!(activate(&window, "Sign out Firefox"));
+    assert!(
+        !activate(&window, "Sign out Desktop"),
+        "this device logs out with the server's own button"
+    );
+
+    // A browser has no key to allow anything with, but it signs itself out.
+    window.global::<Capabilities>().set_server_storage(true);
+    settle();
+    assert!(!activate(&window, "Stop use on the web"));
+    scroll_settings_to(&window, "Sign out");
+    assert!(activate(&window, "Sign out"));
+    assert_eq!(*calls.borrow(), ["on", "off", "end s2", "leave"]);
 }
 
 fn the_project_sharing_controls_reach_their_handlers() {
@@ -4840,6 +4906,7 @@ fn the_shell_responds_to_user_actions() {
     the_signing_keys_reach_their_handlers();
     the_folder_sync_controls_reach_their_handlers();
     the_sync_server_controls_reach_their_handlers();
+    the_web_access_controls_reach_their_handlers();
     the_project_sharing_controls_reach_their_handlers();
     sharing_through_the_server_reaches_its_handlers();
     the_offline_notice_comes_and_goes_with_the_server();

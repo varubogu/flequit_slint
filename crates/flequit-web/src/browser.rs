@@ -5,7 +5,9 @@
 use std::cell::RefCell;
 use std::sync::Arc;
 
-use flequit_infrastructure_web::{AccessToken, BrowserTransport, WebIdentity, WebRepositories};
+use flequit_infrastructure_web::{
+    AccessToken, BrowserTransport, Login, WebIdentity, WebRepositories,
+};
 use flequit_model::types::id_types::UserId;
 use flequit_platform::SystemLogWriter;
 use flequit_platform::runtime::Handle;
@@ -27,7 +29,7 @@ pub struct Session {
 
 /// Reads everything `user` can see on `server`, and keeps exchanging changes with
 /// it from then on. `root` is the user's signing root in hex. The token stays in
-/// memory.
+/// memory; `login` gives a new one when it has expired, and signs out.
 ///
 /// Fails with the reason when the server cannot be reached or turns the token
 /// down.
@@ -38,6 +40,7 @@ pub async fn connect(
     user: String,
     root: String,
     email: String,
+    login: Login,
 ) -> Result<Session, JsError> {
     // Turns a Rust panic into a readable JS stack trace instead of the
     // "unreachable executed" the browser would otherwise show.
@@ -49,7 +52,7 @@ pub async fn connect(
         server_url: server.clone(),
         email,
     };
-    let transport = BrowserTransport::new(&server, AccessToken::new(token));
+    let transport = BrowserTransport::new(&server, AccessToken::new(token), login);
     let (repositories, link) = flequit_infrastructure_web::connect(identity, transport);
     link.load().await?;
     wasm_bindgen_futures::spawn_local(link.run());

@@ -1,4 +1,4 @@
-import { AccountUserItem, CalendarFeedItem, DeviceKeyItem, FolderUserItem, PendingDeviceItem, QuarantineItem, ServerCalendarItem, ServerContent, ServerProjectItem,
+import { AccountUserItem, CalendarFeedItem, DeviceKeyItem, FolderUserItem, PendingDeviceItem, QuarantineItem, ServerCalendarItem, ServerContent, ServerLoginItem, ServerProjectItem, WebAccessState,
          SharedProjectItem, SyncProjectItem, CustomDueFilterSetting, DateTimeFormatSetting, DueButtonSetting, FailedSyncChangeItem,
          RecurrencePresetSetting, ReminderPresetSetting, SettingsCategory } from "types.slint";
 import { ThemeMode } from "theme.slint";
@@ -126,6 +126,13 @@ export global SettingsState {
     in-out property <int> server-held;
     in-out property <int> server-sent;
     in-out property <[ServerProjectItem]> server-projects;
+
+    // --- Use on the web (docs/ja/develop/design/data/web-app.md) ---
+    in-out property <WebAccessState> web-access: WebAccessState.unavailable;
+    // Where the web page is.
+    in-out property <string> web-address;
+    in-out property <bool> web-access-busy: false;
+    in-out property <[ServerLoginItem]> server-logins;
 
     // --- Project sharing (folder-sync.md, "プロジェクトの共有") ---
     in-out property <[SharedProjectItem]> shared-projects;

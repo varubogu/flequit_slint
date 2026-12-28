@@ -76,8 +76,8 @@ pub struct Config {
     pub login: LoginSettings,
     /// 中身の方式の目標。変えると、変換してから運営者の命令で切り替える
     pub content: ContentMode,
-    /// ブラウザから使えるようにする。中身を読める方式でだけ働く
-    pub has_web: bool,
+    /// ブラウザの画面のファイルがあるフォルダ。あれば、ブラウザから使えるようにする。中身を読める方式でだけ働く
+    pub web: Option<PathBuf>,
 }
 
 #[derive(Deserialize)]
@@ -91,8 +91,7 @@ struct File {
     storage_key_file: PathBuf,
     #[serde(default = "default_content")]
     content: ContentMode,
-    #[serde(default)]
-    web: bool,
+    web: Option<PathBuf>,
     #[serde(default)]
     registration: Registration,
     #[serde(default = "default_password_login")]
@@ -236,7 +235,7 @@ impl Config {
                 providers,
             },
             content: file.content,
-            has_web: file.web,
+            web: file.web.map(|web| folder.join(web)),
         })
     }
 }
@@ -300,7 +299,7 @@ mod tests {
         assert_eq!(config.database_url, "postgres://secret");
         assert_eq!(config.login.registration, Registration::Invite);
         assert_eq!(config.content, ContentMode::Readable);
-        assert!(!config.has_web);
+        assert!(config.web.is_none());
         assert!(config.listen.ip().is_loopback());
     }
 

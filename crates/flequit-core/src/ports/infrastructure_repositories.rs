@@ -208,6 +208,7 @@ pub trait InfrastructureRepositoriesTrait:
     + crate::ports::server_calendar::ServerCalendarPort
     + crate::ports::server_sharing::ServerSharingPort
     + crate::ports::server_sync::ServerSyncPort
+    + crate::ports::web_access::WebAccessPort
     + Send
     + Sync
     + std::fmt::Debug

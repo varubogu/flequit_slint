@@ -8,15 +8,17 @@ use axum::routing::{delete, get, post};
 use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_sync::api::Done;
 use flequit_web_api::{
-    DelegatedKey, Document, DocumentId, Documents, JoinRequests, WriteRequest, Written,
+    ApproveBrowser, DelegatedKey, Document, DocumentId, Documents, JoinRequests, WaitingBrowser,
+    WaitingBrowsers, WebAccess, WriteRequest, Written,
 };
 use uuid::Uuid;
 
-use super::auth::{Approved, Writer};
+use super::auth::{Approved, Member};
 use super::error::ApiError;
 use super::members::principal;
 use super::{App, Body, Reply, reply};
 use crate::documents::DocumentError;
+use crate::store::WebKey;
 use crate::web::WebError;
 
 /// 1 回の操作の上限。大きなプロジェクトをまるごとゴミ箱へ移しても収まる
@@ -27,7 +29,10 @@ const RETRY_AFTER: Duration = Duration::from_secs(5);
 
 pub fn routes() -> Router<App> {
     Router::new()
+        .route("/v1/web/access", get(access))
         .route("/v1/web/key", post(key))
+        .route("/v1/web/browsers", get(browsers))
+        .route("/v1/web/browsers/{id}/approve", post(approve_browser))
         .route("/v1/web/documents", get(list))
         .route("/v1/web/projects/{id}", get(project))
         .route("/v1/web/profiles/{id}", get(profile))
@@ -62,22 +67,63 @@ impl From<WebError> for ApiError {
     }
 }
 
-/// 自分の代わりに署名する鍵。アプリは、これを鍵の一覧に載せて認める
-async fn key(State(App(app)): State<App>, Approved(actor): Approved) -> Reply<DelegatedKey> {
-    let key = app.store.web_key(&actor).await?;
-    reply(DelegatedKey {
+fn to_key(key: &WebKey) -> DelegatedKey {
+    DelegatedKey {
         public_key: hex::encode(key.public_key.as_bytes()),
         is_approved: key.is_approved,
+    }
+}
+
+/// Web で使うことの様子。見るだけでは鍵を作らない
+async fn access(State(App(app)): State<App>, Member { actor, .. }: Member) -> Reply<WebAccess> {
+    let key = app.store.existing_web_key(&actor).await?;
+    reply(WebAccess {
+        key: key.as_ref().map(to_key),
     })
 }
 
-async fn list(State(App(app)): State<App>, Approved(actor): Approved) -> Reply<Documents> {
+async fn browsers(
+    State(App(app)): State<App>,
+    Member { session, .. }: Member,
+) -> Reply<WaitingBrowsers> {
+    let browsers = app.store.waiting_browsers(&session).await?;
+    reply(WaitingBrowsers {
+        browsers: browsers
+            .into_iter()
+            .map(|browser| WaitingBrowser {
+                id: browser.id,
+                name: browser.name,
+                confirmation_code: browser.confirmation_code,
+                created_at: browser.created_at,
+            })
+            .collect(),
+    })
+}
+
+async fn approve_browser(
+    State(App(app)): State<App>,
+    Member { session, .. }: Member,
+    Path(id): Path<Uuid>,
+    Body(request): Body<ApproveBrowser>,
+) -> Reply<Done> {
+    app.store
+        .approve_browser(&session, id, &request.confirmation_code)
+        .await?;
+    reply(Done {})
+}
+
+/// 自分の代わりに署名する鍵。アプリは、これを鍵の一覧に載せて認める
+async fn key(State(App(app)): State<App>, Approved(actor): Approved) -> Reply<DelegatedKey> {
+    reply(to_key(&app.store.web_key(&actor).await?))
+}
+
+async fn list(State(App(app)): State<App>, Member { actor, .. }: Member) -> Reply<Documents> {
     reply(app.web.list(&actor).await?)
 }
 
 async fn project(
     State(App(app)): State<App>,
-    Approved(actor): Approved,
+    Member { actor, .. }: Member,
     Path(id): Path<Uuid>,
 ) -> Reply<Document> {
     reply(
@@ -89,7 +135,7 @@ async fn project(
 
 async fn profile(
     State(App(app)): State<App>,
-    Approved(actor): Approved,
+    Member { actor, .. }: Member,
     Path(id): Path<Uuid>,
 ) -> Reply<Document> {
     reply(
@@ -99,7 +145,7 @@ async fn profile(
     )
 }
 
-async fn preferences(State(App(app)): State<App>, Approved(actor): Approved) -> Reply<Document> {
+async fn preferences(State(App(app)): State<App>, Member { actor, .. }: Member) -> Reply<Document> {
     reply(
         app.web
             .read(&actor, DocumentId::Preferences(actor.user))
@@ -107,15 +153,19 @@ async fn preferences(State(App(app)): State<App>, Approved(actor): Approved) -> 
     )
 }
 
-async fn requests(State(App(app)): State<App>, Approved(actor): Approved) -> Reply<JoinRequests> {
+async fn requests(
+    State(App(app)): State<App>,
+    Member { actor, .. }: Member,
+) -> Reply<JoinRequests> {
     reply(app.web.join_requests(&actor).await?)
 }
 
 async fn decline(
     State(App(app)): State<App>,
-    Writer { actor, store }: Writer,
+    Member { actor, session }: Member,
     Path((id, user, root)): Path<(Uuid, Uuid, String)>,
 ) -> Reply<Done> {
+    let store = app.store.acting_in(session.id);
     let requester = principal(user, &root)?;
     app.web
         .decline(&store, &actor, ProjectId(id), &requester)
@@ -125,8 +175,9 @@ async fn decline(
 
 async fn write(
     State(App(app)): State<App>,
-    Writer { actor, store }: Writer,
+    Member { actor, session }: Member,
     Body(request): Body<WriteRequest>,
 ) -> Reply<Written> {
+    let store = app.store.acting_in(session.id);
     reply(app.web.write(&store, &actor, request).await?)
 }

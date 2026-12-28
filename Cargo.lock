@@ -2436,6 +2436,7 @@ dependencies = [
  "base64 0.22.1",
  "digest 0.10.7",
  "flequit-sync",
+ "flequit-web-api",
  "getrandom 0.3.4",
  "http",
  "httparse",
@@ -2588,6 +2589,7 @@ dependencies = [
  "chrono",
  "clap",
  "ctrlc",
+ "flate2",
  "flequit-infrastructure-automerge",
  "flequit-model",
  "flequit-query",
@@ -2735,6 +2737,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "uuid",
  "wasm-bindgen",
  "wasm-bindgen-futures",
 ]

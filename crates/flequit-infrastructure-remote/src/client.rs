@@ -12,6 +12,7 @@ use flequit_sync::api::{
     SpaceKeys, Success, SyncStatus, TokenRequest, Tokens,
 };
 use flequit_sync::{Principal, SpaceId};
+use flequit_web_api::{ApproveBrowser, DelegatedKey, Logins, WaitingBrowsers, WebAccess};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use ureq::Agent;
@@ -396,6 +397,39 @@ impl Client {
 
     pub async fn delete_calendar_feed(&self, token: &str, id: Uuid) -> Result<(), RemoteError> {
         self.delete(&format!("v1/calendar-feeds/{id}"), token).await
+    }
+
+    /// ブラウザの画面が無いサーバは「無い」と答える
+    pub async fn web_access(&self, token: &str) -> Result<WebAccess, RemoteError> {
+        self.get("v1/web/access", Some(token)).await
+    }
+
+    pub async fn make_web_key(&self, token: &str) -> Result<DelegatedKey, RemoteError> {
+        self.post("v1/web/key", Some(token), ()).await
+    }
+
+    pub async fn waiting_browsers(&self, token: &str) -> Result<WaitingBrowsers, RemoteError> {
+        self.get("v1/web/browsers", Some(token)).await
+    }
+
+    pub async fn approve_browser(
+        &self,
+        token: &str,
+        id: Uuid,
+        confirmation_code: String,
+    ) -> Result<(), RemoteError> {
+        let path = format!("v1/web/browsers/{id}/approve");
+        let request = ApproveBrowser { confirmation_code };
+        let _: Done = self.post(&path, Some(token), request).await?;
+        Ok(())
+    }
+
+    pub async fn sessions(&self, token: &str) -> Result<Logins, RemoteError> {
+        self.get("v1/auth/sessions", Some(token)).await
+    }
+
+    pub async fn end_session(&self, token: &str, id: Uuid) -> Result<(), RemoteError> {
+        self.delete(&format!("v1/auth/sessions/{id}"), token).await
     }
 
     async fn get<T: DeserializeOwned + Send + 'static>(

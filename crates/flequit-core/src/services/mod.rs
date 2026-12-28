@@ -16,3 +16,4 @@ pub mod task_service;
 pub mod task_tag_service;
 pub mod task_tree_service;
 pub mod user_service;
+pub mod web_access_service;

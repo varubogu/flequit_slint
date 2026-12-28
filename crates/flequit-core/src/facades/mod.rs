@@ -15,3 +15,4 @@ pub mod task_assignment_facades;
 pub mod task_facades;
 pub mod task_list_facades;
 pub mod user_facades;
+pub mod web_access_facades;

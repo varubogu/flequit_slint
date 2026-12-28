@@ -272,6 +272,7 @@ mod tests {
             device_id: Uuid::new_v4(),
             principal: None,
             device_key: None,
+            is_browser: false,
             is_approved: false,
         }
     }

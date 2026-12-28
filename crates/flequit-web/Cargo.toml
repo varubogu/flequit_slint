@@ -54,3 +54,4 @@ chrono.workspace = true
 # Runs the page without a display.
 i-slint-backend-testing = "1"
 tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
+uuid.workspace = true

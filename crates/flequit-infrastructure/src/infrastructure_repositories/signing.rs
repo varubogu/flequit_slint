@@ -183,11 +183,12 @@ fn active_key(
 fn approve(
     signing: Option<&SigningState>,
     user_id: &UserId,
+    role: KeyRole,
     public_key: &str,
 ) -> Result<String, RepositoryError> {
     let key = active_key(signing)?;
     let public = public_key_from_hex(public_key)?;
-    Ok(KeyEntry::add(*user_id, KeyRole::Device, public, &key).to_json())
+    Ok(KeyEntry::add(*user_id, role, public, &key).to_json())
 }
 
 fn approve_with_recovery(
@@ -381,7 +382,15 @@ impl SigningPort for InfrastructureRepositories {
         user_id: &UserId,
         public_key: &str,
     ) -> Result<String, RepositoryError> {
-        approve(self.signing_state(), user_id, public_key)
+        approve(self.signing_state(), user_id, KeyRole::Device, public_key)
+    }
+
+    fn approve_server_key(
+        &self,
+        user_id: &UserId,
+        public_key: &str,
+    ) -> Result<String, RepositoryError> {
+        approve(self.signing_state(), user_id, KeyRole::Server, public_key)
     }
 
     fn approve_with_recovery(
@@ -476,7 +485,15 @@ impl SigningPort for super::mock::MockInfrastructureRepositories {
         user_id: &UserId,
         public_key: &str,
     ) -> Result<String, RepositoryError> {
-        approve(None, user_id, public_key)
+        approve(None, user_id, KeyRole::Device, public_key)
+    }
+
+    fn approve_server_key(
+        &self,
+        user_id: &UserId,
+        public_key: &str,
+    ) -> Result<String, RepositoryError> {
+        approve(None, user_id, KeyRole::Server, public_key)
     }
 
     fn approve_with_recovery(

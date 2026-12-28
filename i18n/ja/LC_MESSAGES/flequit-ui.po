@@ -2685,13 +2685,13 @@ msgstr "復旧鍵で承認"
 
 #: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
-msgid "Devices waiting for approval"
-msgstr "承認待ちの端末"
+msgid "Waiting for your approval"
+msgstr "承認待ち"
 
 #: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
-msgid "Approve only if the code matches the one on the new device."
-msgstr "新しい端末と同じコードのときだけ承認してください。"
+msgid "Approve only what you logged in yourself, if it shows the same code."
+msgstr "自分でログインしたもので、同じコードが出ているときだけ承認してください。"
 
 #: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
@@ -3448,3 +3448,78 @@ msgstr "表示と入力の設定は、このページを閉じるまで有効で
 msgctxt "Connection"
 msgid "Connect now"
 msgstr "今すぐつなぐ"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "A browser. The server signs the changes you make in it for you."
+msgstr "ブラウザです。そこでの変更には、サーバがあなたの代わりに署名します。"
+
+#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+msgctxt "Settings"
+msgid "Sign out"
+msgstr "サインアウト"
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "This browser"
+msgstr "このブラウザ"
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "Browser · last used {0}"
+msgstr "ブラウザ · 最後に使った日時 {0}"
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "App · last used {0}"
+msgstr "アプリ · 最後に使った日時 {0}"
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "Sign out {0}"
+msgstr "{0} をサインアウト"
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "Use on the web"
+msgstr "Web で使う"
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "Open your projects in a browser, without the app. The server then signs the changes you make there for you, so its operator could make changes in your name."
+msgstr "アプリの無い端末でも、ブラウザでプロジェクトを開けます。ブラウザでの変更にはサーバがあなたの代わりに署名するので、運営者はあなたの名前で変更することもできるようになります。"
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "Allow use on the web"
+msgstr "Web で使えるようにする"
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "Open {0} in a browser and log in. You approve each new browser once, in Settings > Account."
+msgstr "ブラウザで {0} を開いてログインしてください。新しいブラウザは、最初に 1 度「設定 > アカウント」で承認します。"
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "Stop use on the web"
+msgstr "Web で使うのをやめる"
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "All your browsers are signed out. What you changed in them stays."
+msgstr "すべてのブラウザがサインアウトされます。ブラウザで変更した内容は残ります。"
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "Stop and sign out the browsers"
+msgstr "やめてブラウザをサインアウトする"
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "Logged in to the server"
+msgstr "サーバにログイン中"
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "If you do not know one of these, sign it out and change how you log in."
+msgstr "心当たりの無いものがあれば、サインアウトさせて、ログイン方法を変えてください。"

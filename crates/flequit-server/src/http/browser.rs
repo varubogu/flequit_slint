@@ -14,6 +14,30 @@ const LOGIN_LIFETIME: u32 = 10 * 60;
 /// アカウントのページを開ける値
 pub const ACCOUNT: &str = "flequit-account";
 
+/// 画面を使うログインの、認可コードを換えるための値（PKCE の `code_verifier`）
+pub const VERIFIER: &str = "flequit-verifier";
+
+/// 画面を使うブラウザのログインを続ける値
+pub const SESSION: &str = "flequit-session";
+
+/// クッキーを、ほかのサイトから来たときにも送るか
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SameSite {
+    /// ID プロバイダから戻ってくる移動では送られ、ほかのサイトからの送信では送られない
+    Lax,
+    /// このサイトの中からの要求でだけ送られる
+    Strict,
+}
+
+impl SameSite {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Lax => "Lax",
+            Self::Strict => "Strict",
+        }
+    }
+}
+
 /// ログインを始めたブラウザ。預けるものには [`Browser::mark`] を入れ、戻ってきたときに同じかを確かめる
 pub struct Browser(String);
 
@@ -59,7 +83,6 @@ pub fn read<'a>(app: &Shared, headers: &'a HeaderMap, name: &str) -> Option<&'a 
         .map(|(_, value)| value)
 }
 
-/// `SameSite=Lax`: ID プロバイダから戻ってくる移動では送られ、ほかのサイトからの送信では送られない
 pub fn write(
     app: &Shared,
     response: &mut Response,
@@ -67,13 +90,25 @@ pub fn write(
     value: &str,
     lifetime: u32,
 ) -> Result<(), StoreError> {
+    write_for(app, response, name, value, lifetime, SameSite::Lax)
+}
+
+pub fn write_for(
+    app: &Shared,
+    response: &mut Response,
+    name: &str,
+    value: &str,
+    lifetime: u32,
+    same_site: SameSite,
+) -> Result<(), StoreError> {
     let secure = match app.public_url.scheme() {
         "https" => "; Secure",
         _ => "",
     };
     let cookie = format!(
-        "{}={value}; Path=/; Max-Age={lifetime}; HttpOnly; SameSite=Lax{secure}",
-        full_name(app, name)
+        "{}={value}; Path=/; Max-Age={lifetime}; HttpOnly; SameSite={}{secure}",
+        full_name(app, name),
+        same_site.as_str()
     );
     let cookie = HeaderValue::from_str(&cookie)
         .map_err(|error| StoreError::Invalid(format!("cookie: {error}")))?;

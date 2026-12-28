@@ -2,6 +2,7 @@
 // data, and asks before the page is closed with changes still on their way.
 
 import { logIn } from "./login.js";
+import { show, texts } from "./messages.js";
 import init, { connect, is_unsafe_to_leave, reconnect } from "./pkg/flequit_web.js";
 
 const status = document.getElementById("status");
@@ -32,6 +33,11 @@ for (const type of ["keydown", "input"]) {
   );
 }
 
+// The page is about to go elsewhere on purpose.
+const leave = () => {
+  isOpen = false;
+};
+
 const load = async (path) => {
   const response = await fetch(path);
   if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
@@ -54,9 +60,13 @@ document.addEventListener("visibilitychange", () => {
 });
 
 try {
-  const [font, session] = await Promise.all([load("./pkg/japanese.ttf"), logIn(), init()]);
-  const { server, token, user, root, email } = session;
-  const flequit = await connect(server, token, user, root, email);
+  // Loads while someone logs in. A failure is reported below.
+  const program = Promise.all([load("./pkg/japanese.ttf"), init()]);
+  program.catch(() => {});
+  const { server, token, user, root, email, login } = await logIn(leave);
+  status.textContent = texts.loading;
+  const [font] = await program;
+  const flequit = await connect(server, token, user, root, email, login);
   status.remove();
   isOpen = true;
   flequit.open(navigator.language, font);
@@ -64,8 +74,12 @@ try {
   // winit leaves the event loop to the browser by throwing.
   if (!/exceptions for control flow/.test(String(error))) {
     isOpen = false;
-    status.textContent = `Could not start: ${error.message ?? error}`;
-    document.body.append(status);
+    status.textContent = "";
+    show({
+      title: texts.failed,
+      lines: [String(error.message ?? error)],
+      buttons: [{ label: texts.again, act: () => location.reload() }],
+    });
     throw error;
   }
 }

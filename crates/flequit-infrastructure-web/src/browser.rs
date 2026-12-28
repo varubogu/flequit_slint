@@ -6,11 +6,12 @@ use std::time::Duration;
 
 use flequit_model::types::id_types::ProjectId;
 use flequit_platform::runtime::timeout;
-use flequit_web_api::{Document, DocumentId, Documents, JoinRequest, JoinRequests};
-use flequit_web_api::{WriteRequest, Written};
+use flequit_web_api::{ApproveBrowser, Document, DocumentId, Documents, JoinRequest, JoinRequests};
+use flequit_web_api::{Logins, WaitingBrowsers, WebAccess, WriteRequest, Written};
 use js_sys::{Object, Reflect, Uint8Array};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use uuid::Uuid;
 use wasm_bindgen::prelude::*;
 
 use crate::AccessToken;
@@ -57,12 +58,37 @@ extern "C" {
     fn cancel(this: &Reader) -> js_sys::Promise;
 }
 
+#[wasm_bindgen]
+extern "C" {
+    /// ログインを受け持つ、ページの側（`web/login.js`）
+    #[derive(Debug, Clone)]
+    pub type Login;
+
+    /// 新しいアクセストークン。ログインが終わっていれば、`loginRequired` を付けた失敗
+    #[wasm_bindgen(method, catch)]
+    async fn renew(this: &Login) -> Result<JsValue, JsValue>;
+
+    /// サインアウトして、ページを移る。うまくいけば戻らない
+    #[wasm_bindgen(method, catch, js_name = signOut)]
+    async fn sign_out(this: &Login) -> Result<JsValue, JsValue>;
+}
+
+/// ページの側の失敗
+fn login_failure(error: &JsValue) -> TransportError {
+    let is_over = Reflect::get(error, &"loginRequired".into()).is_ok_and(|value| value.is_truthy());
+    match is_over {
+        true => TransportError::LoginRequired,
+        false => lost(error),
+    }
+}
+
 /// 画面を配っているサーバへの要求
 #[derive(Debug, Clone)]
 pub struct BrowserTransport {
     /// サーバの公開 URL。末尾は `/`
     server: String,
     token: AccessToken,
+    login: Login,
 }
 
 #[derive(Deserialize)]
@@ -89,14 +115,39 @@ fn lost(error: &JsValue) -> TransportError {
 
 impl BrowserTransport {
     /// `server` は、サーバの公開 URL
-    pub fn new(server: &str, token: AccessToken) -> Self {
+    pub fn new(server: &str, token: AccessToken, login: Login) -> Self {
         Self {
             server: format!("{}/", server.trim_end_matches('/')),
             token,
+            login,
         }
     }
 
+    /// 期限の切れたアクセストークンは、1 度だけ取り直す
     async fn send(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<String>,
+        signal: Option<JsValue>,
+    ) -> Result<Response, TransportError> {
+        let sent = self.token.header();
+        let first = self
+            .send_once(method, path, body.clone(), signal.clone())
+            .await;
+        if !matches!(first, Err(TransportError::LoginRequired)) {
+            return first;
+        }
+        // 待っている間に、別の要求が取り直していることもある
+        if self.token.header() == sent {
+            let token = self.login.renew().await;
+            let token = token.map_err(|error| login_failure(&error))?;
+            self.token.set(token.as_string().unwrap_or_default());
+        }
+        self.send_once(method, path, body, signal).await
+    }
+
+    async fn send_once(
         &self,
         method: &str,
         path: &str,
@@ -186,6 +237,41 @@ impl Transport for BrowserTransport {
         let path = format!("v1/web/projects/{project_id}/requests/{user_id}/{root}");
         let _: serde_json::Value = self.call("DELETE", &path, None).await?;
         Ok(())
+    }
+
+    async fn web_access(&self) -> Result<WebAccess, TransportError> {
+        self.call("GET", "v1/web/access", None).await
+    }
+
+    async fn waiting_browsers(&self) -> Result<WaitingBrowsers, TransportError> {
+        self.call("GET", "v1/web/browsers", None).await
+    }
+
+    async fn approve_browser(
+        &self,
+        id: Uuid,
+        request: &ApproveBrowser,
+    ) -> Result<(), TransportError> {
+        let body = serde_json::to_string(request)
+            .map_err(|error| TransportError::Refused(error.to_string()))?;
+        let path = format!("v1/web/browsers/{id}/approve");
+        let _: serde_json::Value = self.call("POST", &path, Some(body)).await?;
+        Ok(())
+    }
+
+    async fn logins(&self) -> Result<Logins, TransportError> {
+        self.call("GET", "v1/auth/sessions", None).await
+    }
+
+    async fn end_login(&self, id: Uuid) -> Result<(), TransportError> {
+        let path = format!("v1/auth/sessions/{id}");
+        let _: serde_json::Value = self.call("DELETE", &path, None).await?;
+        Ok(())
+    }
+
+    async fn sign_out(&self) -> Result<(), TransportError> {
+        let left = self.login.sign_out().await;
+        left.map(drop).map_err(|error| login_failure(&error))
     }
 
     async fn notices(&self) -> Result<BrowserNotices, TransportError> {

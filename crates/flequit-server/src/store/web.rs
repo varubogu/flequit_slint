@@ -19,7 +19,7 @@ use sea_orm::{
 };
 use uuid::Uuid;
 
-use super::entities::{principal, space, space_member, web_key, web_write};
+use super::entities::{principal, session, space, space_member, web_key, web_write};
 use super::items::{Intake, RejectReason};
 use super::notices::Topic;
 use super::principals::{key_list, lock_principal};
@@ -240,11 +240,49 @@ impl Store {
         }
     }
 
-    /// 委ねられた鍵をすべて消す。次に使うときは、新しい鍵を認めてもらう
+    /// 委ねられた鍵をすべて消し、ブラウザをすべてサインアウトさせる。次に使うときは、新しい鍵を認めてもらう
     pub(super) async fn forget_web_keys(&self) -> Result<(), StoreError> {
+        session::Entity::delete_many()
+            .filter(session::Column::IsBrowser.eq(true))
+            .exec(&self.db)
+            .await?;
         web_key::Entity::delete_many().exec(&self.db).await?;
         web_write::Entity::delete_many().exec(&self.db).await?;
         Ok(())
+    }
+
+    /// `actor` が認めている鍵。まだ 1 度も使っていなければ `None`。新しく作らない
+    pub async fn existing_web_key(&self, actor: &Principal) -> Result<Option<WebKey>, StoreError> {
+        self.readable_only().await?;
+        let Some(secret) = self.web_secret(&self.db, actor).await? else {
+            return Ok(None);
+        };
+        let list = key_list(&self.db, actor).await?;
+        Ok(Some(WebKey {
+            public_key: secret.public_key(),
+            is_approved: is_delegated(&list, &secret),
+        }))
+    }
+
+    pub(super) async fn web_public_key(
+        &self,
+        db: &impl ConnectionTrait,
+        actor: &Principal,
+    ) -> Result<Option<PublicKey>, StoreError> {
+        let secret = self.web_secret(db, actor).await?;
+        Ok(secret.map(|secret| secret.public_key()))
+    }
+
+    /// `actor` の代わりに署名することを、鍵の一覧で認められている
+    pub(super) async fn may_write_for(
+        &self,
+        db: &impl ConnectionTrait,
+        actor: &Principal,
+    ) -> Result<bool, StoreError> {
+        match self.web_secret(db, actor).await? {
+            Some(secret) => Ok(is_delegated(&key_list(db, actor).await?, &secret)),
+            None => Ok(false),
+        }
     }
 
     async fn web_secret(

@@ -8,7 +8,9 @@ use std::time::Duration;
 use flequit_core::facades::server_sync_facades::retry_delay;
 use flequit_core::ports::server_sync::{ServerNotices, ServerSyncError, ServerSyncReport};
 use flequit_platform::runtime::{Instant, sleep};
-use flequit_web_api::{DocumentId, JoinRequest};
+use flequit_web_api::{
+    ApproveBrowser, DocumentId, JoinRequest, Logins, WaitingBrowsers, WebAccess,
+};
 use futures_util::StreamExt;
 use futures_util::stream;
 use tokio::sync::{mpsc, oneshot};
@@ -34,6 +36,13 @@ pub(crate) enum Command {
     Sync(Reply<ServerSyncReport>),
     JoinRequests(Reply<Vec<JoinRequest>>),
     Decline(JoinRequest, Reply<()>),
+    WebAccess(Reply<WebAccess>),
+    WaitingBrowsers(Reply<WaitingBrowsers>),
+    ApproveBrowser(Uuid, ApproveBrowser, Reply<()>),
+    Logins(Reply<Logins>),
+    EndLogin(Uuid, Reply<()>),
+    /// 残りを送ってから、サインアウトする
+    SignOut(Reply<()>),
 }
 
 type Listen = Reply<WebNotices>;
@@ -182,6 +191,30 @@ impl<T: Transport> Exchange<T> {
                     let _ = reply.send(self.transport.decline(&request).await);
                     continue;
                 }
+                Some(Command::WebAccess(reply)) => {
+                    let _ = reply.send(self.transport.web_access().await);
+                    continue;
+                }
+                Some(Command::WaitingBrowsers(reply)) => {
+                    let _ = reply.send(self.transport.waiting_browsers().await);
+                    continue;
+                }
+                Some(Command::ApproveBrowser(id, request, reply)) => {
+                    let _ = reply.send(self.transport.approve_browser(id, &request).await);
+                    continue;
+                }
+                Some(Command::Logins(reply)) => {
+                    let _ = reply.send(self.transport.logins().await);
+                    continue;
+                }
+                Some(Command::EndLogin(id, reply)) => {
+                    let _ = reply.send(self.transport.end_login(id).await);
+                    continue;
+                }
+                Some(Command::SignOut(reply)) => {
+                    let _ = reply.send(self.sign_out().await);
+                    continue;
+                }
                 Some(Command::Sync(reply)) => Some(reply),
                 None => None,
             };
@@ -221,6 +254,11 @@ impl<T: Transport> Exchange<T> {
             self.flush().await?;
         }
         Ok(())
+    }
+
+    async fn sign_out(&self) -> Result<(), TransportError> {
+        self.flush().await?;
+        self.transport.sign_out().await
     }
 
     async fn flush(&self) -> Result<(), TransportError> {

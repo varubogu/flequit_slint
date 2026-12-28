@@ -42,6 +42,8 @@ pub enum Purpose {
     Passkey,
     /// アカウントのページ。直前にログインし直した人だけが開ける
     AccountPage,
+    /// 復旧鍵でブラウザを承認するときに署名する値
+    BrowserRecovery,
 }
 
 impl Purpose {
@@ -55,6 +57,7 @@ impl Purpose {
             Self::NewAccount => "new_account",
             Self::Passkey => "passkey",
             Self::AccountPage => "account_page",
+            Self::BrowserRecovery => "browser_recovery",
         }
     }
 }
@@ -73,6 +76,12 @@ pub struct AuthorizationGrant {
     pub code_challenge: String,
     pub device_id: Uuid,
     pub device_name: String,
+    /// 画面をブラウザで使うためのログイン。アプリの端末とは、換え方も、できることも違う
+    #[serde(default)]
+    pub is_browser: bool,
+    /// ログインに使ったパスキー
+    #[serde(default)]
+    pub passkey: Option<Uuid>,
 }
 
 /// 照合に使う形のメールアドレス。形が明らかに違えば `None`

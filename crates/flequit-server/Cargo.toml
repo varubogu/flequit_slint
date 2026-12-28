@@ -42,6 +42,8 @@ chrono.workspace = true
 clap = { version = "4", features = ["derive"] }
 # Ctrl-C on every OS, and SIGTERM where there is one.
 ctrlc = { version = "3", features = ["termination"] }
+# Sends the web page compressed. automerge builds it already.
+flate2 = "1"
 # The free disk space, before copying everything it keeps.
 fs4 = "1"
 futures-util = { version = "0.3", default-features = false }

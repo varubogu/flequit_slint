@@ -1,6 +1,8 @@
 //! ブラウザのための API の入口のテスト。中身は `flequit-sync-tests` で、本物の端末と合わせて確かめる
 
 use flequit_server::config::LoginSettings;
+
+use super::client::page;
 use uuid::Uuid;
 
 use super::*;
@@ -88,13 +90,16 @@ pub async fn the_browser_api_is_there_only_when_asked_for(database: &TestDatabas
         .await
         .unwrap();
     let login = LoginSettings::passwords(Registration::Open);
-    let server = Server::with_web(store, login, false).await;
+    let server = Server::with_web(store, login, None).await;
     let person = Person::new();
     let device = first_device(&server, &person).await;
     for path in READS {
         assert_eq!(device.get(path).await.status, 404);
     }
     assert_eq!(device.post("/v1/web/key", json!({})).await.status, 404);
+    for path in ["/app/", "/v1/web/login"] {
+        assert_eq!(server.get_page(path, &[]).await.status, 404);
+    }
 
     // 中身を読めないサーバでは、有効にしても使えない
     server
@@ -103,7 +108,7 @@ pub async fn the_browser_api_is_there_only_when_asked_for(database: &TestDatabas
         .await
         .unwrap();
     let login = LoginSettings::passwords(Registration::Open);
-    let sealed = Server::with_web(server.store.clone(), login, true).await;
+    let sealed = Server::with_web(server.store.clone(), login, Some(page())).await;
     let answer = sealed
         .call(Method::GET, READS[0], Some(&device.access), None)
         .await;

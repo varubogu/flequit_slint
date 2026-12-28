@@ -25,7 +25,7 @@ mod token;
 mod transport;
 
 #[cfg(feature = "wasm")]
-pub use browser::BrowserTransport;
+pub use browser::{BrowserTransport, Login};
 pub use link::Link;
 pub use repositories::WebRepositories;
 pub use state::Status;

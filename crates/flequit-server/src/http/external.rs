@@ -112,7 +112,7 @@ pub async fn start(
     form: Result<Form<DestinationFields>, FormRejection>,
 ) -> Response {
     let text = Text::of(&headers);
-    let destination = accept(&app, &headers, form).and_then(DestinationFields::read);
+    let destination = accept(&app, &headers, form).and_then(|fields| fields.read(&app));
     let (Some(provider), Some(destination)) = (app.providers.named(&name), destination) else {
         return refused(text);
     };
