@@ -7,8 +7,6 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
-use flequit_infrastructure_automerge::infrastructure::server_spaces::{JoinStage, ServerSpace};
-use flequit_infrastructure_automerge::signatures::SignedDocumentId;
 use flequit_model::types::id_types::UserId;
 use flequit_query::calendar::{events_for, render};
 use flequit_query::datetime::DisplayTimezone;
@@ -21,7 +19,7 @@ use flequit_sync::{ContentMode, DocumentKind, Principal};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use crate::documents::{Contents, DocumentError, Documents};
+use crate::documents::{Contents, DocumentError, Documents, doc_id, has_asked};
 use crate::store::{CalendarFeedRecord, Store, StoreError, VisibleSpace};
 
 /// 作った予定表を使い回す時間
@@ -88,9 +86,9 @@ impl Made {
 }
 
 impl Calendars {
-    pub fn new(store: Store) -> Self {
+    pub fn new(store: Store, documents: Documents) -> Self {
         Self {
-            documents: Documents::new(store.clone()),
+            documents,
             store,
             made: Mutex::default(),
         }
@@ -224,29 +222,17 @@ fn stop(error: DocumentError) -> Result<CalendarFeedProblem, StoreError> {
     match error {
         DocumentError::NotReady => Ok(CalendarFeedProblem::NotReady),
         DocumentError::Sealed => Ok(CalendarFeedProblem::Sealed),
-        DocumentError::Unreadable(error) => {
+        DocumentError::Store(error) => Err(error),
+        error => {
             tracing::error!(%error, "cannot put a document together");
             Ok(CalendarFeedProblem::NotReady)
         }
-        DocumentError::Store(error) => Err(error),
     }
 }
 
 fn is_preferences_of(space: &VisibleSpace, owner: &Principal) -> bool {
     space.version.kind == DocumentKind::Preferences
         && space.version.doc == doc_id(&DocumentType::Preferences(owner.user))
-}
-
-fn has_asked(preferences: &Contents, space: &VisibleSpace) -> bool {
-    preferences.asked.iter().any(|entry: &ServerSpace| {
-        entry.space_id == space.version.space.0
-            && entry.stage != JoinStage::Left
-            && space.version.doc == doc_id(&DocumentType::Project(entry.project_id))
-    })
-}
-
-fn doc_id(doc_type: &DocumentType) -> SignedDocumentId {
-    SignedDocumentId::for_filename(&doc_type.filename())
 }
 
 /// 条件が読めなければ `None`

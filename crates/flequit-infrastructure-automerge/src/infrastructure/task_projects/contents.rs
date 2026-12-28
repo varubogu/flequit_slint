@@ -7,22 +7,27 @@ use std::collections::HashMap;
 
 use automerge::{Automerge, ROOT, ReadDoc};
 use chrono::{DateTime, Utc};
+use flequit_model::models::task_projects::member::Member;
 use flequit_model::models::task_projects::project::Project;
 use flequit_model::models::task_projects::recurrence_rule::RecurrenceRule;
 use flequit_model::models::task_projects::tag::Tag;
 use flequit_model::models::task_projects::task::Task;
+use flequit_model::models::task_projects::task_assignment::TaskAssignment;
 use flequit_model::models::task_projects::task_list::TaskList;
+use flequit_model::models::task_projects::task_recurrence::TaskRecurrence;
+use flequit_model::models::task_projects::task_tag::TaskTag;
 use flequit_model::types::id_types::{ProjectId, RecurrenceRuleId, TagId, TaskId, UserId};
 use flequit_model::types::project_types::ProjectStatus;
 use serde::de::DeserializeOwned;
 
+use super::member::MEMBERS;
 use super::recurrence_rule::RECURRENCE_RULES;
 use super::tag::TAGS;
 use super::task::TASKS;
-use super::task_assignments::TASK_ASSIGNMENTS;
+use super::task_assignments::{TASK_ASSIGNMENTS, to_task_assignment};
 use super::task_list::TASK_LISTS;
-use super::task_recurrence::TASK_RECURRENCES;
-use super::task_tag::TASK_TAGS;
+use super::task_recurrence::{TASK_RECURRENCES, to_task_recurrence};
+use super::task_tag::{TASK_TAGS, to_task_tag};
 use crate::errors::automerge_error::AutomergeError;
 use crate::infrastructure::collection::read_collection;
 use crate::infrastructure::json::read::read_value;
@@ -104,9 +109,52 @@ impl ProjectContents {
     }
 }
 
+/// プロジェクトの文書にあるものすべて。削除済みのものも、関連も、文書にあるままの形で含む
+#[derive(Debug, Clone)]
+pub struct ProjectRecords {
+    pub project: Project,
+    pub members: Vec<Member>,
+    pub task_lists: Vec<TaskList>,
+    pub tags: Vec<Tag>,
+    pub tasks: Vec<Task>,
+    pub recurrence_rules: Vec<RecurrenceRule>,
+    pub task_tags: Vec<TaskTag>,
+    pub task_assignments: Vec<TaskAssignment>,
+    pub task_recurrences: Vec<TaskRecurrence>,
+}
+
+impl ProjectRecords {
+    /// プロジェクトの基本情報がまだ無ければ `None`
+    pub fn read(doc: &Automerge) -> Result<Option<Self>, AutomergeError> {
+        let Some(project) = read_project(doc)? else {
+            return Ok(None);
+        };
+        Ok(Some(Self {
+            project,
+            members: read_collection(doc, &MEMBERS)?,
+            task_lists: read_collection(doc, &TASK_LISTS)?,
+            tags: read_collection(doc, &TAGS)?,
+            tasks: read_collection(doc, &TASKS)?,
+            recurrence_rules: read_collection(doc, &RECURRENCE_RULES)?,
+            task_tags: read_collection(doc, &TASK_TAGS)?
+                .into_iter()
+                .map(to_task_tag)
+                .collect(),
+            task_assignments: read_collection(doc, &TASK_ASSIGNMENTS)?
+                .into_iter()
+                .map(to_task_assignment)
+                .collect(),
+            task_recurrences: read_collection(doc, &TASK_RECURRENCES)?
+                .into_iter()
+                .map(to_task_recurrence)
+                .collect(),
+        }))
+    }
+}
+
 /// ドキュメント直下の 1 つの値。無いか null なら `None`
 fn read_field<T: DeserializeOwned>(
-    doc: &Automerge,
+    doc: &impl ReadDoc,
     key: &str,
 ) -> Result<Option<T>, AutomergeError> {
     match doc.get(ROOT, key)? {
@@ -116,7 +164,7 @@ fn read_field<T: DeserializeOwned>(
 }
 
 /// ドキュメント直下のプロジェクト基本情報を読む。必須の値（ID・名前・作成日時・更新日時）が無ければ `None`
-pub(super) fn read_project(doc: &Automerge) -> Result<Option<Project>, AutomergeError> {
+pub(crate) fn read_project(doc: &impl ReadDoc) -> Result<Option<Project>, AutomergeError> {
     let created_at: Option<DateTime<Utc>> = read_field(doc, "created_at")?;
     let updated_at: Option<DateTime<Utc>> = read_field(doc, "updated_at")?;
     let status: Option<ProjectStatus> = read_field(doc, "status")?;

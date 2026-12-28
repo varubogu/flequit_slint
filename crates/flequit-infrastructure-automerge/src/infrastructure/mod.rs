@@ -2,6 +2,7 @@ pub mod accounts;
 pub mod collection;
 pub mod document;
 pub mod document_manager;
+pub mod draft;
 pub mod file_storage;
 pub mod json;
 pub mod local_automerge_repositories;

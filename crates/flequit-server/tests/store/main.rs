@@ -6,6 +6,7 @@
 mod calendars;
 #[macro_use]
 mod support;
+mod web;
 
 use std::collections::BTreeMap;
 
@@ -29,7 +30,15 @@ use calendars::{
 };
 use support::{DOC, Person, TestDatabase, Writer, all_items, push, shared_space};
 
+use web::{
+    a_delegated_key_signs_until_it_is_revoked, delegated_keys_do_not_survive_a_change_of_mode,
+    writes_from_a_browser_go_in_once_or_not_at_all,
+};
+
 on_both_databases!(
+    a_delegated_key_signs_until_it_is_revoked,
+    writes_from_a_browser_go_in_once_or_not_at_all,
+    delegated_keys_do_not_survive_a_change_of_mode,
     items_come_back_in_order_and_unchanged,
     pages_respect_their_limits,
     bodies_are_encrypted_at_rest,
@@ -1239,6 +1248,7 @@ async fn a_restored_store_gets_a_new_identity(database: &TestDatabase) {
     let before = store.id();
     let owner = Person::registered(&store).await;
     let token_key = store.token_key().await.unwrap().key_id();
+    let web_key = store.web_key(&owner.principal).await.unwrap();
 
     let after = store.renew_id().await.unwrap();
     store.close().await.unwrap();
@@ -1251,6 +1261,8 @@ async fn a_restored_store_gets_a_new_identity(database: &TestDatabase) {
         owner.entries
     );
     assert_eq!(store.token_key().await.unwrap().key_id(), token_key);
+    // 戻す前に署名した連番を、違う変更に使わないよう取り替える
+    assert_ne!(store.web_key(&owner.principal).await.unwrap(), web_key);
     store.close().await.unwrap();
 }
 

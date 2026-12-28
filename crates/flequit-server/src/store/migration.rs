@@ -17,6 +17,7 @@ impl MigratorTrait for Migrator {
             Box::new(ContentChangeSchema),
             Box::new(CalendarSchema),
             Box::new(LoginMethodSchema),
+            Box::new(WebSchema),
         ]
     }
 }
@@ -744,6 +745,59 @@ impl MigrationTrait for LoginMethodSchema {
     /// `login_accounts` の列は戻さない。パスワードの無いアカウントが残っていることがあるため
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         for table in ["passkeys", "login_identities"] {
+            manager
+                .drop_table(Table::drop().table(table).take())
+                .await?;
+        }
+        Ok(())
+    }
+}
+
+/// ブラウザからの読み書き
+struct WebSchema;
+
+impl MigrationName for WebSchema {
+    fn name(&self) -> &str {
+        "m20261228_000008_web"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for WebSchema {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        for table in [
+            // 利用者に代わって変更に署名する鍵。1 人に 1 つ
+            Table::create()
+                .table("web_keys")
+                .col(uuid("user_id"))
+                .col(blob("root"))
+                // 保存時の鍵で暗号化してある
+                .col(blob("secret"))
+                .col(integer("created_at"))
+                .primary_key(Index::create().col("user_id").col("root"))
+                .take(),
+            // 済んだ書き込み。送り直されたときに、二重に書かず同じ答えを返す
+            Table::create()
+                .table("web_writes")
+                .col(uuid("user_id"))
+                .col(blob("root"))
+                // ブラウザが操作ごとに作る ID
+                .col(uuid("id"))
+                // 要求のハッシュ
+                .col(blob("digest"))
+                // 文書ごとの、書いた変更のハッシュ（JSON）
+                .col(text("changes"))
+                .col(integer("created_at"))
+                .primary_key(Index::create().col("user_id").col("root").col("id"))
+                .take(),
+        ] {
+            manager.create_table(table).await?;
+        }
+        Ok(())
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        for table in ["web_writes", "web_keys"] {
             manager
                 .drop_table(Table::drop().table(table).take())
                 .await?;

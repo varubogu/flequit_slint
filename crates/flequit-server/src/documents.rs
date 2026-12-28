@@ -9,28 +9,30 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use automerge::{Automerge, Change};
+use automerge::{Automerge, Change, ChangeHash};
+use flequit_infrastructure_automerge::errors::automerge_error::AutomergeError;
 use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
+use flequit_infrastructure_automerge::infrastructure::draft::{Draft, write_at};
 use flequit_infrastructure_automerge::infrastructure::json::read::read_map;
 use flequit_infrastructure_automerge::infrastructure::server_spaces::{
-    ServerSpace, server_spaces_in,
+    JoinStage, ServerSpace, server_spaces_in,
 };
 use flequit_infrastructure_automerge::infrastructure::signing_roots::signing_roots_in;
 use flequit_infrastructure_automerge::infrastructure::task_projects::contents::ProjectContents;
 use flequit_infrastructure_automerge::signatures::{
-    KeyId, KeyList, SignatureRecord, SignedDocumentId, authenticate, document_rules,
-    verify_incoming,
+    Authentication, ChangeClaim, KeyId, KeyList, KeyRole, SignatureRecord, SignedDocumentId,
+    authenticate, document_rules, verify_incoming,
 };
 use flequit_model::models::task_projects::project::ProjectTree;
 use flequit_model::models::task_projects::task::Task;
-use flequit_model::types::id_types::{ProjectId, TaskId};
+use flequit_model::types::id_types::{ProjectId, TaskId, UserId};
 use flequit_query::tasks::TagNames;
 use flequit_query::tree::{assemble, to_tree};
 use flequit_sync::{ContentMode, DocumentKind, Item, ItemBody, Principal, SpaceId, decode_changes};
 use thiserror::Error;
 use tokio::sync::{OwnedMutexGuard, Semaphore};
 
-use crate::store::{AssembledCopy, PageLimit, SpaceVersion, Store, StoreError};
+use crate::store::{AssembledCopy, PageLimit, SpaceVersion, Store, StoreError, VisibleSpace};
 
 /// 同時に組み立てる文書の数。同期の要求のために、残りの CPU を空けておく
 const CONCURRENT_BUILDS: usize = 2;
@@ -59,6 +61,12 @@ pub enum DocumentError {
     Sealed,
     #[error("the document cannot be read: {0}")]
     Unreadable(String),
+    /// 変更の元にした版が、文書に無い
+    #[error("the document has no such version")]
+    UnknownVersion,
+    /// その版には書けない変更
+    #[error("the change does not fit the document: {0}")]
+    Unfit(String),
     #[error(transparent)]
     Store(#[from] StoreError),
 }
@@ -70,6 +78,10 @@ fn unreadable(error: impl ToString) -> DocumentError {
 /// 文書のうち、サーバが使う所
 #[derive(Debug, Default)]
 pub struct Contents {
+    /// 文書の先頭
+    pub version: Vec<ChangeHash>,
+    /// 所有者が文書に書いた、メンバーの起点
+    pub roots: Vec<Principal>,
     /// 端末が読み込んだときと同じ形。プロジェクトの文書で、基本情報が届いていれば
     pub project: Option<ProjectTree>,
     pub tag_names: TagNames,
@@ -86,6 +98,9 @@ struct Shared {
     builds: Arc<Semaphore>,
     entries: Mutex<HashMap<SpaceId, Entry>>,
 }
+
+/// 使っている間、ほかの人が同じ文書を組み立てるのを待たせる
+type Slot = OwnedMutexGuard<Option<Assembled>>;
 
 struct Entry {
     slot: Arc<tokio::sync::Mutex<Option<Assembled>>>,
@@ -108,6 +123,64 @@ impl Documents {
         space: SpaceId,
         patience: Duration,
     ) -> Result<Arc<Contents>, DocumentError> {
+        self.visit(space, patience, |assembled| {
+            Ok(Arc::clone(&assembled.contents))
+        })
+        .await
+    }
+
+    /// 置き場の今の文書を `read` で読む
+    pub async fn read<T: Send + 'static>(
+        &self,
+        space: SpaceId,
+        patience: Duration,
+        read: impl FnOnce(&Automerge) -> Result<T, AutomergeError> + Send + 'static,
+    ) -> Result<T, DocumentError> {
+        self.visit(space, patience, |assembled| {
+            read(&assembled.document).map_err(unreadable)
+        })
+        .await
+    }
+
+    /// `base` の版から枝分かれした、`user` の変更を作る。荷にはまだしない。何も変わらなければ `None`
+    ///
+    /// 端末が取り込むときと同じ決まりで、`user` に書けない変更なら [`StoreError::NotAWriter`]。
+    pub async fn draft(
+        &self,
+        space: SpaceId,
+        doc_type: DocumentType,
+        base: Vec<ChangeHash>,
+        user: UserId,
+        patience: Duration,
+        write: impl FnOnce(&mut Draft<'_>) -> Result<(), AutomergeError> + Send + 'static,
+    ) -> Result<Option<Change>, DocumentError> {
+        self.visit(space, patience, move |assembled| {
+            let document = &assembled.document;
+            if base
+                .iter()
+                .any(|hash| document.get_change_meta_by_hash(hash).is_none())
+            {
+                return Err(DocumentError::UnknownVersion);
+            }
+            let mut written = document.clone();
+            let change = write_at(&mut written, &base, user, write)
+                .map_err(|error| DocumentError::Unfit(error.to_string()))?;
+            if let Some(change) = &change
+                && !may_write(document, &written, change, user, &doc_type)
+            {
+                return Err(StoreError::NotAWriter.into());
+            }
+            Ok(change)
+        })
+        .await
+    }
+
+    async fn visit<T: Send + 'static>(
+        &self,
+        space: SpaceId,
+        patience: Duration,
+        look: impl FnOnce(&Assembled) -> Result<T, DocumentError> + Send + 'static,
+    ) -> Result<T, DocumentError> {
         let slot = {
             let mut entries = self.entries();
             let entry = entries.entry(space).or_insert_with(|| Entry {
@@ -122,7 +195,13 @@ impl Documents {
         // 待つのをやめても、組み立ては最後まで続ける
         let update = tokio::spawn(async move {
             let slot = slot.lock_owned().await;
-            documents.update(space, slot).await
+            let slot = documents.update(space, slot).await?;
+            tokio::task::spawn_blocking(move || match &*slot {
+                Some(assembled) => look(assembled),
+                None => Err(DocumentError::NotReady),
+            })
+            .await
+            .map_err(unreadable)?
         });
         match tokio::time::timeout(patience, update).await {
             Ok(Ok(result)) => result,
@@ -138,11 +217,7 @@ impl Documents {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    async fn update(
-        &self,
-        space: SpaceId,
-        mut slot: OwnedMutexGuard<Option<Assembled>>,
-    ) -> Result<Arc<Contents>, DocumentError> {
+    async fn update(&self, space: SpaceId, mut slot: Slot) -> Result<Slot, DocumentError> {
         let version = self.0.store.space_version(space).await?;
         if version.mode != ContentMode::Readable {
             *slot = None;
@@ -152,7 +227,7 @@ impl Documents {
         if let Some(assembled) = &*slot
             && assembled.is_current(&version)
         {
-            return Ok(Arc::clone(&assembled.contents));
+            return Ok(slot);
         }
         // 途中で失敗したら、次は初めから
         let assembled = slot.take();
@@ -160,9 +235,8 @@ impl Documents {
         let _permit = self.0.builds.acquire().await.map_err(unreadable)?;
         let assembled = self.advance(&version, assembled).await?;
         self.resize(space, assembled.size);
-        let contents = Arc::clone(&assembled.contents);
         *slot = Some(assembled);
-        Ok(contents)
+        Ok(slot)
     }
 
     /// `version` まで取り込む
@@ -201,15 +275,8 @@ impl Documents {
             .map_err(unreadable)??;
             // 所有者が文書に書いたメンバーの起点。サーバに載る前に外れた人の変更も確かめられる
             let mut has_new = false;
-            for root in signing_roots_in(&assembled.document).map_err(unreadable)? {
-                let Ok(key) = KeyId::from_hex(&root.root) else {
-                    continue;
-                };
-                if keys.iter().all(|list| list.user != root.user_id) {
-                    let person = Principal {
-                        user: root.user_id,
-                        root: key,
-                    };
+            for person in roots_of(&assembled.document)? {
+                if keys.iter().all(|list| list.user != person.user) {
                     keys.push(store.key_list_of(&person).await?);
                     has_new = true;
                 }
@@ -388,7 +455,11 @@ impl Assembled {
     }
 
     fn read(&mut self, kind: DocumentKind) -> Result<(), DocumentError> {
-        let mut contents = Contents::default();
+        let mut contents = Contents {
+            version: self.document.get_heads(),
+            roots: roots_of(&self.document)?,
+            ..Contents::default()
+        };
         match kind {
             DocumentKind::Project => {
                 if let Some(read) = ProjectContents::read(&self.document).map_err(unreadable)? {
@@ -427,6 +498,56 @@ impl Assembled {
     }
 }
 
+fn roots_of(document: &Automerge) -> Result<Vec<Principal>, DocumentError> {
+    let roots = signing_roots_in(document).map_err(unreadable)?;
+    Ok(roots
+        .into_iter()
+        .filter_map(|root| {
+            Some(Principal {
+                user: root.user_id,
+                root: KeyId::from_hex(&root.root).ok()?,
+            })
+        })
+        .collect())
+}
+
+/// `document` に `change` を足した `written` を、端末が `user` の変更として取り込むか
+fn may_write(
+    document: &Automerge,
+    written: &Automerge,
+    change: &Change,
+    user: UserId,
+    doc_type: &DocumentType,
+) -> bool {
+    // 署名するのは荷にするとき。ここでは、`user` が署名したものとして中身だけを見る
+    let claim = ChangeClaim {
+        user,
+        key: KeyId([0; 32]),
+        role: KeyRole::Server,
+    };
+    let authentication = Authentication {
+        claims: HashMap::from([(change.hash().0, vec![claim])]),
+        adopted: Vec::new(),
+    };
+    let (_, accepted) =
+        verify_incoming(document, written, &authentication, document_rules(doc_type));
+    accepted.len() == 1
+}
+
+/// 文書の、署名と置き場での ID
+pub fn doc_id(doc_type: &DocumentType) -> SignedDocumentId {
+    SignedDocumentId::for_filename(&doc_type.filename())
+}
+
+/// 個人設定の文書 `preferences` の持ち主が、プロジェクトの置き場 `space` への参加を頼んだか
+pub fn has_asked(preferences: &Contents, space: &VisibleSpace) -> bool {
+    preferences.asked.iter().any(|entry| {
+        entry.space_id == space.version.space.0
+            && entry.stage != JoinStage::Left
+            && space.version.doc == doc_id(&DocumentType::Project(entry.project_id))
+    })
+}
+
 /// 何の文書か。中身が `doc` のものでなければ `None`
 fn document_type(
     kind: DocumentKind,
@@ -443,7 +564,7 @@ fn document_type(
         DocumentKind::Profile => DocumentType::Profile(owner),
         DocumentKind::Preferences => DocumentType::Preferences(owner),
     };
-    (SignedDocumentId::for_filename(&doc_type.filename()) == doc).then_some(doc_type)
+    (doc_id(&doc_type) == doc).then_some(doc_type)
 }
 
 /// 端末がデータベースから読むときと同じ木（アーカイブしたリストとタスクは読まない）

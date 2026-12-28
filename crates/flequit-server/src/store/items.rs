@@ -2,7 +2,10 @@
 
 use std::collections::HashMap;
 
-use flequit_infrastructure_automerge::signatures::{KeyId, KeyList, SignatureRecord};
+use automerge::Change;
+use flequit_infrastructure_automerge::signatures::{
+    KeyId, KeyList, RecordKind, SecretKey, SignatureRecord, SignedDocumentId,
+};
 use flequit_model::types::project_types::MemberRole;
 use flequit_sync::{ContentMode, Item, ItemBody, Principal, SpaceId};
 use sea_orm::{
@@ -300,7 +303,7 @@ pub(super) fn new_body(
 }
 
 /// 1 つの置き場へ荷を入れている間の状態。置き場は [`Intake::open`] から確定までロックされている
-struct Intake<'a> {
+pub(super) struct Intake<'a> {
     txn: &'a DatabaseTransaction,
     storage_key: &'a StorageKey,
     space: SpaceId,
@@ -315,7 +318,7 @@ struct Intake<'a> {
 }
 
 impl<'a> Intake<'a> {
-    async fn open(
+    pub(super) async fn open(
         txn: &'a DatabaseTransaction,
         storage_key: &'a StorageKey,
         space: SpaceId,
@@ -478,8 +481,31 @@ impl<'a> Intake<'a> {
         from_db(seq)
     }
 
+    /// 変更 1 つに、サーバの持つ鍵で署名して預かる。預かれない理由があれば返す
+    pub(super) async fn sign_and_store(
+        &mut self,
+        secret: &SecretKey,
+        change: &Change,
+    ) -> Result<Option<RejectReason>, StoreError> {
+        let doc = SignedDocumentId(fixed(&self.row.doc)?);
+        let previous = self.last_record(&secret.key_id()).await?;
+        let record = SignatureRecord::sign(
+            secret,
+            RecordKind::Changes,
+            doc,
+            previous,
+            vec![change.hash().0],
+        );
+        let item = Item::readable(record, &[change.raw_bytes()])?;
+        let reason = self.check(&item).await?;
+        if reason.is_none() {
+            self.store(&item).await?;
+        }
+        Ok(reason)
+    }
+
     /// 最後の通し番号を書く。確定は呼び出した側で行う
-    async fn finish(self) -> Result<(), StoreError> {
+    pub(super) async fn finish(self) -> Result<(), StoreError> {
         space::Entity::update_many()
             .col_expr(space::Column::LastSeq, self.row.last_seq.into())
             .filter(space::Column::Id.eq(self.space.0))

@@ -18,6 +18,7 @@ members = [
     "crates/flequit-testing",
     "crates/flequit-ui",
     "crates/flequit-web",
+    "crates/flequit-web-api",
     "crates/flequit-app",
 ]
 
@@ -45,6 +46,7 @@ flequit-sync = { path = "crates/flequit-sync" }
 flequit-testing = { path = "crates/flequit-testing" }
 flequit-ui = { path = "crates/flequit-ui" }
 flequit-web = { path = "crates/flequit-web" }
+flequit-web-api = { path = "crates/flequit-web-api" }
 
 # UI
 # `unstable-winit-030` is enabled per crate (see those Cargo.toml files), not

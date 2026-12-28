@@ -22,6 +22,7 @@ flequit-query.workspace = true
 flequit-repository.workspace = true
 flequit-server.workspace = true
 flequit-sync.workspace = true
+flequit-web-api.workspace = true
 
 axum = { version = "0.8", default-features = false }
 chrono.workspace = true

@@ -308,7 +308,7 @@ impl ProjectRelationRepository<TaskTag, TaskId, TagId> for TaskTagLocalAutomerge
     }
 }
 
-fn to_task_tag(relation: TaskTagRelation) -> TaskTag {
+pub(crate) fn to_task_tag(relation: TaskTagRelation) -> TaskTag {
     TaskTag {
         task_id: TaskId::from(relation.task_id),
         tag_id: TagId::from(relation.tag_id),

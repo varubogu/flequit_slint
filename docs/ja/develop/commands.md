@@ -82,6 +82,7 @@ database_url = "sqlite://server.db"    # または database_url_file に、接�
 storage_key_file = "storage.key"
 registration = "invite"                # open / invite / closed
 content = "readable"                   # 運営者が中身を読める readable（既定）/ 読めない sealed
+web = false                            # true でブラウザからの読み書きを受け付ける（readable だけ。画面はまだ無い）
 ```
 
 | 用途 | コマンド（`cargo run -p flequit-server --` に続けて書く） |

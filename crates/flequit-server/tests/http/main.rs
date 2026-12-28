@@ -4,6 +4,7 @@
 mod client;
 mod events;
 mod login_methods;
+mod web;
 #[path = "../store/support.rs"]
 #[macro_use]
 #[allow(dead_code)]
@@ -41,6 +42,8 @@ on_both_databases!(
     items_travel_between_devices,
     an_unapproved_device_reaches_no_space,
     a_guest_joins_and_leaves,
+    a_browser_api_needs_an_approved_login,
+    the_browser_api_is_there_only_when_asked_for,
     a_sealed_server_hands_out_keys_it_cannot_open,
     two_devices_register_as_the_same_user,
     a_lone_device_comes_back_with_the_recovery_key,
@@ -75,6 +78,8 @@ on_both_databases!(
     a_server_can_do_without_passwords,
     operators_see_and_sign_out_accounts,
 );
+
+use web::{a_browser_api_needs_an_approved_login, the_browser_api_is_there_only_when_asked_for};
 
 const EMAIL: &str = "ann@example.com";
 

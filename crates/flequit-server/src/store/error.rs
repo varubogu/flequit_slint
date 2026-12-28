@@ -37,6 +37,12 @@ pub enum StoreError {
     /// 端末が承認されていない
     #[error("the device is not approved")]
     DeviceNotApproved,
+    /// 変更を書ける役割でない
+    #[error("the person may not write here")]
+    NotAWriter,
+    /// Web のための鍵を、利用者がまだ認めていないか、認めるのをやめた
+    #[error("the server has no approved key of the user")]
+    NotDelegated,
     /// メールアドレス、②、アカウントのどれかが、すでに別のものと結び付いている
     #[error("already in use: {0}")]
     AlreadyInUse(&'static str),

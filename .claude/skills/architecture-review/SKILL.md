@@ -26,6 +26,8 @@ Checks:
 - `flequit-ui` and `flequit-core` must not use the Tokio runtime or timers
   directly; `flequit_platform::runtime` works in the browser too.
 - `flequit-core` must not depend on any infrastructure crate.
+- `flequit-web-api` (types shared by the browser and the server) depends only on
+  `flequit-model`.
 - No crate depends on something later in the chain.
 - Run `./scripts/check-crate-deps.sh` and `cargo tree -p <crate>` to confirm.
 

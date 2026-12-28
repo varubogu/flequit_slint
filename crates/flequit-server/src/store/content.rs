@@ -170,6 +170,9 @@ impl Store {
             change = change.col_expr(content_state::Column::Content, target.as_str().into());
         }
         change.exec(&self.db).await?;
+        if used.is_none() && before != target {
+            self.forget_web_keys().await?;
+        }
         if before != target {
             // 端末に準備をしてもらう
             self.announce(Topic::Everyone).await?;
@@ -338,6 +341,7 @@ impl Store {
             .filter(content_state::Column::Target.eq(status.target.as_str()))
             .exec(&self.db)
             .await?;
+        self.forget_web_keys().await?;
         self.switch_ready(status.target, limits).await
     }
 

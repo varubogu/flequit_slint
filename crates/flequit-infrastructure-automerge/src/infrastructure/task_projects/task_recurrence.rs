@@ -21,9 +21,9 @@ use tokio::sync::Mutex;
 pub(crate) struct TaskRecurrenceRelation {
     pub(crate) task_id: String,
     pub(crate) recurrence_rule_id: String,
-    created_at: chrono::DateTime<Utc>,
+    pub(crate) created_at: chrono::DateTime<Utc>,
     pub(crate) updated_at: chrono::DateTime<Utc>,
-    updated_by: String,
+    pub(crate) updated_by: String,
     pub(crate) deleted: bool,
 }
 
@@ -232,7 +232,7 @@ impl ProjectRelationRepository<TaskRecurrence, TaskId, RecurrenceRuleId>
     }
 }
 
-fn to_task_recurrence(relation: TaskRecurrenceRelation) -> TaskRecurrence {
+pub(crate) fn to_task_recurrence(relation: TaskRecurrenceRelation) -> TaskRecurrence {
     TaskRecurrence {
         task_id: TaskId::from(relation.task_id),
         recurrence_rule_id: RecurrenceRuleId::from(relation.recurrence_rule_id),

@@ -21,6 +21,7 @@ mod readable;
 mod sessions;
 mod space_keys;
 mod spaces;
+mod web;
 
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -51,6 +52,7 @@ pub use readable::{AssembledCopy, SpaceVersion, VisibleSpace};
 pub use sessions::{IssuedTokens, REFRESH_TOKEN_LIFETIME, Session, SessionSummary};
 pub use space_keys::{NewKeys, SpaceKeys};
 pub use spaces::SpaceStatus;
+pub use web::WebKey;
 
 use flequit_infrastructure_automerge::signatures::SecretKey;
 use flequit_sync::SpaceId;
@@ -112,9 +114,12 @@ impl Store {
     }
 
     /// 識別子を新しくする。バックアップから戻した後に使い、端末に初めから受け取り直させる
+    ///
+    /// 委ねられた鍵も捨てる。使い続けると、端末がもう受け取った連番に、違う変更を署名してしまう。
     pub async fn renew_id(&mut self) -> Result<Uuid, StoreError> {
         use entities::meta;
 
+        self.forget_web_keys().await?;
         let id = Uuid::new_v4();
         meta::Entity::update_many()
             .col_expr(meta::Column::StoreId, id.into())

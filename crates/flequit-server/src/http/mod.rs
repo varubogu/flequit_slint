@@ -14,6 +14,7 @@ mod spaces;
 mod text;
 mod token;
 mod users;
+mod web;
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -32,10 +33,12 @@ use url::Url;
 
 use crate::calendar::Calendars;
 use crate::config::LoginSettings;
+use crate::documents::Documents;
 use crate::passkeys::RelyingParty;
 use crate::password::Passwords;
 use crate::providers::Providers;
 use crate::store::{Store, StoreError, UsableMethods};
+use crate::web::Web;
 
 use error::ApiError;
 use events::Connections;
@@ -64,6 +67,7 @@ struct Shared {
     passwords: Passwords,
     connections: Arc<Connections>,
     calendars: Calendars,
+    web: Web,
     delivery: JoinHandle<()>,
 }
 
@@ -73,11 +77,12 @@ impl Drop for Shared {
     }
 }
 
-/// `store` を使って応答するサーバ
+/// `store` を使って応答するサーバ。`has_web`: ブラウザからの読み書きも受け付ける
 pub async fn router(
     store: Store,
     public_url: Url,
     login: LoginSettings,
+    has_web: bool,
 ) -> Result<Router, StoreError> {
     let connections = Arc::new(Connections::default());
     let delivery = tokio::spawn(events::deliver(
@@ -102,10 +107,13 @@ pub async fn router(
             "accounts have no way to log in that the configuration still offers"
         );
     }
+    // 組み立てた文書は大きいので、使う所の間で共有する
+    let documents = Documents::new(store.clone());
     let app = App(Arc::new(Shared {
         tokens: AccessTokens::new(store.token_key().await?, &public_url),
         passwords: Passwords::new()?,
-        calendars: Calendars::new(store.clone()),
+        calendars: Calendars::new(store.clone(), documents.clone()),
+        web: Web::new(store.clone(), documents),
         store,
         providers: Providers::new(login.providers.clone()),
         passkeys: RelyingParty::of(&public_url),
@@ -115,7 +123,11 @@ pub async fn router(
         connections,
         delivery,
     }));
-    Ok(Router::new()
+    let web = match has_web {
+        true => web::routes(),
+        false => Router::new(),
+    };
+    Ok(web
         .route("/v1/server", get(server))
         .route("/v1/auth/methods", get(auth::methods))
         .route(

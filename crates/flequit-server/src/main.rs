@@ -312,6 +312,7 @@ async fn serve(config: Config, store: Store) -> Result<(), Failure> {
         store.clone(),
         config.public_url.clone(),
         config.login.clone(),
+        config.has_web,
     )
     .await?;
     let listener = TcpListener::bind(config.listen).await?;

@@ -143,7 +143,7 @@ fn tomorrow() -> DateTime<Utc> {
     Utc::now() + TimeDelta::days(1)
 }
 
-async fn task(device: &Device, project: &ProjectId, title: &str) -> Task {
+pub async fn task(device: &Device, project: &ProjectId, title: &str) -> Task {
     let now = Utc::now();
     Task {
         id: TaskId::new(),
@@ -174,7 +174,7 @@ async fn task(device: &Device, project: &ProjectId, title: &str) -> Task {
     }
 }
 
-async fn save(device: &Device, task: &Task) {
+pub async fn save(device: &Device, task: &Task) {
     let user = device.user().await;
     task_facades::create_task(&device.repositories, &task.project_id, task, &user)
         .await

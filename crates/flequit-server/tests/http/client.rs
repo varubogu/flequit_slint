@@ -72,7 +72,11 @@ impl Server {
     }
 
     pub async fn with_login(store: Store, login: LoginSettings) -> Self {
-        let router = http::router(store.clone(), Url::parse(SERVER).unwrap(), login)
+        Self::with_web(store, login, true).await
+    }
+
+    pub async fn with_web(store: Store, login: LoginSettings, has_web: bool) -> Self {
+        let router = http::router(store.clone(), Url::parse(SERVER).unwrap(), login, has_web)
             .await
             .unwrap();
         Self { store, router }

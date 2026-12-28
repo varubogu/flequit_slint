@@ -86,6 +86,13 @@ for forbidden in tokio sea-orm automerge flequit-repository flequit-core \
   check_no_dep flequit-query "$forbidden"
 done
 
+# What the browser and the sync server exchange also builds for the browser.
+for forbidden in tokio sea-orm automerge slint flequit-query flequit-repository \
+                 flequit-core flequit-platform flequit-sync flequit-infrastructure \
+                 flequit-infrastructure-automerge flequit-infrastructure-sqlite; do
+  check_no_dep flequit-web-api "$forbidden"
+done
+
 # The platform crate is a leaf: it must not pull in domain or storage layers.
 for forbidden in flequit-model flequit-repository flequit-core flequit-infrastructure; do
   check_no_dep flequit-platform "$forbidden"
