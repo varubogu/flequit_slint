@@ -16,9 +16,9 @@ use flequit_model::models::task_projects::project::ProjectTree;
 use flequit_model::models::task_projects::task::{PartialTask, TaskTree};
 use flequit_model::types::id_types::{ProjectId, TaskId, UserId};
 use flequit_model::types::task_types::TaskStatus as DomainStatus;
+use flequit_platform::runtime::Handle;
 use flequit_query::tasks::live_children;
 use slint::{Brush, Color, ComponentHandle, ModelRc, SharedString, VecModel, Weak};
-use tokio::runtime::Handle;
 
 use super::query::refresh_tasks;
 use super::{

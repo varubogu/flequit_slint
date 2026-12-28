@@ -1514,7 +1514,7 @@ fn reminder_settings_add_and_remove_choices() {
     use flequit_ui::viewmodels::settings::SettingsViewModel;
     let window = window_with_content();
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    let viewmodel = SettingsViewModel::new_without_persistence(runtime.handle().clone());
+    let viewmodel = SettingsViewModel::new_without_persistence(runtime.handle().clone().into());
     viewmodel.bind(&window);
     viewmodel.apply(&window);
     slint::select_bundled_translation("en").unwrap();

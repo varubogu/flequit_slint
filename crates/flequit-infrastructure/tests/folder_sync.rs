@@ -307,8 +307,6 @@ async fn a_lost_device_can_be_replaced_with_the_recovery_key_and_revoked() -> Te
 /// 作り直しが済んでいない印が残っていれば、新しい変更が届かなくても SQLite を作り直す
 #[tokio::test]
 async fn an_unfinished_rebuild_is_done_by_the_next_sync() -> TestResult {
-    use flequit_core::InfrastructureRepositoriesTrait;
-
     let base = TestPathGenerator::generate_test_dir(file!(), "unfinished_rebuild");
     let folder = base.join("shared");
     std::fs::create_dir_all(&folder)?;

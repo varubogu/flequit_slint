@@ -57,10 +57,11 @@ Slint 版では UI とドメインが同一プロセスに同居する。IPC の
 依存ルール:
 
 - ✅ `flequit-core`（facade）を呼び出す
-- ✅ `flequit-infrastructure`（統合 Facade）を初期化時に受け取る
+- ✅ リポジトリを `flequit-app` から型引数（`InfrastructureRepositoriesTrait`）で受け取る
 - ✅ `flequit-platform` を使用する
 - ✅ Adapter と `flequit-query`（純粋な計算）を使用する
-- ❌ `flequit-infrastructure-sqlite` / `-automerge` の具象実装を直接参照しない
+- ❌ `flequit-infrastructure` / `flequit-infrastructure-*` を直接参照しない
+- ❌ Tokio のランタイムとタイマーを直接使わない（`flequit_platform::runtime` の `Handle`・`sleep`・`timeout`）
 - ❌ `flequit-repository` のトレイトを直接呼び出さない（必ず facade 経由）
 - ❌ `#[cfg(target_os = ...)]` を書かない（プラットフォーム分岐は `flequit-platform` の中だけ）
 - ⚠️ ViewModel 同士の参照は一方向のみ。循環参照は禁止
@@ -75,7 +76,7 @@ Slint 版では UI とドメインが同一プロセスに同居する。IPC の
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | View (.slint) | ⚠️ import のみ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | Adapter | ✅ 生成型 | ⚠️ 同位層 | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
-| ViewModel | ✅ 生成型 | ✅ | ⚠️ 同位層 | ✅ | ✅ | ❌ | ✅ | ✅ |
+| ViewModel | ✅ 生成型 | ✅ | ⚠️ 同位層 | ✅ | ❌ | ❌ | ✅ | ✅ |
 | flequit-core | ❌ | ❌ | ❌ | ⚠️ 同位層 | ❌ | ❌ | ❌ | ✅ |
 
 凡例: ✅ 推奨 / ⚠️ 同位層は循環依存に注意 / ❌ 違反
@@ -106,7 +107,7 @@ View の callback 発火
 ViewModel のハンドラ
     ├→ 1. 現在の UI 状態をスナップショット
     ├→ 2. Slint Model / property を即時更新（楽観的更新）
-    ├→ 3. tokio::spawn で facade を呼び出し永続化
+    ├→ 3. 裏の処理（Handle::spawn）で facade を呼び出し永続化
     └→ 4. 失敗時: upgrade_in_event_loop でスナップショットを復元 + エラー表示
 ```
 
@@ -114,8 +115,8 @@ ViewModel のハンドラ
 
 IPC がない分、以下の 3 段で境界を守る。
 
-1. **クレート依存**: `flequit-ui/Cargo.toml` に `flequit-infrastructure-sqlite` /
-   `flequit-infrastructure-automerge` / `flequit-repository` を書かない。
+1. **クレート依存**: `flequit-ui/Cargo.toml` に `flequit-infrastructure` / `flequit-infrastructure-*` /
+   `flequit-repository` を書かない。
    書かなければコンパイル時に参照できない
 2. **モジュール可視性**: `adapters` は `pub(crate)`、`viewmodels` の内部状態は非公開にする
 3. **CI チェック**: `cargo tree -p flequit-ui` の出力から禁止クレートへの直接依存を検出し、

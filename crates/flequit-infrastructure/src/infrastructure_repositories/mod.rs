@@ -96,6 +96,11 @@ impl InfrastructureRepositories {
         }
     }
 
+    /// SQLite のリポジトリ。DB を直接見るテストのため（アプリは各リポジトリを使う）
+    pub fn sqlite_repositories(&self) -> Option<&Arc<RwLock<LocalSqliteRepositories>>> {
+        self.unified_manager.sqlite_repositories()
+    }
+
     /// SQLiteとAutomergeのリポジトリを設定した完全なInfrastructureRepositoriesを作成
     ///
     /// 実際のアプリケーションで使用するためのセットアップされたリポジトリ群を返す
@@ -229,7 +234,6 @@ impl InfrastructureRepositoriesTrait for InfrastructureRepositories {
     type TaskTagsRepository = TaskTagUnifiedRepository;
     type TaskRecurrencesRepository = TaskRecurrenceUnifiedRepository;
     type TagBookmarksRepository = TagBookmarkUnifiedRepository;
-    type SqliteRepositories = LocalSqliteRepositories;
 
     fn accounts(&self) -> &Self::AccountsRepository {
         &self.accounts
@@ -287,10 +291,6 @@ impl InfrastructureRepositoriesTrait for InfrastructureRepositories {
         // TODO: 実際のSQLiteとAutomergeの接続クローズ処理を実装
         tracing::info!("Infrastructure repositories cleaned up");
         Ok(())
-    }
-
-    fn sqlite_repositories(&self) -> Option<&Arc<RwLock<Self::SqliteRepositories>>> {
-        self.unified_manager.sqlite_repositories()
     }
 }
 

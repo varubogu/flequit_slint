@@ -16,9 +16,9 @@ use flequit_core::ports::signing::SecretStore;
 use flequit_core::services::account_service::RegisteredUser;
 use flequit_model::models::accounts::account_user::AuthMethod;
 use flequit_model::types::id_types::UserId;
+use flequit_platform::runtime::Handle;
 use flequit_platform::{Capability, Platform};
 use slint::{ComponentHandle, ModelRc, VecModel, Weak};
-use tokio::runtime::Handle;
 
 use super::{SharedState, query, report_error};
 use crate::bindings::{AccountUserItem, AccountUserKind, Actions, AppWindow, SettingsState};

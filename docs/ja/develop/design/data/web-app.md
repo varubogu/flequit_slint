@@ -40,17 +40,26 @@
 
 ### ブラウザで動かすための手直し
 
-2026-12-26 に調べた範囲では、`flequit-ui` と `flequit-core` にブラウザで動かないものへの依存は少ない。
+2026-12-28 に済ませた（アプリの動きは変えていない）。`flequit-ui` までがブラウザ向け（`wasm32-unknown-unknown`）に
+型の検査を通る。
 
-| 今 | 直し方 |
+| 前 | 直した後 |
 | --- | --- |
-| core の口（ports）が `sea_orm::DatabaseTransaction` を型に持つ | トランザクションの扱いを `flequit-infrastructure` の中へ移す。core と `flequit-repository` から `sea-orm` を外す |
-| `flequit-ui` が `flequit-infrastructure` に依存している（コードでは使っていない） | 依存を外す |
-| 裏の処理が `tokio::runtime::Handle` と `tokio::time` を直接使う | 「裏で動かす」「待つ」を `flequit-platform` に置き、ブラウザではイベントループで動かす |
-| `tokio` の feature `full` | 使う分だけにする |
-| 乱数（`uuid`・`getrandom`） | `flequit-web` でブラウザ用の feature を選ぶ |
+| core の口（ports）が `sea_orm::DatabaseTransaction` を型に持つ | SQLite 用の口（`Sqlite*Port`）は使われていなかったので消した。トランザクションは `flequit-infrastructure` の中だけで扱う |
+| `flequit-ui` が `flequit-infrastructure` に依存している | 依存を外した。リポジトリは `flequit-app` から受け取る |
+| 裏の処理が `tokio::runtime::Handle` と `tokio::time` を直接使う | `flequit_platform::runtime`（`Handle`・`TaskHandle`・`sleep`・`timeout`・`Instant`）を使う。アプリでは Tokio、ブラウザではページのイベントループで動く |
+| `tokio` の feature `full` | 使う分だけにした。ブラウザで使えるのは `sync` と `macros` だけ |
+| 乱数（`uuid`） | `flequit-platform` がブラウザ用の feature（`js`）を選ぶ |
 
-これらはアプリの動きを変えない整理なので、Web より先に、別のコミットで行う。
+`tokio::sync`（チャネルとロック）はランタイムがなくても動くので、そのまま使う。戻らないように
+`check-crate-deps.sh` で確かめる。
+
+残っているもの:
+
+- フォントの一覧と OS のテーマの監視は、画面の側で `std::thread` を使う。ブラウザではスレッドを作れず、警告を残して
+  何もしない（フォントの一覧は `Capability` で始めから呼ばれない）。ブラウザのテーマの変化への追従は、`flequit-web` を
+  `flequit-ui` に載せるときに決める
+- ブラウザでは裏の処理も画面と同じスレッドで動く。長い計算を裏に回しても画面は止まる
 
 ## 読み書き
 

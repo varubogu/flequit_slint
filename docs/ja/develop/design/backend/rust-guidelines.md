@@ -36,7 +36,7 @@ flequit-platform (横断: flequit-types のみに依存)
 | クレート | 依存可能先 |
 | --- | --- |
 | `flequit-app` | `flequit-ui`, `flequit-infrastructure`, `flequit-settings`, `flequit-platform` |
-| `flequit-ui` | `flequit-core`, `flequit-infrastructure`, `flequit-platform`, `flequit-query`, `flequit-model`, `flequit-types` |
+| `flequit-ui` | `flequit-core`, `flequit-platform`, `flequit-query`, `flequit-model`, `flequit-types` |
 | `flequit-infrastructure` | `flequit-infrastructure-*`, `flequit-sync`, `flequit-core`, `flequit-repository`, `flequit-model`, `flequit-types` |
 | `flequit-infrastructure-*` | `flequit-repository`, `flequit-model`, `flequit-types`, `flequit-platform` |
 | `flequit-infrastructure-remote` | `flequit-sync` |
@@ -148,6 +148,7 @@ ViewModel の `UiError` 変換で次の表示カテゴリへ分類する。
 ### ランタイム
 
 - Tokio を使用する。ランタイムは `flequit-app` が構築し、下位層はランタイムを作らない
+- UI は Tokio のランタイムとタイマーを直接使わず、`flequit_platform::runtime` を使う（ブラウザには Tokio のランタイムがない）
 - デスクトップはマルチスレッド、モバイルはワーカースレッド数を抑える
 
 ### UI スレッドとの境界

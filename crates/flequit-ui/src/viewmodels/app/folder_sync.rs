@@ -26,9 +26,9 @@ pub(super) use server::ui_error as server_error;
 use flequit_core::InfrastructureRepositoriesTrait;
 use flequit_core::facades::{account_facades, project_sharing_facades, server_sync_facades};
 use flequit_model::types::id_types::{DeviceId, ProjectId, UserId};
+use flequit_platform::runtime::Handle;
 use flequit_platform::{Capability, Platform};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel, Weak};
-use tokio::runtime::Handle;
 
 use super::account::PlatformSecretStore;
 use super::{SharedState, account, reload_projects, report_error};
@@ -396,7 +396,7 @@ pub(super) fn bind<R>(
                         sync(context.clone(), false).await;
                     }
                 }
-                tokio::time::sleep(UNSENT_INTERVAL).await;
+                flequit_platform::runtime::sleep(UNSENT_INTERVAL).await;
                 waited += UNSENT_INTERVAL;
                 if context.weak.upgrade_in_event_loop(|_| {}).is_err() {
                     break;

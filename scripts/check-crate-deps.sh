@@ -5,7 +5,7 @@
 #
 # 1. Crate dependency direction (no crate depends on a later layer).
 # 2. Platform conditional compilation is confined to flequit-platform.
-# 3. The UI does not reach past flequit-infrastructure into concrete storage.
+# 3. The UI and the domain layer reach neither storage nor a Tokio runtime.
 # 4. No other crate changes the features of what the app is built from.
 #
 # See docs/ja/develop/design/ui/layers.md and
@@ -47,8 +47,10 @@ check_no_dep() {
   fi
 }
 
-# The UI talks to the integrated infrastructure facade, never to a concrete
-# storage crate or a repository trait.
+# The UI talks to the core facades and gets the repositories from flequit-app. It
+# never knows the storage or a repository trait.
+check_no_dep flequit-ui flequit-infrastructure
+check_no_dep flequit-ui sea-orm
 check_no_dep flequit-ui flequit-infrastructure-sqlite
 check_no_dep flequit-ui flequit-infrastructure-automerge
 check_no_dep flequit-ui flequit-repository
@@ -64,6 +66,11 @@ done
 check_no_dep flequit-core flequit-infrastructure
 check_no_dep flequit-core flequit-infrastructure-sqlite
 check_no_dep flequit-core flequit-infrastructure-automerge
+
+# Core and the UI also build for the browser, which has no database.
+check_no_dep flequit-core sea-orm
+check_no_dep flequit-repository sea-orm
+check_no_dep flequit-repository tokio
 
 # Nothing below the UI may depend on Slint.
 for crate in flequit-types flequit-platform flequit-model flequit-query \
@@ -145,7 +152,28 @@ else
   pass "no hardcoded user paths outside flequit-platform"
 fi
 
-# --- 4. One dependency tree -------------------------------------------------
+# --- 4. No Tokio runtime above the platform -------------------------------
+#
+# A browser has no Tokio runtime and no Tokio timers. The UI and the domain layer
+# run background work and wait through flequit_platform::runtime. Channels and
+# locks (tokio::sync) work everywhere. Tests may use Tokio.
+
+runtime_hits="$(find crates/flequit-ui/src crates/flequit-core/src -name '*.rs' -exec awk '
+    FNR == 1 { is_test = 0 }
+    /^#\[cfg\(test\)\]/ { is_test = 1 }
+    !is_test && !/^[[:space:]]*\/\// \
+      && /tokio::(runtime|time|task|spawn|fs|net|io|process|signal)/ \
+      { print FILENAME ":" FNR ": " $0 }
+  ' {} +)"
+
+if [[ -n "$runtime_hits" ]]; then
+  fail "Tokio runtime used directly (use flequit_platform::runtime):"
+  echo "$runtime_hits" >&2
+else
+  pass "flequit-ui and flequit-core leave the Tokio runtime to flequit-platform"
+fi
+
+# --- 5. One dependency tree -------------------------------------------------
 #
 # Cargo unifies features over the crates it is asked to build. When a crate the
 # app does not use (the sync server, say) turns on a feature of a shared

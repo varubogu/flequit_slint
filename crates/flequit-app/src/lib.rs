@@ -146,7 +146,7 @@ pub fn run() -> Result<(), BootstrapError> {
     let view_model = AppViewModel::new_with_settings(
         Arc::clone(&repositories),
         Arc::clone(&platform),
-        runtime.handle().clone(),
+        runtime.handle().clone().into(),
         user_settings,
         settings_store,
     );

@@ -86,7 +86,7 @@ Rust に持ち上げるのは、永続化・ドメイン操作・複数画面共
 
 1. 変更対象の現在値をスナップショット（`row_data()` で取得）
 2. Slint の `Model` / `property` を即座に更新（楽観的更新）
-3. `tokio::spawn` で facade を呼び出し永続化を試行
+3. `Handle::spawn`（`flequit_platform::runtime`）で facade を呼び出し永続化を試行
 4. 失敗時は `upgrade_in_event_loop` でスナップショットから復元し、
    `AppState.error` にエラーを記録する
 
@@ -111,7 +111,7 @@ UI スレッド                        Tokio ワーカー
 ─────────────────────────────────────────────────
 callback 発火
   → 楽観的更新（Model 直接操作）
-  → tokio::spawn ────────────────→ facade 呼び出し（async）
+  → Handle::spawn ───────────────→ facade 呼び出し（async）
                                      ↓ 結果
   ← upgrade_in_event_loop ←─────────┘
   → Model / property を更新
@@ -119,7 +119,7 @@ callback 発火
 
 規則:
 
-- `tokio::spawn` へ渡すクロージャは `slint::Weak<AppWindow>` のみをキャプチャする
+- `Handle::spawn` へ渡すクロージャは `slint::Weak<AppWindow>` のみをキャプチャする
 - クロージャ内で `Model` を直接触らない
 - `upgrade_in_event_loop` のクロージャ内でのみ UI を更新する
 - ウィンドウが既に閉じられている場合に備え、`upgrade` の失敗を握りつぶさずログに残す
