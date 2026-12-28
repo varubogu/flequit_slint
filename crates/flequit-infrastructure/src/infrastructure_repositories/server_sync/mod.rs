@@ -27,7 +27,7 @@ use flequit_core::ports::server_sync::{
 };
 use flequit_core::ports::signing::SecretStore;
 use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
-use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyId, SignedDocumentId};
+use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyId, KeyList, SignedDocumentId};
 use flequit_model::types::id_types::{DeviceId, ProjectId, UserId};
 use flequit_model::types::project_types::MemberRole;
 use flequit_sync::api::{
@@ -81,6 +81,17 @@ fn account(me: Me) -> Result<ServerAccount, ServerSyncError> {
         is_approved: me.is_approved,
         email: me.email,
     })
+}
+
+/// `person` の鍵の一覧の項目のうち、効いているもの。効かない項目が 1 つでもあると、サーバはまとめて断る
+fn keys_in_effect(person: &Principal, entries: &[KeyEntry]) -> Result<Vec<Value>, RepositoryError> {
+    let list = KeyList::evaluate(person.user, person.root, entries);
+    let in_effect: Vec<String> = entries
+        .iter()
+        .filter(|entry| list.is_in_effect(entry))
+        .map(KeyEntry::to_json)
+        .collect();
+    to_values(&in_effect)
 }
 
 fn to_values(entries: &[String]) -> Result<Vec<Value>, RepositoryError> {
@@ -353,7 +364,11 @@ impl ServerSyncPort for InfrastructureRepositories {
             .and_then(|bytes| bytes.try_into().ok())
             .ok_or_else(|| ServerSyncError::Refused("the server sent a bad challenge".into()))?;
         let proof = LinkProof::sign(&key, &connection.url, &nonce, principal);
-        let keys = to_values(entries)?;
+        let entries: Vec<KeyEntry> = entries
+            .iter()
+            .filter_map(|entry| KeyEntry::from_json(entry).ok())
+            .collect();
+        let keys = keys_in_effect(&principal, &entries)?;
         let me = self
             .server_sessions
             .call(connection, store, |client, token| {

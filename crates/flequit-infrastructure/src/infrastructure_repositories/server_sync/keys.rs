@@ -9,11 +9,11 @@ use std::collections::BTreeSet;
 
 use flequit_core::ports::server_sync::{ServerConnection, ServerIdentity, ServerSyncError};
 use flequit_core::ports::signing::SecretStore;
-use flequit_infrastructure_automerge::signatures::{KeyList, KeyRole, ReceiveKey};
+use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyList, KeyRole, ReceiveKey};
 use flequit_infrastructure_remote::{Client, ServerUrl};
 use flequit_repository::repositories::base_repository_trait::Repository;
 use flequit_sync::api::{
-    AddKeyWraps, NewKeys, PutAccess, SpaceSummary, WireKeyWrap, WirePreviousKey,
+    AddKeyWraps, Keys, NewKeys, PutAccess, SpaceSummary, WireKeyWrap, WirePreviousKey,
 };
 use flequit_sync::{
     AccessList, AccessListDraft, ContentMode, KeyEpoch, KeyRing, KeyWrap, PreviousKey, Principal,
@@ -24,8 +24,7 @@ use serde_json::Value;
 
 use super::session::remote;
 use super::state::{ServerState, SpaceState};
-use super::{invalid, principal};
-use crate::folder_sync::evaluate_key_list;
+use super::{invalid, keys_in_effect, principal};
 use crate::infrastructure_repositories::InfrastructureRepositories;
 use crate::infrastructure_repositories::signing::receive_secret;
 
@@ -108,6 +107,17 @@ impl InfrastructureRepositories {
         person: &Principal,
         store: &S,
     ) -> Result<KeyList, ServerSyncError> {
+        let mut entries = self.entries_on_server(identity, person, store).await?;
+        entries.extend(self.entries_at_hand(person).await?);
+        Ok(KeyList::evaluate(person.user, person.root, &entries))
+    }
+
+    async fn entries_on_server<S: SecretStore>(
+        &self,
+        identity: &ServerIdentity,
+        person: &Principal,
+        store: &S,
+    ) -> Result<Vec<KeyEntry>, ServerSyncError> {
         let is_me = *person == principal(identity)?;
         let on_server = self
             .server_sessions
@@ -119,19 +129,55 @@ impl InfrastructureRepositories {
                 }
             })
             .await;
-        let mut entries: Vec<String> = match on_server {
-            Ok(keys) => keys.keys.iter().map(Value::to_string).collect(),
-            // サーバに登録していない人
-            Err(ServerSyncError::NotThere(_)) => Vec::new(),
-            Err(error) => return Err(error),
-        };
-        if let Some(user) = self.users.find_by_id(&person.user).await? {
-            entries.extend(user.signing_keys);
+        match on_server {
+            Ok(keys) => Ok(keys
+                .keys
+                .iter()
+                .filter_map(|entry| KeyEntry::from_json(&entry.to_string()).ok())
+                .collect()),
+            // サーバに登録していない人か、まだ同じ置き場を読んでいない人
+            Err(ServerSyncError::NotThere(_)) => Ok(Vec::new()),
+            Err(error) => Err(error),
         }
-        Ok(
-            evaluate_key_list(person.user, &person.root.to_hex(), &entries)
-                .unwrap_or_else(|| KeyList::evaluate(person.user, person.root, &[])),
-        )
+    }
+
+    pub(super) async fn entries_at_hand(
+        &self,
+        person: &Principal,
+    ) -> Result<Vec<KeyEntry>, RepositoryError> {
+        let user = self.users.find_by_id(&person.user).await?;
+        Ok(user
+            .iter()
+            .flat_map(|user| &user.signing_keys)
+            .filter_map(|entry| KeyEntry::from_json(entry).ok())
+            .collect())
+    }
+
+    /// `person` の鍵の一覧の項目のうち、効いているものをサーバへ届ける。受け取られなければ `false`
+    pub(super) async fn hand_in_keys<S: SecretStore>(
+        &self,
+        identity: &ServerIdentity,
+        person: &Principal,
+        entries: &[KeyEntry],
+        store: &S,
+    ) -> Result<bool, ServerSyncError> {
+        let keys = keys_in_effect(person, entries)?;
+        let added = self
+            .server_sessions
+            .call(&identity.connection, store, |client, token| {
+                let keys = Keys { keys: keys.clone() };
+                async move { client.add_keys_of(&token, person, keys).await }
+            })
+            .await;
+        match added {
+            Ok(_) => Ok(true),
+            // 本人が届けた後で失効した鍵の承認などを含むと、サーバは受け取らない
+            Err(ServerSyncError::Refused(reason)) => {
+                tracing::warn!(%reason, "the server did not take a member's keys");
+                Ok(false)
+            }
+            Err(error) => Err(error),
+        }
     }
 
     async fn kept_keys<S: SecretStore>(
@@ -177,6 +223,9 @@ impl InfrastructureRepositories {
     }
 
     /// `people` の受け取り鍵。サーバの返事ではなく、それぞれの起点から確かめる
+    ///
+    /// サーバは、預かっている一覧に無い鍵あての包みを断る。手元にしか無い鍵は、先に一覧を届ける。
+    /// 届けられなければ除く。包みが足りないことはサーバが知らせるので、後の同期で足す。
     pub(super) async fn recipients<S: SecretStore>(
         &self,
         identity: &ServerIdentity,
@@ -185,8 +234,22 @@ impl InfrastructureRepositories {
     ) -> Result<BTreeSet<ReceiveKey>, ServerSyncError> {
         let mut recipients = BTreeSet::new();
         for person in people {
-            let list = self.key_list_of(identity, person, store).await?;
-            recipients.extend(list.receive_keys());
+            let on_server = self.entries_on_server(identity, person, store).await?;
+            let mut entries = on_server.clone();
+            entries.extend(self.entries_at_hand(person).await?);
+            let evaluate = |entries: &[KeyEntry]| -> BTreeSet<ReceiveKey> {
+                KeyList::evaluate(person.user, person.root, entries)
+                    .receive_keys()
+                    .collect()
+            };
+            let mut keys = evaluate(&entries);
+            let known = evaluate(&on_server);
+            if !keys.is_subset(&known)
+                && !self.hand_in_keys(identity, person, &entries, store).await?
+            {
+                keys.retain(|key| known.contains(key));
+            }
+            recipients.extend(keys);
         }
         Ok(recipients)
     }
