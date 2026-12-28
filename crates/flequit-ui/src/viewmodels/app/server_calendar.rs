@@ -16,8 +16,8 @@ use flequit_core::facades::server_calendar_facades::{
 };
 use flequit_core::facades::server_sync_facades::ServerSyncError;
 use flequit_platform::Platform;
+use flequit_platform::runtime::Handle;
 use slint::{ComponentHandle, Model, ModelRc, VecModel, Weak};
-use tokio::runtime::Handle;
 use tokio::sync::oneshot;
 
 use super::account::PlatformSecretStore;
@@ -186,10 +186,10 @@ pub(super) fn bind<R>(
         loop {
             match is_shown(&context.weak).await {
                 None => break,
-                Some(false) => tokio::time::sleep(TICK).await,
+                Some(false) => flequit_platform::runtime::sleep(TICK).await,
                 Some(true) => {
                     refresh(&context).await;
-                    tokio::time::sleep(REFRESH_INTERVAL).await;
+                    flequit_platform::runtime::sleep(REFRESH_INTERVAL).await;
                 }
             }
         }

@@ -83,7 +83,7 @@ OS 連携 API はプラットフォームごとに可否と実装が異なるた
 | クレート | 責務 |
 | --- | --- |
 | `flequit-types` | ID 型・enum 等の基本型 |
-| `flequit-platform` | プラットフォーム抽象化（パス解決・通知・ダイアログ・Capability 判定） |
+| `flequit-platform` | プラットフォーム抽象化（パス解決・通知・ダイアログ・裏の処理と待ち時間・Capability 判定） |
 | `flequit-model` | ドメインモデル構造体 |
 | `flequit-query` | 検索の構文と評価、繰り返しの展開、タスクの木、`.ics` の生成。アプリと同期サーバの共通部分で、純粋な計算だけを置く |
 | `flequit-repository` | Repository トレイト（契約） |
@@ -111,12 +111,14 @@ flequit-types
          → flequit-core                    │
            → flequit-infrastructure-*  ←────┤
              → flequit-infrastructure       │
-               → flequit-ui ←───────────────┘
-                 → flequit-app
+           → flequit-ui ←───────────────────┘
+             → flequit-app（flequit-infrastructure にも依存）
 ```
 
 - `flequit-platform` は `flequit-types` のみに依存する葉クレート。
-  `flequit-infrastructure-*`（パス解決）と `flequit-ui`（ダイアログ・通知）から参照される。
+  `flequit-infrastructure-*`（パス解決）と `flequit-ui`（ダイアログ・通知・裏の処理）から参照される。
+- `flequit-ui`・`flequit-core`・`flequit-repository` はブラウザ向けにも組み立てるので、データベースと Tokio の
+  ランタイムに依存しない（[`data/web-app.md`](./data/web-app.md)）。
 - `flequit-sync` は `flequit-infrastructure-automerge`（署名）に、`flequit-server` は `flequit-sync` に依存する。
   `flequit-infrastructure-remote` も `flequit-sync` に依存する。
   どれも UI・core・アプリ用の SQLite には依存せず、アプリは `flequit-server` に依存しない。

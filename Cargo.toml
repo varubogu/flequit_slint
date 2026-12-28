@@ -56,7 +56,9 @@ slint = { version = "1" }
 slint-build = "1"
 
 # Async
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+# Browsers have neither threads nor timers for Tokio, so crates that build for
+# them take no more than this. The others add `rt`, `time` and so on.
+tokio = { version = "1", features = ["macros", "sync"] }
 async-trait = "0.1"
 futures = "0.3"
 

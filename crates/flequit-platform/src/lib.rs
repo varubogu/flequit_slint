@@ -34,6 +34,7 @@ pub mod logging;
 pub mod notification;
 pub mod paths;
 pub mod platform;
+pub mod runtime;
 pub mod theme;
 
 pub use capability::{Capabilities, Capability, FormFactor};

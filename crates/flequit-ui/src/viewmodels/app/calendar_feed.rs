@@ -13,11 +13,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use chrono::Utc;
+use flequit_platform::runtime::Handle;
 use flequit_platform::{Capability, FileHandle, Platform, PlatformResult};
 use flequit_query::calendar::{self, Event, file_name, render};
 use flequit_query::tasks::Library;
 use slint::{ComponentHandle, Model, ModelRc, VecModel, Weak};
-use tokio::runtime::Handle;
 
 use super::query::{current_query, ui_lang};
 use super::{SharedState, report_error};
@@ -150,7 +150,7 @@ pub(super) fn bind(
     context.runtime.clone().spawn(async move {
         loop {
             export(&context).await;
-            tokio::time::sleep(EXPORT_INTERVAL).await;
+            flequit_platform::runtime::sleep(EXPORT_INTERVAL).await;
             if context.weak.upgrade_in_event_loop(|_| {}).is_err() {
                 break;
             }

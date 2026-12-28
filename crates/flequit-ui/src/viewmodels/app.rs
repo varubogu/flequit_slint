@@ -35,6 +35,7 @@ use flequit_model::types::id_types::{
     ProjectId, RecurrenceRuleId, TagId, TaskId, TaskListId, UserId,
 };
 use flequit_model::types::task_types::TaskStatus as DomainStatus;
+use flequit_platform::runtime::Handle;
 use flequit_platform::{
     Capability, LifecycleEvent, LifecycleObserver, NotificationId, NotificationRequest,
     PermissionState, Platform, PlatformError, SystemTheme,
@@ -42,7 +43,6 @@ use flequit_platform::{
 use flequit_query::tasks::{live_tasks, tag_names_of};
 use flequit_types::errors::service_error::ServiceError;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
-use tokio::runtime::Handle;
 
 use crate::UiError;
 use crate::adapters::color::{PROJECT_COLORS, parse_hex};
@@ -3584,7 +3584,7 @@ fn spawn_debounced_task_patch<R>(
     let debouncer = Arc::clone(debouncer);
     let task_runtime = runtime.clone();
     runtime.spawn(async move {
-        tokio::time::sleep(TEXT_SAVE_DEBOUNCE).await;
+        flequit_platform::runtime::sleep(TEXT_SAVE_DEBOUNCE).await;
         let Some(snapshot) = debouncer.take_if_latest(&task_id, revision) else {
             return;
         };

@@ -13,9 +13,9 @@ use flequit_core::facades::sync_diagnostics_facades;
 use flequit_core::ports::infrastructure_repositories::{
     FailedSyncChange, SyncQueueSummary, SyncRequeueReport,
 };
+use flequit_platform::runtime::Handle;
 use flequit_types::errors::service_error::ServiceError;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel, Weak};
-use tokio::runtime::Handle;
 
 use super::{display_settings, report_error};
 use crate::adapters::datetime::{DisplayTimezone, format_due};

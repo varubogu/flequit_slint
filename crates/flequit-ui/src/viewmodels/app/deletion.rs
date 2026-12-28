@@ -19,9 +19,9 @@ use flequit_core::InfrastructureRepositoriesTrait;
 use flequit_core::facades::task_facades;
 use flequit_model::models::task_projects::project::ProjectTree;
 use flequit_model::types::id_types::{ProjectId, TaskId, UserId};
+use flequit_platform::runtime::Handle;
 use flequit_platform::{NotificationId, Platform};
 use slint::{ComponentHandle, Model, SharedString, Weak};
-use tokio::runtime::Handle;
 
 use super::{
     SharedState, clear_selection, indexed_task_row, open_task, refresh_projects, refresh_tasks,
@@ -232,7 +232,7 @@ where
 
     let deps = deps.clone();
     deps.runtime.clone().spawn(async move {
-        tokio::time::sleep(UNDO_WINDOW).await;
+        flequit_platform::runtime::sleep(UNDO_WINDOW).await;
         let expired = {
             let mut guard = deps.state.lock().expect("shared state poisoned");
             match &guard.pending_deletion {

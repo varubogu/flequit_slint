@@ -15,9 +15,9 @@ use flequit_model::models::task_projects::task::{PartialTask, Task, TaskTree};
 use flequit_model::types::id_types::TaskId;
 use flequit_model::types::task_types::TaskStatus as DomainStatus;
 use flequit_platform::Platform;
+use flequit_platform::runtime::Handle;
 use flequit_types::errors::service_error::ServiceError;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
-use tokio::runtime::Handle;
 
 use super::schedule::{self, Marks};
 use super::{
