@@ -3553,3 +3553,8 @@ msgstr "コードをコピー"
 msgctxt "Error"
 msgid "The browser did not allow copying."
 msgstr "ブラウザがコピーを許可しませんでした。"
+
+#: crates/flequit-ui/ui/components/error-banner.slint
+msgctxt "ErrorBanner"
+msgid "Dismiss the error"
+msgstr "エラーを閉じる"

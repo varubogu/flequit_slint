@@ -4946,6 +4946,8 @@ fn the_shell_responds_to_user_actions() {
     the_detail_pane_follows_the_selection_after_an_edit();
     delete_keys_in_the_task_list_reach_the_delete_handler();
     the_undo_toast_reaches_its_handlers();
+    an_error_stays_readable_over_whatever_is_open();
+    the_control_that_failed_keeps_the_keyboard();
 }
 
 /// The colour tokens once ignored `Theme.mode`: nothing derived `Theme.dark`
@@ -5117,6 +5119,153 @@ fn the_undo_toast_reaches_its_handlers() {
     assert!(activate(&window, "Dismiss"));
     assert_eq!(*undone.borrow(), 1);
     assert_eq!(*dismissed.borrow(), 1);
+}
+
+/// An error raised while something covers the content shows above it, once, and
+/// covers none of its controls.
+fn an_error_stays_readable_over_whatever_is_open() {
+    const MESSAGE: &str = "Something went wrong";
+    const DISMISS: &str = "Dismiss the error";
+    type Open = fn(&AppWindow, bool);
+    let covers: [(&str, Open); 5] = [
+        ("Close settings", |window, open| {
+            window.global::<SettingsState>().set_open(open)
+        }),
+        ("Cancel", |window, open| {
+            window.global::<AppState>().set_editor_open(open)
+        }),
+        ("Tags", |window, open| {
+            window.global::<AppState>().set_tag_manager_open(open)
+        }),
+        ("Cancel", |window, open| {
+            window.global::<AppState>().set_recurrence_open(open)
+        }),
+        ("New project", |window, open| {
+            window.global::<AppState>().set_sidebar_open(open)
+        }),
+    ];
+
+    for (width, covers) in [(1200.0, &covers[..4]), (400.0, &covers[..])] {
+        for (index, (control, open)) in covers.iter().enumerate() {
+            let place = format!("cover {index} at {width}");
+            let window = window_with_content();
+            resize(&window, width, 800.0);
+            window
+                .window()
+                .dispatch_event(slint::platform::WindowEvent::WindowActiveChanged(true));
+            let state = window.global::<AppState>();
+            state.set_recurrence(recurrence_state("t1"));
+            let weak = window.as_weak();
+            window.global::<Actions>().on_dismiss_error(move || {
+                let window = weak.unwrap();
+                window.global::<AppState>().set_error_message("".into());
+            });
+
+            open(&window, true);
+            state.set_error_message(MESSAGE.into());
+            settle();
+            let shown = ElementHandle::find_by_accessible_label(&window, DISMISS).count();
+            assert_eq!(shown, 1, "{place}");
+            let bottom = ElementHandle::find_by_accessible_label(&window, MESSAGE)
+                .map(|element| element.absolute_position().y + element.size().height)
+                .fold(0.0, f32::max);
+            assert!(bottom > 0.0, "{place}");
+            let topmost = ElementHandle::find_by_accessible_label(&window, control)
+                .map(|element| element.absolute_position().y)
+                .fold(f32::INFINITY, f32::min);
+            assert!(topmost.is_finite(), "{control} is missing: {place}");
+            // The sidebar of a wide window stays where it is, behind the dialog.
+            if width < 600.0 {
+                assert!(topmost >= bottom, "{control} is under the error: {place}");
+            }
+
+            // A real click: only hit testing tells whether it is on top.
+            assert!(click(&window, DISMISS), "{place}");
+            settle();
+            assert_eq!(state.get_error_message(), "", "{place}");
+            assert!(!activate(&window, DISMISS), "{place}");
+
+            open(&window, false);
+        }
+    }
+
+    // Escape takes the error first and leaves the dialog open.
+    let window = window_with_content();
+    window
+        .window()
+        .dispatch_event(slint::platform::WindowEvent::WindowActiveChanged(true));
+    let weak = window.as_weak();
+    window.global::<Actions>().on_dismiss_error(move || {
+        let window = weak.unwrap();
+        window.global::<AppState>().set_error_message("".into());
+    });
+    let state = window.global::<AppState>();
+    assert!(activate(&window, "New project"));
+    state.set_error_message(MESSAGE.into());
+    settle();
+    press_key(&window, slint::platform::Key::Escape.into());
+    assert_eq!(state.get_error_message(), "");
+    assert!(state.get_editor_open());
+    press_key(&window, slint::platform::Key::Escape.into());
+    assert!(!state.get_editor_open());
+}
+
+/// The error pushes the settings down. Slint drops the focus of a control that
+/// leaves the view, and with nothing focused no key reaches the window: Escape
+/// would dismiss neither the error nor the dialog.
+fn the_control_that_failed_keeps_the_keyboard() {
+    let window = window_with_content();
+    window
+        .window()
+        .dispatch_event(slint::platform::WindowEvent::WindowActiveChanged(true));
+    let asked = Rc::new(RefCell::new(0));
+    let closed = Rc::new(RefCell::new(0));
+    let dismissed = Rc::new(RefCell::new(0));
+    {
+        let asked = Rc::clone(&asked);
+        let closed = Rc::clone(&closed);
+        let dismissed = Rc::clone(&dismissed);
+        let actions = window.global::<Actions>();
+        actions.on_dismiss_error(move || *dismissed.borrow_mut() += 1);
+        actions.on_join_shared_project(move |_| *asked.borrow_mut() += 1);
+        actions.on_close_settings(move || *closed.borrow_mut() += 1);
+    }
+    let capabilities = window.global::<Capabilities>();
+    capabilities.set_arbitrary_file_path(true);
+    capabilities.set_credential_store(true);
+    let settings = window.global::<SettingsState>();
+    settings.set_server_url("https://example.com/".into());
+    settings.set_selected_category(SettingsCategory::DataSync);
+    settings.set_open(true);
+    settings.set_join_code("FLQS1-NONSENSE".into());
+    settle();
+    scroll_settings_to(&window, "Ask to join");
+    assert!(click(&window, "Ask to join"));
+    assert_eq!(*asked.borrow(), 1);
+
+    let place = || {
+        ElementHandle::find_by_accessible_label(&window, "Ask to join")
+            .next()
+            .expect("the button left the view")
+            .absolute_position()
+            .y
+    };
+    let before = place();
+    let state = window.global::<AppState>();
+    state.set_error_message("Something went wrong".into());
+    settle();
+    settle();
+    assert_eq!(place(), before, "the control moved under the pointer");
+    press_key(&window, slint::platform::Key::Escape.into());
+    assert_eq!(*dismissed.borrow(), 1, "Escape reaches nobody");
+    assert_eq!(*closed.borrow(), 0);
+
+    state.set_error_message("".into());
+    settle();
+    settle();
+    assert_eq!(place(), before);
+    press_key(&window, slint::platform::Key::Escape.into());
+    assert_eq!(*closed.borrow(), 1);
 }
 
 /// Out of reach of the server, the page says so and offers to try at once.
