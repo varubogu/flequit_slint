@@ -4948,6 +4948,8 @@ fn the_shell_responds_to_user_actions() {
     the_undo_toast_reaches_its_handlers();
     an_error_stays_readable_over_whatever_is_open();
     the_control_that_failed_keeps_the_keyboard();
+    an_error_over_a_dialog_is_operable_at_every_width();
+    an_error_can_be_handled_with_the_keyboard();
     a_busy_button_ignores_the_keyboard();
 }
 
