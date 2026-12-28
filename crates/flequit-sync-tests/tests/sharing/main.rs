@@ -34,6 +34,7 @@ in_both_modes! {
     every_device_of_a_person_takes_part
     a_wrong_invite_is_turned_down
     a_project_shared_through_a_folder_moves_to_the_server
+    changes_of_someone_without_an_account_move_along
     a_space_made_by_a_stranger_gets_nothing
 }
 
@@ -541,11 +542,8 @@ async fn a_project_shared_through_a_folder_moves_to_the_server(content: ContentM
 }
 
 /// サーバに登録していない人の鍵は、所有者が届ける。効かない項目が混ざっていても、その人の変更は載る
-///
-/// `sealed` は、鍵を届ける前に包みを送って断られることがある（`plans/plan.md` 5.6）
-#[tokio::test(flavor = "multi_thread")]
-async fn changes_of_someone_without_an_account_move_along() {
-    let server = Server::start(ContentMode::Readable).await;
+async fn changes_of_someone_without_an_account_move_along(content: ContentMode) {
+    let server = Server::start(content).await;
     let ann = registered(&server, "Ann", "ann@example.com").await;
     let bob = Device::of("Bob", "bob@example.com")
         .await
@@ -600,6 +598,15 @@ async fn changes_of_someone_without_an_account_move_along() {
     let on_server = server.store.key_entries(&bob_principal).await.unwrap();
     assert!(on_server.contains(&web_key));
     assert!(!on_server.contains(&by_web));
+
+    // 後から登録しても、もう自分あてに渡されている
+    bob.log_in(&server, "register").await.unwrap();
+    bob.sync().await;
+    assert!(bob.shared(&project).await.unwrap().is_on_server);
+    ann.rename(&project, "Now on the server").await;
+    ann.sync().await;
+    bob.sync().await;
+    assert_eq!(name_of(&bob, &project).await, "Now on the server");
 }
 
 /// ほかの人が勝手に作った置き場には、何も送らない
