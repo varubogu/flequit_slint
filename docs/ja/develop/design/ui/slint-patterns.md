@@ -212,8 +212,13 @@ tail := FocusSentinel { wrapped => { head.focus(); } }
 要素にも `init` フォーカスを持たせる。フォーカスを持っていた要素が消えると、
 フォーカスは行き先を失ってダイアログの外へ出る。
 
+エラーの帯がダイアログの上に出ている間は、帯のボタンも巡回に入れる。帯は `main.slint` でダイアログの直後にあるので、
+`tail` を無効にすれば Tab はそのまま帯へ進む。帯の終わりの `error-tail` が `focus-request` でダイアログの `head` へ戻し、
+逆向きは `head` が `tabbed-before-start` で `error-tail` へ渡す。
+
 `crates/flequit-ui/tests/interaction.rs` の
-`a_modal_keeps_keyboard_focus_inside_itself` が全ダイアログを検証している。
+`a_modal_keeps_keyboard_focus_inside_itself` と
+`an_error_can_be_handled_with_the_keyboard` が全ダイアログを検証している。
 
 ## 全画面オーバーレイの注意
 

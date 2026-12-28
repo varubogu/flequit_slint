@@ -55,6 +55,14 @@ component OptionButton inherits Rectangle {
 // `Actions.preview-recurrence`, because turning a rule into dates is domain
 // logic and belongs in the ViewModel; only Save writes anything.
 export component RecurrenceEditor inherits Rectangle {
+    // The error strip above the dialog is part of the Tab round; see
+    // FocusSentinel.
+    in property <bool> error-shown;
+    // Counts up when the focus comes back from the strip.
+    in property <int> focus-request;
+    changed focus-request => { head.focus(); }
+    callback tabbed-before-start();
+
     // Working copy, initialised from the state Rust published before opening.
     property <bool> enabled: AppState.recurrence.enabled;
     property <RecurrenceUnit> unit: AppState.recurrence.unit;
@@ -194,7 +202,13 @@ export component RecurrenceEditor inherits Rectangle {
 
         // Keeps Tab inside the dialog; see FocusSentinel.
         head := FocusSentinel {
-            wrapped => { tail.focus(); }
+            wrapped => {
+                if (root.error-shown) {
+                    root.tabbed-before-start();
+                } else {
+                    tail.focus();
+                }
+            }
         }
 
         VerticalLayout {
@@ -669,6 +683,7 @@ export component RecurrenceEditor inherits Rectangle {
         }
 
         tail := FocusSentinel {
+            enabled: !root.error-shown;
             wrapped => { head.focus(); }
         }
     }
