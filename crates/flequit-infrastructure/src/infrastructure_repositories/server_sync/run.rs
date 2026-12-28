@@ -12,12 +12,12 @@ use flequit_infrastructure_automerge::infrastructure::server_spaces::{JoinStage,
 use flequit_infrastructure_automerge::infrastructure::signing_roots::read_signing_roots;
 use flequit_infrastructure_automerge::infrastructure::task_projects::member::read_members;
 use flequit_infrastructure_automerge::signatures::{
-    ChangeHash, KeyEntry, KeyId, KeyList, KeyRole, SignedDocumentId,
+    ChangeHash, KeyId, KeyList, KeyRole, SignedDocumentId,
 };
 use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_model::types::project_types::MemberRole;
 use flequit_repository::repositories::base_repository_trait::Repository;
-use flequit_sync::api::{Keys, PushItems, PushResult, SpaceSummary, SyncStatus};
+use flequit_sync::api::{PushItems, PushResult, SpaceSummary, SyncStatus};
 use flequit_sync::{
     AccessList, AccessListDraft, AccessMember, ContentMode, DocumentKind, KeyRing, Principal,
 };
@@ -27,7 +27,7 @@ use super::incoming::Received;
 use super::keys::{is_signed_by_valid_device, is_trusted};
 use super::outgoing::{self, Missing};
 use super::state::{self, ServerState, SpaceState};
-use super::{clear_dir, is_owned, signed_id, to_values};
+use super::{clear_dir, is_owned, signed_id};
 use crate::folder_sync::{Quarantine, evaluate_key_list};
 use crate::infrastructure_repositories::InfrastructureRepositories;
 use crate::infrastructure_repositories::folder_sync::{Incoming, project_owner};
@@ -1037,34 +1037,11 @@ impl InfrastructureRepositories {
         else {
             return Ok(());
         };
-        // 効かない項目が 1 つでもあると、サーバはまとめて断る
-        let entries: Vec<KeyEntry> = user
-            .signing_keys
-            .iter()
-            .filter_map(|entry| KeyEntry::from_json(entry).ok())
-            .collect();
-        let list = KeyList::evaluate(person.user, person.root, &entries);
-        let in_effect: Vec<String> = entries
-            .iter()
-            .filter(|entry| list.is_in_effect(entry))
-            .map(KeyEntry::to_json)
-            .collect();
-        let keys = to_values(&in_effect)?;
-        let added = self
-            .server_sessions
-            .call(&run.identity.connection, run.store, |client, token| {
-                let keys = Keys { keys: keys.clone() };
-                async move { client.add_keys_of(&token, &person, keys).await }
-            })
-            .await;
-        match added {
-            // 本人が届けた後で失効した鍵の承認などを含むと、サーバは受け取らない。すでに知っている鍵なら困らない
-            Err(ServerSyncError::Refused(reason)) => {
-                tracing::warn!(%reason, "the server did not take a member's keys");
-                Ok(())
-            }
-            other => other.map(|_| ()),
-        }
+        // 断られても、サーバがすでに知っている鍵なら困らない
+        let entries = self.entries_at_hand(&person).await?;
+        self.hand_in_keys(run.identity, &person, &entries, run.store)
+            .await?;
+        Ok(())
     }
 }
 
