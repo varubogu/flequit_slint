@@ -3383,3 +3383,68 @@ msgstr "あなたのプロジェクトのうちサーバにあるものを、自
 msgctxt "Settings"
 msgid "Allow reading"
 msgstr "読むことを許可"
+
+#: crates/flequit-ui/ui/components/offline-notice.slint
+msgctxt "Connection"
+msgid "No connection to the server. Some of your changes have not reached it yet: keep this page open."
+msgstr "サーバにつながりません。まだ届いていない変更があるので、このページを開いたままにしてください。"
+
+#: crates/flequit-ui/ui/components/offline-notice.slint
+msgctxt "Connection"
+msgid "No connection to the server. You can look at everything, but not change it."
+msgstr "サーバにつながりません。見ることはできますが、変更はできません。"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "There is no connection to the server, so nothing was changed. Try again once it is back."
+msgstr "サーバにつながらないため、変更していません。つながってからもう一度お試しください。"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "The server did not accept a change, so it was taken back."
+msgstr "サーバが変更を受け付けなかったため、元に戻しました。"
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Your profile"
+msgstr "プロフィール"
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Other people see this name on projects you share and tasks assigned to you."
+msgstr "共有したプロジェクトと、あなたが担当のタスクで、この名前がほかの人に見えます。"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Approve people and change their roles here. Inviting, joining, leaving and handing over a project is done in the app."
+msgstr "ここでは、参加の承認と役割の変更ができます。招待・参加・退出・所有者の交代は、アプリで行います。"
+
+#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+msgctxt "Settings"
+msgid "Your data is on this server. This browser keeps none of it once you close the page."
+msgstr "データはこのサーバにあります。ページを閉じると、ブラウザには何も残りません。"
+
+#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+msgctxt "Settings"
+msgid "No connection"
+msgstr "つながっていません"
+
+#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+msgctxt "Settings"
+msgid "Sending your changes…"
+msgstr "変更を送っています…"
+
+#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+msgctxt "Settings"
+msgid "Everything has reached the server."
+msgstr "すべてサーバに届いています。"
+
+#: crates/flequit-ui/ui/views/settings/settings-categories.slint
+msgctxt "Settings"
+msgid "Display and input settings last until you close this page."
+msgstr "表示と入力の設定は、このページを閉じるまで有効です。"
+
+#: crates/flequit-ui/ui/components/offline-notice.slint
+msgctxt "Connection"
+msgid "Connect now"
+msgstr "今すぐつなぐ"

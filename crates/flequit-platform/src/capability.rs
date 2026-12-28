@@ -39,6 +39,9 @@ pub enum Capability {
     /// Logging in to a sync server in the browser, which comes back to the app
     /// through a loopback address. Mobile needs an app link instead.
     BrowserLogin,
+    /// Everything is kept on a sync server and nothing on this device. Logging
+    /// in happens before the UI starts. Only in a browser.
+    ServerStorage,
 }
 
 /// The set of features available on the current platform and build.

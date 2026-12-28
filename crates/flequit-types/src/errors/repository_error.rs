@@ -24,6 +24,10 @@ pub enum RepositoryError {
     #[error("Connection error: {0}")]
     ConnectionError(String),
 
+    /// The data is on a server that cannot be reached at the moment.
+    #[error("Server unreachable: {0}")]
+    ServerUnreachable(String),
+
     #[error("Transaction error: {0}")]
     TransactionError(String),
 

@@ -1,0 +1,48 @@
+import { Theme } from "../globals/theme.slint";
+import { Layout } from "../globals/layout.slint";
+import { AppState } from "../globals/app-state.slint";
+import { Actions } from "../globals/actions.slint";
+import { DialogButton } from "dialog-button.slint";
+
+// Strip above the content while the server that keeps the data is out of reach.
+// It goes away by itself, so it offers no way to dismiss it. The button only
+// saves waiting: after a long time the tries are minutes apart.
+export component OfflineNotice inherits Rectangle {
+    private property <string> message: AppState.has-unsent-changes
+        ? @tr("Connection" => "No connection to the server. Some of your changes have not reached it yet: keep this page open.")
+        : @tr("Connection" => "No connection to the server. You can look at everything, but not change it.");
+
+    height: content.preferred-height;
+    background: Theme.surface-raised;
+    accessible-role: text;
+    accessible-label: root.message;
+
+    Rectangle {
+        x: 0px;
+        width: Theme.space-xs;
+        background: Theme.warning;
+    }
+
+    content := HorizontalLayout {
+        padding: Theme.space-md;
+        padding-left: Theme.space-lg + Layout.content-safe-area-left;
+        padding-right: Theme.space-lg + Layout.content-safe-area-right;
+        spacing: Theme.space-md;
+
+        Text {
+            text: root.message;
+            color: Theme.text;
+            font-size: Theme.font-size-base;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        VerticalLayout {
+            alignment: center;
+            DialogButton {
+                label: @tr("Connection" => "Connect now");
+                clicked => { Actions.sync-folder-now(); }
+            }
+        }
+    }
+}

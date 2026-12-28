@@ -10,6 +10,7 @@ import { CalendarFeedSection } from "calendar-feed-settings.slint";
 import { FolderSyncSection } from "folder-sync-settings.slint";
 import { ServerCalendarSection } from "server-calendar-settings.slint";
 import { ServerSyncSection } from "server-sync-settings.slint";
+import { ServerStorageSection } from "server-storage-settings.slint";
 import { ProjectSharingSection } from "project-sharing-settings.slint";
 
 component CountRow inherits Rectangle {
@@ -105,19 +106,20 @@ export component DataSyncSettings inherits Rectangle {
         alignment: start;
         SectionTitle { text: @tr("Settings" => "Data sync"); }
 
-        FolderSyncSection { }
-        ServerSyncSection { }
+        if !Capabilities.server-storage: FolderSyncSection { }
+        if !Capabilities.server-storage: ServerSyncSection { }
+        if Capabilities.server-storage: ServerStorageSection { }
         ProjectSharingSection { }
         if Capabilities.arbitrary-file-path: CalendarFeedSection { }
-        if SettingsState.server-url != "" && !SettingsState.server-waiting: ServerCalendarSection { }
-        Text {
+        if !Capabilities.server-storage && SettingsState.server-url != "" && !SettingsState.server-waiting: ServerCalendarSection { }
+        if !Capabilities.server-storage: Text {
             text: @tr("Settings" => "Changes are saved on this device first and then added to the sync history in the background.");
             color: Theme.text-muted;
             font-size: Theme.font-size-base;
             wrap: word-wrap;
         }
 
-        if !SettingsState.sync-available && !SettingsState.sync-load-failed: Text {
+        if !Capabilities.server-storage && !SettingsState.sync-available && !SettingsState.sync-load-failed: Text {
             text: @tr("Settings" => "The sync history is not used with the current storage settings.");
             color: Theme.text-muted;
             font-size: Theme.font-size-base;

@@ -71,6 +71,7 @@ impl From<ServiceError> for UiError {
                 | RepositoryError::InvalidOperation(_)
                 | RepositoryError::ValidationError(_)
                 | RepositoryError::ConstraintViolation(_) => "input.validation-failed",
+                RepositoryError::ServerUnreachable(_) => "server.offline",
                 _ => "storage.failed",
             },
         };
@@ -99,6 +100,10 @@ mod tests {
             (
                 ServiceError::Repository(RepositoryError::DatabaseError("write".to_string())),
                 "storage.failed",
+            ),
+            (
+                ServiceError::Repository(RepositoryError::ServerUnreachable("write".to_string())),
+                "server.offline",
             ),
         ];
 

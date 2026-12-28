@@ -535,6 +535,7 @@ where
         ui.set_font_enumeration(caps.has(Capability::FontEnumeration));
         ui.set_credential_store(caps.has(Capability::CredentialStore));
         ui.set_browser_login(caps.has(Capability::BrowserLogin));
+        ui.set_server_storage(caps.has(Capability::ServerStorage));
     }
 
     /// Publishes the settings-backed due-date filter buttons.
@@ -2737,6 +2738,9 @@ where
 
         let thread = match thread {
             Ok(thread) => thread,
+            // A browser has no threads; its colour scheme arrives as an event of
+            // the window.
+            Err(error) if error.kind() == std::io::ErrorKind::Unsupported => return,
             Err(error) => {
                 tracing::warn!(%error, "failed to start system theme monitor");
                 return;
@@ -2786,6 +2790,22 @@ where
     /// and the task must not survive the session it was deleted in.
     pub fn flush_pending_deletion(&self) -> impl Future<Output = ()> + Send + 'static {
         deletion::flush(&self.state, &self.repositories, &self.platform)
+    }
+
+    /// Deletes the task whose deletion is still offering undo, and withdraws the
+    /// offer. Returns whether there was one, before the deletion is through.
+    ///
+    /// For a page that may be closed any moment, where nothing runs afterwards.
+    pub fn settle_pending_deletion(&self, window: &AppWindow) -> bool {
+        let is_pending = self
+            .state
+            .lock()
+            .expect("shared state poisoned")
+            .pending_deletion
+            .is_some();
+        window.global::<AppState>().set_undo_delete_visible(false);
+        self.runtime.spawn(self.flush_pending_deletion());
+        is_pending
     }
 
     /// Loads projects and tasks, then publishes them to the UI.
@@ -2875,7 +2895,16 @@ where
     }
 }
 
-fn apply_system_theme(window: &AppWindow, theme: SystemTheme) {
+/// Shows whether the server that keeps the data can be reached, and whether
+/// changes are still on their way to it.
+pub fn show_connection(window: &AppWindow, is_connected: bool, has_unsent: bool) {
+    let state = window.global::<AppState>();
+    state.set_server_connected(is_connected);
+    state.set_has_unsent_changes(has_unsent);
+}
+
+/// Publishes the colour scheme the system asks for.
+pub fn apply_system_theme(window: &AppWindow, theme: SystemTheme) {
     match theme {
         SystemTheme::Light => window.global::<Theme>().set_system_dark(false),
         SystemTheme::Dark => window.global::<Theme>().set_system_dark(true),

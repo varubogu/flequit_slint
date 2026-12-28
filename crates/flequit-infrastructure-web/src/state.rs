@@ -136,7 +136,7 @@ impl State {
     /// `id` を今変えてよいか
     fn check(&self, id: DocumentId) -> Result<(), RepositoryError> {
         if !self.is_online {
-            return Err(RepositoryError::ConnectionError(
+            return Err(RepositoryError::ServerUnreachable(
                 "changes cannot be made without the server".into(),
             ));
         }

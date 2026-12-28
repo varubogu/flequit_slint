@@ -117,7 +117,7 @@ component MemberRow inherits VerticalLayout {
     if root.manageable: HorizontalLayout {
         alignment: end;
         spacing: Theme.space-sm;
-        DialogButton {
+        if !Capabilities.server-storage: DialogButton {
             label: @tr("Settings" => "Make {0} the owner", root.member.display-name);
             clicked => { root.hand-over(); }
         }
@@ -278,7 +278,7 @@ component SharedProjectCard inherits Rectangle {
                 enabled: !SettingsState.sharing-busy;
                 clicked => { Actions.withdraw-join(root.project.project-id); }
             }
-            if root.project.received && !root.project.is-owner && !root.project.has-left && !root.project.waiting && !root.confirming-leave: DialogButton {
+            if root.project.received && !root.project.is-owner && !root.project.has-left && !root.project.waiting && !root.confirming-leave && !Capabilities.server-storage: DialogButton {
                 label: @tr("Settings" => "Leave {0}", root.project.name);
                 destructive: true;
                 clicked => { root.confirming-leave = true; }
@@ -295,12 +295,16 @@ component SharedProjectCard inherits Rectangle {
 // server or a shared folder each, invites and members.
 export component ProjectSharingSection inherits VerticalLayout {
     property <bool> has-folders: Capabilities.arbitrary-file-path && Capabilities.credential-store;
-    property <bool> has-server: Capabilities.browser-login && Capabilities.credential-store;
+    property <bool> has-server: (Capabilities.browser-login && Capabilities.credential-store)
+        || Capabilities.server-storage;
 
     spacing: Theme.space-sm;
 
     FieldLabel { text: @tr("Settings" => "Sharing with other people"); }
-    Note {
+    if Capabilities.server-storage: Note {
+        text: @tr("Settings" => "Approve people and change their roles here. Inviting, joining, leaving and handing over a project is done in the app.");
+    }
+    if !Capabilities.server-storage: Note {
         text: @tr("Settings" => "Put a project on the sync server and send people its invite code, or share it through a folder of its own, separate from your sync folder.");
     }
 
@@ -358,8 +362,8 @@ export component ProjectSharingSection inherits VerticalLayout {
             }
         }
 
-        FieldLabel { text: @tr("Settings" => "Join a shared project"); }
-        HorizontalLayout {
+        if !Capabilities.server-storage: FieldLabel { text: @tr("Settings" => "Join a shared project"); }
+        if !Capabilities.server-storage: HorizontalLayout {
             spacing: Theme.space-sm;
             LineEdit {
                 text <=> SettingsState.join-code;
