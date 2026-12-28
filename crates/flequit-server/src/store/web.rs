@@ -24,7 +24,7 @@ use super::items::{Intake, RejectReason};
 use super::notices::Topic;
 use super::principals::{key_list, lock_principal};
 use super::spaces::{current_access, find_or_create, member_principal, people_of, write_access};
-use super::{Store, StoreError, fixed, lock_space, now_ms};
+use super::{StorageKey, Store, StoreError, fixed, lock_space, now_ms};
 
 /// 済んだ書き込みを覚えておく時間（ミリ秒）。これより後に送り直されることは無いとみなす
 const WRITES_KEPT: i64 = 30 * 24 * 60 * 60 * 1000;
@@ -34,6 +34,8 @@ const WRITES_KEPT: i64 = 30 * 24 * 60 * 60 * 1000;
 pub struct WebKey {
     pub public_key: PublicKey,
     pub is_approved: bool,
+    /// 有効な端末鍵もある。無ければ、アプリを使っていない
+    pub has_devices: bool,
 }
 
 /// ブラウザからの 1 つの操作で、文書 1 つに起きること
@@ -93,14 +95,7 @@ impl Store {
                 web_key::Entity::delete_by_id((actor.user.0, actor.root.0.to_vec()))
                     .exec(&txn)
                     .await?;
-                web_key::Entity::insert(web_key::ActiveModel {
-                    user_id: Set(actor.user.0),
-                    root: Set(actor.root.0.to_vec()),
-                    secret: Set(self.key.encrypt(&key_context(actor), &made.to_bytes())?),
-                    created_at: Set(now_ms()),
-                })
-                .exec_without_returning(&txn)
-                .await?;
+                insert_web_key(&txn, &self.key, actor, &made).await?;
                 made
             }
         };
@@ -108,6 +103,7 @@ impl Store {
         Ok(WebKey {
             public_key: secret.public_key(),
             is_approved: is_delegated(&list, &secret),
+            has_devices: has_devices(&list),
         })
     }
 
@@ -167,7 +163,7 @@ impl Store {
                 WebPlace::Space(space) => space,
                 WebPlace::NewProject(doc) => {
                     topics.push(Topic::Person(*actor));
-                    open_project(&txn, &secret, actor, doc).await?
+                    open_space(&txn, &secret, actor, doc, DocumentKind::Project).await?
                 }
             };
             let step = steps.entry(space.0).or_default();
@@ -261,6 +257,7 @@ impl Store {
         Ok(Some(WebKey {
             public_key: secret.public_key(),
             is_approved: is_delegated(&list, &secret),
+            has_devices: has_devices(&list),
         }))
     }
 
@@ -301,18 +298,37 @@ impl Store {
     }
 }
 
-/// 新しいプロジェクトの置き場を作り、`actor` だけが読めるようにする
-async fn open_project(
+/// `actor` の代わりに署名する鍵を覚える
+pub(super) async fn insert_web_key(
+    txn: &impl ConnectionTrait,
+    key: &StorageKey,
+    actor: &Principal,
+    secret: &SecretKey,
+) -> Result<(), StoreError> {
+    web_key::Entity::insert(web_key::ActiveModel {
+        user_id: Set(actor.user.0),
+        root: Set(actor.root.0.to_vec()),
+        secret: Set(key.encrypt(&key_context(actor), &secret.to_bytes())?),
+        created_at: Set(now_ms()),
+    })
+    .exec_without_returning(txn)
+    .await?;
+    Ok(())
+}
+
+/// 新しい文書の置き場を作り、`actor` だけが読めるようにする
+pub(super) async fn open_space(
     txn: &DatabaseTransaction,
     secret: &SecretKey,
     actor: &Principal,
     doc: SignedDocumentId,
+    kind: DocumentKind,
 ) -> Result<SpaceId, StoreError> {
     let mode = ContentMode::Readable;
-    let space = find_or_create(txn, actor, doc, DocumentKind::Project, mode).await?;
+    let space = find_or_create(txn, actor, doc, kind, mode).await?;
     let row = lock_space(txn, space).await?;
-    if row.access_seq.is_some() || row.kind != DocumentKind::Project.as_str() {
-        return Err(StoreError::Invalid("the project is already there".into()));
+    if row.access_seq.is_some() || row.kind != kind.as_str() {
+        return Err(StoreError::Invalid("the document is already there".into()));
     }
     let list = AccessListDraft {
         space,
@@ -442,6 +458,12 @@ async fn done_before(
     serde_json::from_str(&row.changes)
         .map(Some)
         .map_err(|e| StoreError::Corrupt(e.to_string()))
+}
+
+/// 失効していない端末鍵がある
+pub(super) fn has_devices(list: &KeyList) -> bool {
+    list.keys()
+        .any(|(_, key)| key.role == KeyRole::Device && key.cutoff.is_none())
 }
 
 fn is_delegated(list: &KeyList, secret: &SecretKey) -> bool {

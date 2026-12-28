@@ -14,10 +14,10 @@ use super::web::{Browser, task_on};
 use super::*;
 
 /// ログイン画面を通ってきたブラウザ
-struct LoggedIn {
+pub struct LoggedIn {
     server: Url,
     agent: ureq::Agent,
-    session: Value,
+    pub session: Value,
 }
 
 /// クッキーを持って要求し、応答のクッキーを覚える
@@ -45,14 +45,19 @@ impl Visit<'_> {
 }
 
 impl LoggedIn {
-    async fn new(server: &Server) -> Self {
+    pub async fn new(server: &Server) -> Self {
+        Self::through(server, "authorize").await
+    }
+
+    /// `page` は `authorize` か `register`
+    pub async fn through(server: &Server, page: &'static str) -> Self {
         let server = Url::parse(&server.url).unwrap();
-        tokio::task::spawn_blocking(move || Self::log_in(server))
+        tokio::task::spawn_blocking(move || Self::log_in(server, page))
             .await
             .unwrap()
     }
 
-    fn log_in(server: Url) -> Self {
+    fn log_in(server: Url, page: &str) -> Self {
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .proxy(None)
             .max_redirects(0)
@@ -76,6 +81,11 @@ impl LoggedIn {
         fields.push(("email".into(), EMAIL.into()));
         fields.push(("password".into(), PASSWORD.into()));
         form.set_query(None);
+        form.set_path(
+            &form
+                .path()
+                .replace("/auth/authorize", &format!("/auth/{page}")),
+        );
         let answer = visit
             .agent
             .post(form.as_str())
@@ -111,8 +121,25 @@ impl LoggedIn {
         self.session["confirmation_code"].as_str().unwrap()
     }
 
+    pub async fn post(&self, path: &str, body: Value) -> Value {
+        let url = self.server.join(path).unwrap();
+        let token = self.session["access_token"].as_str().unwrap();
+        let request = self
+            .agent
+            .post(url.as_str())
+            .header("Authorization", format!("Bearer {token}"))
+            .header("Content-Type", "application/json");
+        let sent = tokio::task::spawn_blocking(move || {
+            let mut answer = request.send(body.to_string()).unwrap();
+            (answer.status(), answer.body_mut().read_to_string().unwrap())
+        });
+        let (status, text) = sent.await.unwrap();
+        assert_eq!(status, 200, "{text}");
+        serde_json::from_str::<Value>(&text).unwrap()["data"].take()
+    }
+
     /// 文書の一覧を求めたときの状態
-    async fn reads(&self) -> u16 {
+    pub async fn reads(&self) -> u16 {
         let url = self.server.join("v1/web/documents").unwrap();
         let token = self.session["access_token"].as_str().unwrap();
         let request = self
@@ -124,7 +151,7 @@ impl LoggedIn {
     }
 }
 
-async fn access(device: &Device) -> WebAccess {
+pub async fn access(device: &Device) -> WebAccess {
     web_access::access(&device.repositories, &device.store)
         .await
         .unwrap()

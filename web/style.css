@@ -69,6 +69,18 @@ body {
   text-align: center;
 }
 
+/* Breaks between the groups only, and is taken as a whole when selected. */
+#message .secret {
+  padding: 12px;
+  border: 1px solid #5a5a63;
+  border-radius: 8px;
+  background: #26262b;
+  font-family: ui-monospace, monospace;
+  font-size: 1.2rem;
+  text-align: center;
+  user-select: all;
+}
+
 #message .problem {
   color: #ff8a80;
 }

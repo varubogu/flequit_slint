@@ -15,6 +15,8 @@ pub struct WebKey {
     pub public_key: String,
     /// 鍵の一覧で認めてある
     pub is_approved: bool,
+    /// 認めてあるが、端末鍵が無い（アプリを使っていない）
+    pub is_web_only: bool,
 }
 
 /// ログインして、承認を待っているブラウザ

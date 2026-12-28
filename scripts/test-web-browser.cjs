@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Logs in to the web page with a real browser, approves it with the recovery
-// key, and signs it out from another one.
+// key, and signs it out from another one. Then somebody new starts without the
+// app, with a passkey.
 //
 //   cargo build -p flequit-sync-tests --example web_preview
 //   node scripts/test-web-browser.cjs [screenshot folder]
@@ -134,6 +135,93 @@ const main = async () => {
       timeout: 40000,
     });
     await shoot(page, "signed-out");
+
+    console.log("start without the app");
+    const fresh = await open();
+    const starter = fresh.page;
+    const cdp = await fresh.context.newCDPSession(starter);
+    await cdp.send("WebAuthn.enable");
+    await cdp.send("WebAuthn.addVirtualAuthenticator", {
+      options: {
+        protocol: "ctap2",
+        transport: "internal",
+        hasResidentKey: true,
+        hasUserVerification: true,
+        isUserVerified: true,
+        automaticPresenceSimulation: true,
+      },
+    });
+    const press = (name) => starter.getByRole("button", { name, exact: true }).click();
+    const shows = (text) => starter.getByRole("heading", { name: text, exact: true }).waitFor();
+    const fill = async () => {
+      await starter.fill("input[name=email]", "new@example.com");
+      await starter.fill("input[name=password]", password);
+      await starter.press("input[name=password]", "Enter");
+    };
+    await starter.goto(address);
+    await starter.waitForURL(/\/v1\/auth\/authorize/);
+    await starter.getByRole("link").first().click();
+    await fill();
+    await starter.waitForURL(address);
+    await shows("There is nothing on this account yet");
+    assert.equal(await starter.locator("#message input").count(), 0, "a password is not enough");
+    await shoot(starter, "password-only");
+
+    await press("Change how you log in");
+    await fill();
+    await starter.fill("input[name=name]", "My laptop");
+    await press("Add");
+    await starter.getByText("Passkey: My laptop").waitFor();
+    await starter.goto(address);
+    await press("Log in again");
+    await press("Log in with a passkey");
+    await starter.waitForURL(address);
+    await starter.locator("#message input").waitFor();
+    await shoot(starter, "start");
+    await starter.fill("#message input", "Ann");
+    await press("Start without the app");
+    await shows("Write down your recovery key");
+    const made = await starter.locator("#message .secret").textContent();
+    assert.match(made, /^([A-Z2-7]{4}-){12}[A-Z2-7]{4}$/);
+    await shoot(starter, "recovery-key");
+    await press("I have kept it");
+    await enter(starter, key);
+    await starter.getByText("This is not the key that was shown.").waitFor();
+    await press("Show it again");
+    assert.equal(await starter.locator("#message .secret").textContent(), made);
+    await press("I have kept it");
+    await shoot(starter, "check-key");
+
+    // The answer gets lost, but the server has done it.
+    await starter.route("**/v1/web/start", async (route) => {
+      await route.fetch();
+      await route.abort();
+    });
+    await enter(starter, made.toLowerCase());
+    await isRunning(starter);
+    assert.equal((await starter.content()).includes(made), false);
+    await starter.waitForTimeout(1500);
+    await shoot(starter, "started");
+    await starter.reload();
+    await isRunning(starter);
+
+    console.log("the passkey and the recovery key let the next browser in");
+    await starter.goto(`${address}?signed-out`);
+    await fresh.context.clearCookies();
+    await press("Log in");
+    await press("Log in with a passkey");
+    await starter.waitForURL(address);
+    await isRunning(starter);
+    const plain = await open();
+    await plain.page.goto(address);
+    await plain.page.waitForURL(/\/v1\/auth\/authorize/);
+    await plain.page.fill("input[name=email]", "new@example.com");
+    await plain.page.fill("input[name=password]", password);
+    await plain.page.press("input[name=password]", "Enter");
+    await plain.page.waitForURL(address);
+    assert.equal(await title(plain.page), "Approve this browser");
+    await enter(plain.page, made);
+    await isRunning(plain.page);
 
     assert.deepEqual(problems, []);
     console.log("ok");

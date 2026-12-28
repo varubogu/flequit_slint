@@ -2710,6 +2710,7 @@ name = "flequit-sync-tests"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "chrono",
  "flequit-core",
  "flequit-infrastructure",
@@ -2721,6 +2722,7 @@ dependencies = [
  "flequit-server",
  "flequit-sync",
  "flequit-web-api",
+ "hex",
  "serde_json",
  "tempfile",
  "tokio",

@@ -20,6 +20,8 @@ pub enum WebAccess {
     Unavailable,
     Off,
     On,
+    /// `On` で、アプリをまだ使っていない。アプリを足すには復旧鍵が要る
+    OnlyWeb,
 }
 
 fn is_unavailable(error: &ServerSyncError) -> bool {
@@ -38,6 +40,7 @@ where
 {
     let (identity, _) = require_server(repositories).await?;
     match repositories.web_key(&identity.connection, store).await {
+        Ok(Some(key)) if key.is_web_only => Ok(WebAccess::OnlyWeb),
         Ok(Some(key)) if key.is_approved => Ok(WebAccess::On),
         Ok(_) => Ok(WebAccess::Off),
         Err(error) if is_unavailable(&error) => Ok(WebAccess::Unavailable),
@@ -131,8 +134,9 @@ where
         .into_iter()
         .find(|browser| browser.id == id && browser.confirmation_code == confirmation_code)
         .ok_or_else(|| ServiceError::NotFound("No such browser is waiting".to_string()))?;
-    if access(repositories, store).await? != WebAccess::On {
-        turn_on(repositories, store).await?;
+    match access(repositories, store).await? {
+        WebAccess::On | WebAccess::OnlyWeb => {}
+        WebAccess::Off | WebAccess::Unavailable => turn_on(repositories, store).await?,
     }
     repositories
         .approve_browser(connection, id, confirmation_code, store)

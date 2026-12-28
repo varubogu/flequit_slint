@@ -342,9 +342,11 @@ impl WebAccessPort for WebRepositories {
         _store: &S,
     ) -> ServerResult<Option<WebKey>> {
         let access = self.line.ask(Command::WebAccess).await?;
+        let is_web_only = access.is_web_only;
         Ok(access.key.map(|key| WebKey {
             public_key: key.public_key,
             is_approved: key.is_approved,
+            is_web_only,
         }))
     }
 

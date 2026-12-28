@@ -244,7 +244,10 @@ impl Transport for Rc<Fake> {
             public_key: "ab".into(),
             is_approved: true,
         };
-        Ok(WebAccess { key: Some(key) })
+        Ok(WebAccess {
+            key: Some(key),
+            is_web_only: true,
+        })
     }
 
     async fn waiting_browsers(&self) -> Result<WaitingBrowsers, TransportError> {
@@ -974,13 +977,8 @@ async fn a_new_browser_is_approved_or_turned_away() {
             }
             assert_eq!(page.server.browser.get(), None);
         }
-        assert!(
-            web.web_key(&to, &NoStore)
-                .await
-                .unwrap()
-                .unwrap()
-                .is_approved
-        );
+        let key = web.web_key(&to, &NoStore).await.unwrap().unwrap();
+        assert!(key.is_approved && key.is_web_only);
         assert!(web.make_web_key(&to, &NoStore).await.is_err());
     })
     .await;

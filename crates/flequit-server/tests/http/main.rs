@@ -29,7 +29,8 @@ use serde_json::json;
 use browsers::{
     a_browser_is_approved_from_a_device, a_browser_is_approved_with_the_recovery_key,
     a_browser_reaches_nothing_but_its_own_api, a_known_passkey_approves_a_browser,
-    browsers_end_with_the_key_of_the_server, the_page_is_handed_out_with_its_policy,
+    browsers_end_with_the_key_of_the_server, somebody_starts_without_the_app,
+    starting_takes_more_than_a_password, the_page_is_handed_out_with_its_policy,
 };
 use client::{Device, PASSWORD, REDIRECT, SERVER, Server, code_from, to_values};
 use events::{
@@ -55,6 +56,8 @@ on_both_databases!(
     a_browser_is_approved_with_the_recovery_key,
     a_browser_reaches_nothing_but_its_own_api,
     a_known_passkey_approves_a_browser,
+    starting_takes_more_than_a_password,
+    somebody_starts_without_the_app,
     browsers_end_with_the_key_of_the_server,
     a_sealed_server_hands_out_keys_it_cannot_open,
     two_devices_register_as_the_same_user,

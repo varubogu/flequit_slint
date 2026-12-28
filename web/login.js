@@ -4,8 +4,8 @@
 // tokens, which last 15 minutes, and waits until the browser is approved
 // (docs/ja/develop/design/data/web-app.md, "ログインと承認").
 
-import { code, field, hide, offerReload, show, texts } from "./messages.js";
-import { approve, Unsupported, WrongKey } from "./recovery.js";
+import { button, code, field, hide, offerReload, secret, show, texts } from "./messages.js";
+import { approve, isKeyOf, makeUser, start, Unsupported, WrongKey } from "./recovery.js";
 
 const server = new URL("..", new URL(location.pathname, location.origin)).href;
 const POLL = 3000;
@@ -121,6 +121,98 @@ const withToken = async (method, path, body) => {
   }
 };
 
+// For an account without anything: start here, or in the app. Nothing is kept or
+// sent before the recovery key is known to be written down, so leaving halfway
+// does no harm. Resolves once the user is on the server.
+const startHere = (account, leaveButton) =>
+  new Promise((done) => {
+    const post = (path, body) => withToken("POST", path, body);
+    const lookButton = { label: texts.look, act: () => location.reload(), isAside: true };
+
+    const finish = async (user, name) => {
+      try {
+        await start(user, name, server, session, post);
+      } catch (error) {
+        // The server may have done it and only the answer got lost.
+        const state = await withToken("GET", "v1/web/session").catch(() => undefined);
+        if (state?.root && state.root !== user.root) {
+          show({ title: texts.noUser, lines: [texts.startedElsewhere], buttons: [lookButton] });
+          return undefined;
+        }
+        if (!state?.is_approved) return error instanceof Refused ? texts.startFailed : texts.offline;
+      }
+      // Has the user in it, and lasts longer.
+      try {
+        await renew();
+      } catch {
+        location.reload();
+        return undefined;
+      }
+      hide();
+      done();
+      return undefined;
+    };
+
+    const checkKey = (user, name) =>
+      show({
+        title: texts.checkKey,
+        lines: [
+          texts.checkKeyWhy,
+          field({
+            label: texts.recoveryKey,
+            button: texts.finish,
+            act: (text) => (isKeyOf(text, user) ? finish(user, name) : texts.notTheKey),
+          }),
+        ],
+        buttons: [{ label: texts.showAgain, act: () => showKey(user, name), isAside: true }],
+      });
+
+    const showKey = (user, name) => {
+      const copy = button({
+        label: texts.copy,
+        act: async () => {
+          await navigator.clipboard.writeText(user.recoveryKey);
+          copy.textContent = texts.copied;
+        },
+      });
+      show({
+        title: texts.writeDown,
+        lines: [texts.writeDownWhy, secret(user.recoveryKey), copy],
+        buttons: [{ label: texts.written, act: () => checkKey(user, name) }],
+      });
+    };
+
+    const begin = field({
+      label: texts.name,
+      button: texts.start,
+      isShown: true,
+      maxLength: 100,
+      act: async (name) => {
+        try {
+          showKey(await makeUser(), name.trim());
+        } catch (error) {
+          if (error instanceof Unsupported) return texts.cannotMakeKey;
+          throw error;
+        }
+      },
+    });
+    const mayStart = session.can_start;
+    show({
+      title: texts.noUser,
+      lines: [texts.useApp, ...(mayStart ? [texts.startHere, begin] : [texts.cannotStart]), account],
+      buttons: [
+        ...(mayStart
+          ? []
+          : [
+              { label: texts.openAccount, act: () => location.assign(`${server}account`) },
+              { label: texts.logInAgain, act: goToLogin },
+            ]),
+        lookButton,
+        leaveButton,
+      ],
+    });
+  });
+
 const waitForApproval = async (leave) => {
   const leaveButton = {
     label: texts.signOut,
@@ -129,12 +221,8 @@ const waitForApproval = async (leave) => {
   };
   const account = `${texts.account} ${session.email}`;
   if (!session.user_id) {
-    show({
-      title: texts.noUser,
-      lines: [texts.noUserWhy, account],
-      buttons: [{ label: texts.look, act: () => location.reload() }, leaveButton],
-    });
-    return never;
+    await startHere(account, leaveButton);
+    return;
   }
   let wake;
   const recover = field({

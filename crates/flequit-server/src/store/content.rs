@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
-use flequit_sync::{ContentMode, ReceiveSecret, SpaceId};
+use flequit_sync::{ContentMode, Principal, ReceiveSecret, SpaceId};
 use sea_orm::sea_query::{Expr, ExprTrait};
 use sea_orm::{
     ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, Set,
@@ -20,6 +20,9 @@ use uuid::Uuid;
 use super::conversion::{ConversionLimits, Stage, SwitchReport, delete_bodies, is_current};
 use super::entities::{content_state, server_secret, space, space_change};
 use super::notices::Topic;
+use super::principals::key_list;
+use super::spaces::current_access;
+use super::web::has_devices;
 use super::{Store, StoreError, fixed, lock_space, now_ms};
 
 const ROW: i32 = 1;
@@ -45,6 +48,8 @@ pub struct ContentState {
 pub enum WaitingReason {
     /// 所有者の端末がまだ準備をしていない（`readable` にするときは、同意も要る）
     WaitingForOwner,
+    /// 所有者がブラウザだけを使っていて、準備のできる端末が無い
+    OwnerHasNoDevice,
     /// 写しているか、確かめている
     Converting,
     /// 端末が鍵を開けて確かめるのを待っている
@@ -59,6 +64,9 @@ impl WaitingReason {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::WaitingForOwner => "waiting for a device of the owner to prepare it",
+            Self::OwnerHasNoDevice => {
+                "waiting for the owner, who uses only browsers, to start using the app"
+            }
             Self::Converting => "still converting",
             Self::WaitingForDevice => "waiting for a device to confirm that it can open the copy",
             Self::SourceDamaged => "the stored items are damaged",
@@ -107,6 +115,24 @@ impl ContentStatus {
         }
         counts
     }
+}
+
+/// 置き場の所有者に、準備のできる端末があるか
+async fn owner_has_device(
+    db: &impl ConnectionTrait,
+    row: &space::Model,
+    known: &mut HashMap<Principal, bool>,
+) -> Result<bool, StoreError> {
+    let Some(list) = current_access(db, row).await? else {
+        return Ok(true);
+    };
+    let owner = list.access.owner;
+    if let Some(has_device) = known.get(&owner) {
+        return Ok(*has_device);
+    }
+    let has_device = has_devices(&key_list(db, &owner).await?);
+    known.insert(owner, has_device);
+    Ok(has_device)
 }
 
 /// 後片付けの結果
@@ -265,6 +291,7 @@ impl Store {
             .order_by_asc(space::Column::Id)
             .all(&self.db)
             .await?;
+        let mut owners = HashMap::new();
         for row in spaces {
             status.spaces += 1;
             if row.mode == state.target.as_str() {
@@ -286,7 +313,10 @@ impl Store {
                 _ => None,
             };
             let reason = match change.as_ref().map(Stage::of).transpose()? {
-                None => WaitingReason::WaitingForOwner,
+                None => match owner_has_device(&self.db, &row, &mut owners).await? {
+                    true => WaitingReason::WaitingForOwner,
+                    false => WaitingReason::OwnerHasNoDevice,
+                },
                 Some(Stage::Ready) => {
                     status.ready += 1;
                     continue;

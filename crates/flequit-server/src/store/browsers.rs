@@ -265,7 +265,7 @@ fn waiting_principal(session: &Session) -> Result<Principal, StoreError> {
 ///
 /// パスキーを足すのに要るのはログインだけなので、足しただけのものは信じない。信じると、パスワードを盗んだ人が、
 /// 自分のパスキーを足して承認を避けられる。
-async fn approve(txn: &impl ConnectionTrait, id: Uuid) -> Result<(), StoreError> {
+pub(super) async fn approve(txn: &impl ConnectionTrait, id: Uuid) -> Result<(), StoreError> {
     let now = now_ms();
     session::Entity::update_many()
         .col_expr(session::Column::ApprovedAt, now.into())

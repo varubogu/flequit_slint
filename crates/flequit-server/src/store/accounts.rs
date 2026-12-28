@@ -44,6 +44,8 @@ pub enum Purpose {
     AccountPage,
     /// 復旧鍵でブラウザを承認するときに署名する値
     BrowserRecovery,
+    /// ブラウザだけで始めるときに署名する値。委ねてもらう鍵を付けておく
+    WebStart,
 }
 
 impl Purpose {
@@ -58,6 +60,7 @@ impl Purpose {
             Self::Passkey => "passkey",
             Self::AccountPage => "account_page",
             Self::BrowserRecovery => "browser_recovery",
+            Self::WebStart => "web_start",
         }
     }
 }

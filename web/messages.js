@@ -11,9 +11,32 @@ const english = {
   loginFailedWhy: "It took too long, or was started in another browser. Log in again.",
   notHere: "This server cannot be used in a browser",
   notHereWhy: "Its operator cannot read what is on it, so it cannot show it here either. Use the app.",
-  noUser: "Start in the app first",
-  noUserWhy:
-    "There is nothing on this account yet. Log in to this server once from the Flequit app (Settings > Data sync), then come back here.",
+  noUser: "There is nothing on this account yet",
+  useApp:
+    "If you use the Flequit app, log in to this server once from there (Settings > Data sync), then look again here. Your tasks come along.",
+  startHere:
+    "If you do not use the app, you can start here. The server then signs the changes you make for you. You can add the app later.",
+  cannotStart:
+    "To start here without the app, you need more than a password: add a passkey to your account, then log in again with the passkey.",
+  openAccount: "Change how you log in",
+  logInAgain: "Log in again",
+  name: "Your name, as people you share with see it",
+  start: "Start without the app",
+  writeDown: "Write down your recovery key",
+  writeDownWhy:
+    "You need it to add the app, and to get in when you have no approved browser. It is shown only now: neither you nor the operator of the server can look it up later.",
+  copy: "Copy",
+  copied: "Copied",
+  written: "I have kept it",
+  checkKey: "Enter your recovery key",
+  checkKeyWhy: "From where you kept it, to be sure that it is right. It does not leave this browser.",
+  finish: "Start",
+  showAgain: "Show it again",
+  notTheKey: "This is not the key that was shown.",
+  cannotMakeKey: "This browser cannot make a recovery key. Use a newer browser, or start in the app.",
+  startedElsewhere:
+    "Somebody has started on this account in another place in the meantime. The key you wrote down here is of no use.",
+  startFailed: "That did not work. Try again.",
   look: "Look again",
   waiting: "Approve this browser",
   waitingHow:
@@ -46,9 +69,33 @@ const japanese = {
   notHere: "このサーバはブラウザから使えません",
   notHereWhy:
     "運営者にも中身が読めないサーバなので、ここでも表示できません。アプリを使ってください。",
-  noUser: "先にアプリで始めてください",
-  noUserWhy:
-    "このアカウントには、まだ何もありません。Flequit のアプリ（設定 > データの同期）で一度このサーバにログインしてから、もう一度開いてください。",
+  noUser: "このアカウントには、まだ何もありません",
+  useApp:
+    "Flequit のアプリを使っているなら、アプリ（設定 > データ同期）で一度このサーバにログインしてから、もう一度確かめてください。アプリのタスクをここでも使えます。",
+  startHere:
+    "アプリを使っていなければ、ここで始められます。変更には、このサーバがあなたの代わりに署名します。アプリは後から足せます。",
+  cannotStart:
+    "アプリを使わずにここで始めるには、パスワードだけでは足りません。アカウントにパスキーを足し、そのパスキーでログインし直してください。",
+  openAccount: "ログイン方法を変える",
+  logInAgain: "ログインし直す",
+  name: "あなたの名前（共有する相手にも見えます）",
+  start: "アプリを使わずに始める",
+  writeDown: "復旧鍵を書き留めてください",
+  writeDownWhy:
+    "アプリを足すときと、承認済みのブラウザが無いときに要ります。表示するのは今だけです。後からは、あなたにもサーバの運営者にも調べられません。",
+  copy: "コピー",
+  copied: "コピーしました",
+  written: "控えました",
+  checkKey: "復旧鍵を入れてください",
+  checkKeyWhy: "正しく控えられたことを、控えから入れて確かめます。復旧鍵はこのブラウザの外へ送りません。",
+  finish: "始める",
+  showAgain: "もう一度見る",
+  notTheKey: "表示した復旧鍵と違います。",
+  cannotMakeKey:
+    "このブラウザでは復旧鍵を作れません。新しいブラウザを使うか、アプリで始めてください。",
+  startedElsewhere:
+    "その間に、このアカウントは別の所で始められました。ここで控えた復旧鍵は使えません。",
+  startFailed: "始められませんでした。もう一度試してください。",
   look: "もう一度確かめる",
   waiting: "このブラウザを承認してください",
   waitingHow:
@@ -110,9 +157,15 @@ export const hide = () => {
   message.hidden = true;
 };
 
-// A form with one field. `act` gives the problem to show, or nothing.
-export const field = ({ label, button, act }) => {
-  const input = make("input", { type: "password", autocomplete: "off", spellcheck: false });
+// A form with one field. `act` gives the problem to show, or nothing. What is
+// typed is hidden unless it `isShown`.
+export const field = ({ label, button, act, isShown = false, maxLength = 200 }) => {
+  const input = make("input", {
+    type: isShown ? "text" : "password",
+    autocomplete: "off",
+    spellcheck: false,
+    maxLength,
+  });
   const submit = make("button", { type: "submit", textContent: button });
   const problem = make("p", { className: "problem" });
   problem.setAttribute("role", "alert");
@@ -133,6 +186,12 @@ export const field = ({ label, button, act }) => {
 };
 
 export const code = (value) => make("p", { className: "code", textContent: value });
+
+// A longer text to write down.
+export const secret = (value) => make("p", { className: "secret", textContent: value });
+
+export const button = ({ label, act }) =>
+  make("button", { type: "button", textContent: label, onclick: act });
 
 export const offerReload = () => {
   if (document.getElementById("update")) return;

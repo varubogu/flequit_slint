@@ -216,6 +216,9 @@ pub struct DelegatedKey {
 pub struct WebAccess {
     /// サーバが代わりに署名する鍵。まだ作っていなければ無い
     pub key: Option<DelegatedKey>,
+    /// 使えるが、端末鍵が無い。アプリを足すには復旧鍵が要る
+    #[serde(default)]
+    pub is_web_only: bool,
 }
 
 /// 承認を待っているブラウザ

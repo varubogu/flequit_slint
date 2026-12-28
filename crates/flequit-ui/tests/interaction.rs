@@ -4128,7 +4128,28 @@ fn the_web_access_controls_reach_their_handlers() {
     window.global::<Capabilities>().set_server_storage(true);
     settle();
     assert!(!activate(&window, "Stop use on the web"));
+    let reminds = || {
+        ElementHandle::find_by_accessible_label(&window, "Your recovery key")
+            .next()
+            .is_some()
+    };
+    assert!(!reminds());
+    settings.set_web_access(WebAccessState::OnlyWeb);
+    settle();
+    assert!(reminds(), "without the app, only the recovery key adds it");
     scroll_settings_to(&window, "Sign out");
+    let place = |label: &str| {
+        let element = ElementHandle::find_by_accessible_label(&window, label)
+            .next()
+            .unwrap();
+        let top = element.absolute_position().y;
+        (top, top + element.size().height)
+    };
+    let (top, bottom) = place(
+        "You use Flequit only in browsers so far. Check that you still have the recovery key you wrote down when you started: adding the app takes it, and it cannot be shown again.",
+    );
+    assert!(bottom - top > 20.0, "the text takes more than a line");
+    assert!(bottom <= place("Sign out").0, "nothing covers it");
     assert!(activate(&window, "Sign out"));
     assert_eq!(*calls.borrow(), ["on", "off", "end s2", "leave"]);
 }

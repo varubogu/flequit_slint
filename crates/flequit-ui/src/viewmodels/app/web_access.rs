@@ -180,6 +180,7 @@ where
                 WebAccess::Unavailable => WebAccessState::Unavailable,
                 WebAccess::Off => WebAccessState::Off,
                 WebAccess::On => WebAccessState::On,
+                WebAccess::OnlyWeb => WebAccessState::OnlyWeb,
             };
             let _ = context.weak.upgrade_in_event_loop(move |window| {
                 let settings = window.global::<SettingsState>();
