@@ -162,6 +162,7 @@ ViewModel の単体テストは「ハンドラが正しく動くか」しか見�
 | `a_pointer_click_reaches_the_control_under_it` | 素のクリックがその位置の要素に届く |
 | `an_open_dialog_absorbs_clicks_meant_for_the_shell` | ダイアログのスクリムが背後のクリックを飲む |
 | `the_compact_sidebar_overlay_covers_the_task_list` | compact のサイドバーオーバーレイが背後のタスク行を覆う |
+| `an_error_can_be_read_and_dismissed_over_a_dialog` | モーダルを開いていてもエラーが 1 つだけ見え、押して閉じられる |
 | `the_loading_veil_swallows_clicks` | 読み込み中のベールが入力を飲む |
 
 「飲む」側のケースは、対応する `TouchArea` を消すと落ちることを確認してある。

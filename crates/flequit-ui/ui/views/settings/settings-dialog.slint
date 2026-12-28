@@ -1,6 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../../globals/theme.slint";
 import { Layout } from "../../globals/layout.slint";
+import { AppState } from "../../globals/app-state.slint";
 import { Actions } from "../../globals/actions.slint";
 import { SettingsState } from "../../globals/settings.slint";
 import { SettingsCategory } from "../../globals/types.slint";
@@ -12,6 +13,7 @@ import { DataSyncSettings } from "data-sync-settings.slint";
 import { BasicSettings } from "basic-settings.slint";
 import { DateTimeSettings } from "datetime-settings.slint";
 import { SettingsCategories } from "settings-categories.slint";
+import { ErrorBanner } from "../../components/error-banner.slint";
 import { FocusSentinel } from "../../components/focus-sentinel.slint";
 
 component SelectedSettings inherits Rectangle {
@@ -52,6 +54,9 @@ component AllSettings inherits ScrollView {
 }
 
 export component SettingsDialog inherits Rectangle {
+    // Set on the topmost dialog only, so the error appears once.
+    in property <bool> shows-error: false;
+
     background: #00000080;
     TouchArea { }
 
@@ -124,6 +129,25 @@ export component SettingsDialog inherits Rectangle {
                 }
             }
             Rectangle { height: 1px; background: Theme.border; }
+
+            // Takes its own row, so it never covers a setting or the way back.
+            if root.shows-error: Rectangle {
+                height: banner.height + 2 * Theme.space-sm;
+                HorizontalLayout {
+                    padding: Theme.space-sm;
+                    banner := ErrorBanner {
+                        message: AppState.error-message;
+                        dismissed => {
+                            Actions.dismiss-error();
+                            head.focus();
+                        }
+                        retried => {
+                            Actions.retry-last-action();
+                            head.focus();
+                        }
+                    }
+                }
+            }
 
             if Layout.is-compact && !SettingsState.compact-detail-open: SettingsCategories { }
             if Layout.is-compact && SettingsState.compact-detail-open: SelectedSettings { }

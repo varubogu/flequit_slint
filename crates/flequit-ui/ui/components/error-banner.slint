@@ -2,7 +2,66 @@ import { Theme } from "../globals/theme.slint";
 import { Layout } from "../globals/layout.slint";
 import { Icon, IconName } from "icon.slint";
 
-// Dismissible error strip shown above the content area.
+// One control on the banner, at least as large as the breakpoint's hit area.
+//
+// IconButton and DialogButton draw in the surface colours, which do not read on
+// the danger background; this one draws everything in `text-on-accent`.
+component BannerButton inherits Rectangle {
+    in property <string> label;
+    // Shown instead of the label, which then only names the control.
+    in property <IconName> icon: IconName.none;
+    callback clicked();
+
+    width: root.icon == IconName.none
+        ? max(Layout.touch-target, caption.preferred-width + 2 * Theme.space-sm)
+        : Layout.touch-target;
+    height: Layout.touch-target;
+    border-radius: Theme.radius-sm;
+    border-width: key-focus.has-focus ? Theme.focus-ring-width : 0px;
+    border-color: Theme.text-on-accent;
+    background: touch.has-hover ? Theme.surface-hover.with-alpha(0.3) : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: key-focus;
+
+    caption := Text {
+        visible: root.icon == IconName.none;
+        text: root.label;
+        color: Theme.text-on-accent;
+        font-size: Theme.font-size-sm;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        width: 100%;
+        height: 100%;
+    }
+
+    if root.icon != IconName.none: Icon {
+        name: root.icon;
+        tint: Theme.text-on-accent;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+
+    key-focus := FocusScope {
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+// Dismissible error strip shown above the content area, or inside the topmost
+// modal while one is open.
+//
+// Both callbacks normally clear the error, which removes the banner together
+// with the button that held the focus. The owner has to put the focus somewhere
+// that stays, or it leaves the dialog.
 export component ErrorBanner inherits Rectangle {
     in property <string> message;
     callback dismissed();
@@ -28,35 +87,15 @@ export component ErrorBanner inherits Rectangle {
             horizontal-stretch: 1;
         }
 
-        Rectangle {
-            width: Layout.touch-target;
-            height: Layout.touch-target;
-            border-radius: Theme.radius-sm;
-            background: retry-touch.has-hover ? Theme.surface-hover.with-alpha(0.3) : transparent;
-            Text {
-                text: @tr("ErrorBanner" => "Retry");
-                color: Theme.text-on-accent;
-                font-size: Theme.font-size-sm;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                width: 100%;
-                height: 100%;
-            }
-            retry-touch := TouchArea { clicked => { root.retried(); } }
+        BannerButton {
+            label: @tr("ErrorBanner" => "Retry");
+            clicked => { root.retried(); }
         }
 
-        Rectangle {
-            width: Layout.touch-target;
-            height: Layout.touch-target;
-            border-radius: Theme.radius-sm;
-            background: close-touch.has-hover ? Theme.surface-hover.with-alpha(0.3) : transparent;
-            Icon {
-                name: IconName.close;
-                tint: Theme.text-on-accent;
-                x: (parent.width - self.width) / 2;
-                y: (parent.height - self.height) / 2;
-            }
-            close-touch := TouchArea { clicked => { root.dismissed(); } }
+        BannerButton {
+            label: @tr("ErrorBanner" => "Dismiss error");
+            icon: IconName.close;
+            clicked => { root.dismissed(); }
         }
     }
 }

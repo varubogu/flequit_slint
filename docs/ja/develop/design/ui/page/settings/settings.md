@@ -11,7 +11,8 @@
 
 設定変更は ViewModel が楽観的に画面へ反映し、単一の保存キューから
 `flequit-settings` へ即時保存する。保存に失敗した場合は最後に保存できた値へ戻し、
-エラーバナーを表示する。UI クレートは `flequit-settings` に直接依存せず、
+エラーバナーを表示する（設定画面を開いている間は、その見出しの下に出す）。
+UI クレートは `flequit-settings` に直接依存せず、
 `SettingsStore` ポートの実装を `flequit-app` が注入する。
 
 ## レイアウト

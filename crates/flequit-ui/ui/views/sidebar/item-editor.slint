@@ -5,6 +5,7 @@ import { Actions } from "../../globals/actions.slint";
 import { EditorKind } from "../../globals/types.slint";
 import { DialogButton } from "../../components/dialog-button.slint";
 import { ColorPicker } from "../../components/color-picker.slint";
+import { ErrorBanner } from "../../components/error-banner.slint";
 import { FocusSentinel } from "../../components/focus-sentinel.slint";
 
 // Modal editor for a project or a task list.
@@ -12,6 +13,9 @@ import { FocusSentinel } from "../../components/focus-sentinel.slint";
 // Created when it opens, so its working copy of the name and colour starts from
 // `AppState.editor` and is thrown away on close. Only Save calls an action.
 export component ItemEditor inherits Rectangle {
+    // Set on the topmost dialog only, so the error appears once.
+    in property <bool> shows-error: false;
+
     private property <bool> is-project: AppState.editor.kind == EditorKind.project;
     private property <bool> is-new: AppState.editor.target-id == "";
     // Initialised from the editor state at creation; edited in place after.
@@ -94,6 +98,18 @@ export component ItemEditor inherits Rectangle {
                                    : @tr("Editor" => "Edit list"));
                 color: Theme.text;
                 font-size: Theme.font-size-lg;
+            }
+
+            if root.shows-error: ErrorBanner {
+                message: AppState.error-message;
+                dismissed => {
+                    Actions.dismiss-error();
+                    head.focus();
+                }
+                retried => {
+                    Actions.retry-last-action();
+                    head.focus();
+                }
             }
 
             // Wrapped only so the Timer has somewhere to live: a LineEdit

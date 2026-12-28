@@ -8,9 +8,13 @@ import { DialogButton } from "../../components/dialog-button.slint";
 import { ColorPicker } from "../../components/color-picker.slint";
 import { RowButton } from "../../components/row-button.slint";
 import { IconName } from "../../components/icon.slint";
+import { ErrorBanner } from "../../components/error-banner.slint";
 import { FocusSentinel } from "../../components/focus-sentinel.slint";
 
 export component TagManager inherits Rectangle {
+    // Set on the topmost dialog only, so the error appears once.
+    in property <bool> shows-error: false;
+
     // Opened on one tag (see `AppState.tag-manager-start`), the manager has no
     // list to go back to: leaving that tag's editor closes it.
     property <TagManagerStart> opened-on: TagManagerStart.list;
@@ -115,6 +119,18 @@ export component TagManager inherits Rectangle {
                     primary: true;
                     enabled: AppState.selected-project-id != "";
                     clicked => { root.begin-new(); }
+                }
+            }
+
+            if root.shows-error: ErrorBanner {
+                message: AppState.error-message;
+                dismissed => {
+                    Actions.dismiss-error();
+                    head.focus();
+                }
+                retried => {
+                    Actions.retry-last-action();
+                    head.focus();
                 }
             }
 

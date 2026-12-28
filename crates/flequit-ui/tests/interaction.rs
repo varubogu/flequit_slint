@@ -17,7 +17,7 @@ use flequit_ui::bindings::DueUnit;
 use flequit_ui::bindings::{
     AccountUserItem, AccountUserKind, Actions, AddTargetItem, AddTargetProjectItem, AncestorItem,
     AppState, AppWindow, BookmarkedTagItem, CalendarBlock, CalendarChip, Capabilities, ColorOption,
-    DeviceKeyItem, DueButtonSetting, DueFilterItem, EditorKind, FailedSyncChangeItem,
+    DeviceKeyItem, DueButtonSetting, DueFilterItem, EditorKind, EditorState, FailedSyncChangeItem,
     FilterHighlight, FilterKind, FolderUserItem, GanttRow, GanttRowKind, GanttSpan, HabitCell,
     HabitMark, HabitRow, Layout, MemberItem, MemberRequestItem, PendingDeviceItem, ProjectItem,
     QuarantineItem, QueryEdit, RecurrenceEnd, RecurrenceMonthlyMode, RecurrencePresetSetting,
@@ -3905,6 +3905,184 @@ fn a_modal_keeps_keyboard_focus_inside_itself() {
     settle();
 }
 
+/// Number of error banners in the tree. Counted by element type: the message
+/// also labels the text inside the banner.
+fn error_banner_count(window: &AppWindow) -> usize {
+    ElementHandle::find_by_element_type_name(window, "ErrorBanner").count()
+}
+
+/// An error has to be readable and dismissible while a dialog is open.
+///
+/// The shell's banner sits under the dialog's scrim, so an error raised from
+/// inside a dialog (a bad invite code in the settings) used to look as if
+/// nothing had happened. The banner is clicked rather than activated: only hit
+/// testing notices that something covers it.
+fn an_error_can_be_read_and_dismissed_over_a_dialog() {
+    const MESSAGE: &str = "Could not save settings.";
+
+    type SetOpen = fn(&AppWindow, bool);
+    let dialogs: [(&str, SetOpen, &str); 4] = [
+        (
+            "settings",
+            |window, open| window.global::<SettingsState>().set_open(open),
+            "Close settings",
+        ),
+        (
+            "project editor",
+            |window, open| {
+                window.global::<AppState>().set_editor(EditorState {
+                    kind: EditorKind::Project,
+                    name: "My Tasks".into(),
+                    ..Default::default()
+                });
+                window.global::<AppState>().set_editor_open(open);
+            },
+            "Cancel",
+        ),
+        (
+            "tag manager",
+            |window, open| window.global::<AppState>().set_tag_manager_open(open),
+            "Close",
+        ),
+        (
+            "repeat editor",
+            |window, open| {
+                window
+                    .global::<AppState>()
+                    .set_recurrence(recurrence_state("t1"));
+                window.global::<AppState>().set_recurrence_open(open);
+            },
+            "Cancel",
+        ),
+    ];
+
+    // The smallest window, both sides of each breakpoint, and the default.
+    for (width, height) in [
+        (320.0, 480.0),
+        (599.0, 800.0),
+        (600.0, 800.0),
+        (1023.0, 800.0),
+        (1024.0, 800.0),
+    ] {
+        for (name, set_open, way_out) in dialogs {
+            let context = format!("{name} at {width}px");
+            let window = window_with_content();
+            resize(&window, width, height);
+            window
+                .window()
+                .dispatch_event(slint::platform::WindowEvent::WindowActiveChanged(true));
+            let retried = Rc::new(RefCell::new(0));
+            let moved = Rc::new(RefCell::new(Vec::<i32>::new()));
+            {
+                let actions = window.global::<Actions>();
+                let weak = window.as_weak();
+                actions.on_dismiss_error(move || {
+                    weak.unwrap()
+                        .global::<AppState>()
+                        .set_error_message(SharedString::default());
+                });
+                let retried = Rc::clone(&retried);
+                actions.on_retry_last_action(move || *retried.borrow_mut() += 1);
+                let moved = Rc::clone(&moved);
+                actions.on_move_task_selection(move |delta| moved.borrow_mut().push(delta));
+            }
+            let state = window.global::<AppState>();
+            state.set_selected_task_id("t1".into());
+
+            set_open(&window, true);
+            settle();
+            assert_eq!(error_banner_count(&window), 0, "{context}");
+
+            state.set_error_message(MESSAGE.into());
+            settle();
+            assert_eq!(
+                error_banner_count(&window),
+                1,
+                "the error must be shown exactly once: {context}"
+            );
+            let banner = ElementHandle::find_by_element_type_name(&window, "ErrorBanner")
+                .next()
+                .unwrap();
+            assert_eq!(banner.accessible_label().as_deref(), Some(MESSAGE));
+            let (origin, size) = (banner.absolute_position(), banner.size());
+            assert!(
+                origin.x >= 0.0
+                    && origin.y >= 0.0
+                    && origin.x + size.width <= width
+                    && origin.y + size.height <= height
+                    && size.height > 0.0,
+                "the banner does not fit the window: {context}, {origin:?} {size:?}"
+            );
+
+            // The banner takes its own space instead of covering the way out.
+            let exit = ElementHandle::find_by_accessible_label(&window, way_out)
+                .next()
+                .unwrap_or_else(|| panic!("{way_out:?} is not reachable: {context}"));
+            let (exit_origin, exit_size) = (exit.absolute_position(), exit.size());
+            assert!(
+                exit_origin.y + exit_size.height <= origin.y
+                    || exit_origin.y >= origin.y + size.height,
+                "the banner covers {way_out:?}: {context}"
+            );
+            assert!(
+                exit_origin.y >= 0.0 && exit_origin.y + exit_size.height <= height,
+                "the banner pushed {way_out:?} out of the window: {context}"
+            );
+
+            assert!(click(&window, "Retry"), "{context}");
+            assert_eq!(*retried.borrow(), 1, "Retry is covered: {context}");
+
+            assert!(click(&window, "Dismiss error"), "{context}");
+            assert_eq!(state.get_error_message(), "", "not dismissed: {context}");
+            assert_eq!(error_banner_count(&window), 0, "{context}");
+            // The button that was pressed is gone; the focus must not be.
+            // Tabbing is slow and does not depend on the width: one is enough.
+            if width == 1024.0 {
+                assert!(
+                    !focus_escapes_while_tabbing(&window, &moved),
+                    "keyboard focus escaped after dismissing the error: {context}"
+                );
+            }
+
+            // An error still open when the dialog closes moves to the shell.
+            state.set_error_message(MESSAGE.into());
+            set_open(&window, false);
+            settle();
+            assert_eq!(error_banner_count(&window), 1, "{context}");
+            assert!(click(&window, "Dismiss error"), "{context}");
+            assert_eq!(state.get_error_message(), "", "{context}");
+        }
+    }
+}
+
+/// The banner's buttons are operable from the keyboard inside the dialog.
+fn an_error_over_the_settings_can_be_dismissed_with_the_keyboard() {
+    let window = window_with_content();
+    window
+        .window()
+        .dispatch_event(slint::platform::WindowEvent::WindowActiveChanged(true));
+    let dismissed = Rc::new(RefCell::new(0));
+    {
+        let dismissed = Rc::clone(&dismissed);
+        window
+            .global::<Actions>()
+            .on_dismiss_error(move || *dismissed.borrow_mut() += 1);
+    }
+    window.global::<SettingsState>().set_open(true);
+    window
+        .global::<AppState>()
+        .set_error_message("Could not save settings.".into());
+    settle();
+
+    // The dialog opens on its back button, by a timer that needs time to pass;
+    // Retry and Dismiss come next.
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(1));
+    press_key(&window, '\t');
+    press_key(&window, '\t');
+    press_key(&window, ' ');
+    assert_eq!(*dismissed.borrow(), 1);
+}
+
 /// A pointer click has to reach the control it lands on.
 ///
 /// Every other case here activates controls through the accessibility tree,
@@ -4139,6 +4317,8 @@ fn the_shell_responds_to_user_actions() {
     recurrence_presets_reach_their_handlers();
     the_font_picker_lists_what_the_platform_reported();
     a_modal_keeps_keyboard_focus_inside_itself();
+    an_error_can_be_read_and_dismissed_over_a_dialog();
+    an_error_over_the_settings_can_be_dismissed_with_the_keyboard();
     a_pointer_click_reaches_the_control_under_it();
     an_open_dialog_absorbs_clicks_meant_for_the_shell();
     the_compact_sidebar_overlay_covers_the_task_list();

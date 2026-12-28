@@ -75,6 +75,11 @@ msgctxt "ErrorBanner"
 msgid "Retry"
 msgstr "再試行"
 
+#: crates/flequit-ui/ui/components/error-banner.slint
+msgctxt "ErrorBanner"
+msgid "Dismiss error"
+msgstr "エラーを閉じる"
+
 #: crates/flequit-ui/ui/components/color-picker.slint:37
 msgctxt "Editor"
 msgid "No colour"

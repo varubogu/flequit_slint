@@ -9,6 +9,7 @@ import { RecurrenceEnd, RecurrenceMonthlyMode, RecurrenceState, RecurrenceUnit,
          RecurrenceWeekOfMonth } from "../../globals/types.slint";
 import { CalendarPopup } from "../../components/calendar-popup.slint";
 import { DialogButton } from "../../components/dialog-button.slint";
+import { ErrorBanner } from "../../components/error-banner.slint";
 import { FocusSentinel } from "../../components/focus-sentinel.slint";
 
 // One choice in a row of mutually exclusive options.
@@ -55,6 +56,9 @@ component OptionButton inherits Rectangle {
 // `Actions.preview-recurrence`, because turning a rule into dates is domain
 // logic and belongs in the ViewModel; only Save writes anything.
 export component RecurrenceEditor inherits Rectangle {
+    // Set on the topmost dialog only, so the error appears once.
+    in property <bool> shows-error: false;
+
     // Working copy, initialised from the state Rust published before opening.
     property <bool> enabled: AppState.recurrence.enabled;
     property <RecurrenceUnit> unit: AppState.recurrence.unit;
@@ -205,6 +209,18 @@ export component RecurrenceEditor inherits Rectangle {
                 text: @tr("Recurrence" => "Repeat");
                 color: Theme.text;
                 font-size: Theme.font-size-lg;
+            }
+
+            if root.shows-error: ErrorBanner {
+                message: AppState.error-message;
+                dismissed => {
+                    Actions.dismiss-error();
+                    head.focus();
+                }
+                retried => {
+                    Actions.retry-last-action();
+                    head.focus();
+                }
             }
 
             ScrollView {

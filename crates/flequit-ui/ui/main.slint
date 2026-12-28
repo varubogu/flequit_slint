@@ -95,6 +95,21 @@ export component AppWindow inherits Window {
         Layout.is-compact ? AppState.active-pane == Pane.detail : true;
     private property <bool> inline-sidebar-collapsed:
         Layout.is-medium ? !AppState.sidebar-open : AppState.sidebar-collapsed;
+    // The error is shown once, by whatever is on top: a dialog covers the
+    // shell's banner with its scrim and keeps the keyboard to itself. The order
+    // is that of the dialogs at the end of this file, topmost first.
+    private property <bool> error-in-settings: AppState.has-error && SettingsState.open;
+    private property <bool> error-in-recurrence:
+        AppState.has-error && !SettingsState.open && AppState.recurrence-open;
+    private property <bool> error-in-tag-manager:
+        AppState.has-error && !SettingsState.open && !AppState.recurrence-open
+        && AppState.tag-manager-open;
+    private property <bool> error-in-editor:
+        AppState.has-error && !SettingsState.open && !AppState.recurrence-open
+        && !AppState.tag-manager-open && AppState.editor-open;
+    private property <bool> error-in-shell:
+        AppState.has-error && !SettingsState.open && !AppState.recurrence-open
+        && !AppState.tag-manager-open && !AppState.editor-open;
     private property <int> keyboard-pane: 1;
     private property <bool> keyboard-shortcuts-enabled:
         !AppState.loading && !SettingsState.open && !AppState.editor-open
@@ -278,7 +293,7 @@ export component AppWindow inherits Window {
                 }
             }
 
-            if AppState.has-error: Rectangle {
+            if root.error-in-shell: Rectangle {
                 height: banner.height + 2 * Theme.space-sm;
                 HorizontalLayout {
                     padding: Theme.space-sm;
@@ -286,8 +301,14 @@ export component AppWindow inherits Window {
                     padding-right: Theme.space-sm + Layout.content-safe-area-right;
                     banner := ErrorBanner {
                         message: AppState.error-message;
-                        dismissed => { Actions.dismiss-error(); }
-                        retried => { Actions.retry-last-action(); }
+                        dismissed => {
+                            Actions.dismiss-error();
+                            shortcut-scope.focus();
+                        }
+                        retried => {
+                            Actions.retry-last-action();
+                            shortcut-scope.focus();
+                        }
                     }
                 }
             }
@@ -359,15 +380,15 @@ export component AppWindow inherits Window {
 
     // --- Project and list editor ---
     // Above the sidebar overlay: it can be opened from there.
-    if AppState.editor-open: ItemEditor { }
+    if AppState.editor-open: ItemEditor { shows-error: root.error-in-editor; }
 
-    if AppState.tag-manager-open: TagManager { }
+    if AppState.tag-manager-open: TagManager { shows-error: root.error-in-tag-manager; }
 
     // --- Repeat schedule editor ---
-    if AppState.recurrence-open: RecurrenceEditor { }
+    if AppState.recurrence-open: RecurrenceEditor { shows-error: root.error-in-recurrence; }
 
     // --- Settings modal ---
-    if SettingsState.open: SettingsDialog { }
+    if SettingsState.open: SettingsDialog { shows-error: root.error-in-settings; }
 
     // --- Loading veil ---
     if AppState.loading: Rectangle {

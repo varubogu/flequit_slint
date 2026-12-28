@@ -282,6 +282,20 @@ if !AppState.loading && AppState.error == "": TaskListView { }
 楽観的更新の失敗時のロールバックは ViewModel の責務
 （[`viewmodel-architecture.md`](./viewmodel-architecture.md) 参照）。
 
+### モーダルを開いている間のエラー
+
+モーダルの暗幕は本体のエラーバナーを覆い、フォーカストラップはそこへのキー操作も断つ。
+そのため `ErrorBanner` は **いちばん手前にある 1 か所だけ** に出す。
+
+- どこに出すかは `main.slint` の `error-in-*` が重なり順から決め、
+  各ダイアログの `shows-error` に渡す。モーダルを追加したらここにも加える
+- ダイアログでは見出しの下に 1 行として置く。上に重ねると操作部を隠す
+- 閉じる・再試行を押すと、フォーカスを持つボタンごとバナーが消える。
+  ダイアログ内では `head.focus()` でフォーカスを戻す
+
+`interaction.rs` の `an_error_can_be_read_and_dismissed_over_a_dialog` が
+全ダイアログを検証している。
+
 ## テスト
 
 - `.slint` 単体のテストは行わない。ロジックを持たないため
