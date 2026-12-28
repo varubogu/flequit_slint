@@ -874,7 +874,9 @@ mod tests {
     async fn accounts_keep_their_sessions() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("server.db");
-        let mut options = ConnectOptions::new(format!("sqlite://{}", path.display()));
+        // Windows の区切りの \ は、接続先の URL として読めない
+        let path = path.display().to_string().replace('\\', "/");
+        let mut options = ConnectOptions::new(format!("sqlite://{path}"));
         options.map_sqlx_sqlite_opts(|options| options.create_if_missing(true).foreign_keys(true));
         let db = Database::connect(options).await.unwrap();
         Migrator::up(&db, Some(6)).await.unwrap();

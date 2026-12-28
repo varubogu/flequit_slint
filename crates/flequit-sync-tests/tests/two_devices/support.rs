@@ -93,10 +93,9 @@ pub struct Server {
 impl Server {
     pub async fn start(content: ContentMode) -> Self {
         let dir = TempDir::new().unwrap();
-        let database = format!(
-            "sqlite://{}?mode=rwc",
-            dir.path().join("server.db").display()
-        );
+        // Windows の区切りの \ は、接続先の URL として読めない
+        let path = dir.path().join("server.db").display().to_string();
+        let database = format!("sqlite://{}?mode=rwc", path.replace('\\', "/"));
         let store = Store::connect(&database, StorageKey::from_bytes(&[7; 32]))
             .await
             .unwrap();

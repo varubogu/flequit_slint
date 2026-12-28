@@ -5436,18 +5436,16 @@ fn the_browser_offers_only_what_works_there() {
     scroll_settings_to(&window, "Invite people to Work");
     assert!(activate(&window, "Invite people to Work"));
     settle();
+    // Whether it fits on the screen without scrolling depends on the fonts.
+    scroll_settings_to(&window, "Server invite code for Work");
     let code = ElementHandle::find_by_accessible_label(&window, "Server invite code for Work")
         .next()
         .expect("the code to send");
     assert_eq!(code.accessible_value().as_deref(), Some("FLQS1-WORK"));
+    scroll_settings_to(&window, "Copy the code");
     assert!(activate(&window, "Copy the code"));
     settings.set_copied_code("FLQS1-WORK".into());
-    settle();
-    assert!(
-        ElementHandle::find_by_accessible_label(&window, "Copied")
-            .next()
-            .is_some()
-    );
+    scroll_settings_to(&window, "Copied");
 
     scroll_settings_to(&window, "Leave Band");
     assert!(activate(&window, "Leave Band"));
@@ -5455,11 +5453,8 @@ fn the_browser_offers_only_what_works_there() {
     assert_eq!(calls.borrow().len(), 2, "it asks once more");
     let warned =
         "The project is no longer shown here. To come back, the owner has to approve you again.";
-    assert!(
-        ElementHandle::find_by_accessible_label(&window, warned)
-            .next()
-            .is_some()
-    );
+    scroll_settings_to(&window, warned);
+    scroll_settings_to(&window, "Leave now");
     assert!(activate(&window, "Leave now"));
 
     settings.set_join_code("FLQS1-BAND".into());
