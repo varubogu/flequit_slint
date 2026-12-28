@@ -4,9 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use flequit_infrastructure_automerge::signatures::{
-    KeyList, KeyRole, SignatureRecord, SignedDocumentId,
-};
+use flequit_infrastructure_automerge::signatures::{KeyList, SignatureRecord, SignedDocumentId};
 use flequit_sync::{
     AccessList, ContentMode, DocumentKind, Principal, SpaceId, decode_changes, encode_changes,
 };
@@ -35,7 +33,7 @@ pub struct SpaceVersion {
 pub struct VisibleSpace {
     pub version: SpaceVersion,
     pub owner: Principal,
-    /// 今の一覧が、その人自身の端末鍵で署名されている。ほかの人が勝手に載せたり所有者にしたりしたのではない
+    /// 今の一覧が、その人自身の鍵で署名されている。ほかの人が勝手に載せたり所有者にしたりしたのではない
     pub is_own: bool,
 }
 
@@ -79,10 +77,7 @@ impl Store {
             let Some(list) = current_access(&self.db, &row).await? else {
                 continue;
             };
-            let is_own = list.access.owner == *actor
-                && keys
-                    .key(&list.key)
-                    .is_some_and(|key| key.role == KeyRole::Device && list.verify(&key.public_key));
+            let is_own = list.access.owner == *actor && list.is_from(&keys);
             spaces.push(VisibleSpace {
                 version: version(&row)?,
                 owner: list.access.owner,

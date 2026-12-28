@@ -11,9 +11,7 @@ use flequit_infrastructure_automerge::infrastructure::document_manager::Document
 use flequit_infrastructure_automerge::infrastructure::server_spaces::{JoinStage, ServerSpace};
 use flequit_infrastructure_automerge::infrastructure::signing_roots::read_signing_roots;
 use flequit_infrastructure_automerge::infrastructure::task_projects::member::read_members;
-use flequit_infrastructure_automerge::signatures::{
-    ChangeHash, KeyId, KeyList, KeyRole, SignedDocumentId,
-};
+use flequit_infrastructure_automerge::signatures::{ChangeHash, KeyId, KeyList, SignedDocumentId};
 use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_model::types::project_types::MemberRole;
 use flequit_repository::repositories::base_repository_trait::Repository;
@@ -83,12 +81,6 @@ struct Knowledge {
     my_keys: KeyList,
 }
 
-/// 一覧に、`keys` の端末鍵の正しい署名があるか
-fn is_signed_by(list: &AccessList, keys: &KeyList) -> bool {
-    keys.key(&list.key)
-        .is_some_and(|key| key.role == KeyRole::Device && list.verify(&key.public_key))
-}
-
 fn parse_principal(user: UserId, root: &str) -> Option<Principal> {
     Some(Principal {
         user,
@@ -130,7 +122,7 @@ impl InfrastructureRepositories {
             let Some(access) = self.latest_access(run, space, &state).await? else {
                 continue;
             };
-            if is_owned(space) && !is_signed_by(&access, &known.my_keys) && !has_asked_for_keys {
+            if is_owned(space) && !access.is_from(&known.my_keys) && !has_asked_for_keys {
                 // 承認されたばかりの別の端末の鍵かもしれない
                 has_asked_for_keys = true;
                 known.my_keys = self.my_keys_with_server(run).await?;
@@ -395,7 +387,7 @@ impl InfrastructureRepositories {
     ) -> Result<Recognized, RepositoryError> {
         let owner = access.access.owner;
         let is_used = state.spaces.contains_key(&space.space_id.0);
-        let is_mine = is_signed_by(access, &known.my_keys);
+        let is_mine = access.is_from(&known.my_keys);
         let document = known.documents.get(&space.doc);
         Ok(match space.kind {
             DocumentKind::Profile if !is_owned(space) => {
@@ -456,7 +448,7 @@ impl InfrastructureRepositories {
         Ok(owner.user != known.my_keys.user
             && project_owner(&self.document(doc_type).await?).await? == Some(owner.user)
             && known.people.iter().any(|keys| {
-                keys.user == owner.user && keys.root == owner.root && is_signed_by(access, keys)
+                keys.user == owner.user && keys.root == owner.root && access.is_from(keys)
             }))
     }
 
@@ -487,7 +479,8 @@ impl InfrastructureRepositories {
     ///
     /// 前に確かめたものと同じか、所有者の署名があるときだけ従う。サーバが作った一覧を信じると、封をしない中身や、
     /// サーバの知っている鍵で封をした中身を送ってしまう。中身を見せない方式だったなら、`readable` の一覧には、
-    /// 所有者の失効していない鍵の署名か、（自分の置き場なら）自分の同意を求める。
+    /// 所有者の失効していない端末鍵の署名か、（自分の置き場なら）自分の同意を求める。サーバへ委ねた鍵の署名では、
+    /// 方式の変更を認めない。
     async fn may_follow<S: SecretStore>(
         &self,
         run: &Run<'_, S>,
@@ -516,9 +509,15 @@ impl InfrastructureRepositories {
             }
         }
         let owner = access.access.owner;
+        let was_sealed = before
+            .as_ref()
+            .is_some_and(|before| before.access.content == ContentMode::Sealed);
         let is_opening_up = access.access.content == ContentMode::Readable && !state.may_reveal();
         let is_trusted = match is_opening_up {
             true => is_signed_by_valid_device,
+            false if was_sealed => |list: &AccessList, keys: &KeyList| {
+                is_trusted(list, keys) && list.is_from_device_of(keys)
+            },
             false => is_trusted,
         };
         if owner == run.me && before.is_none() && !is_opening_up {

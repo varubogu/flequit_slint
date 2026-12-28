@@ -2,12 +2,14 @@
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, Change, ROOT};
-use flequit_server::store::ConversionLimits;
+use flequit_infrastructure_automerge::signatures::SignedDocumentId;
+use flequit_server::store::{ConversionLimits, WebChange, WebPlace};
 use uuid::Uuid;
 
 use super::*;
 
 const DIGEST: [u8; 32] = [3; 32];
+const PROFILE: SignedDocumentId = SignedDocumentId([9; 16]);
 
 /// `doc` の今の中身に続く変更
 fn change(doc: &mut AutoCommit, title: &str) -> Change {
@@ -15,6 +17,14 @@ fn change(doc: &mut AutoCommit, title: &str) -> Change {
     doc.put(ROOT, "title", title).unwrap();
     doc.commit();
     doc.get_changes(&before).remove(0)
+}
+
+fn at(space: SpaceId, change: Option<Change>) -> WebChange {
+    WebChange {
+        place: WebPlace::Space(space),
+        change,
+        members: Vec::new(),
+    }
 }
 
 async fn delegate(store: &Store, person: &Person) {
@@ -40,7 +50,13 @@ pub async fn a_delegated_key_signs_until_it_is_revoked(database: &TestDatabase) 
     let mut write = async |title: &str| {
         let change = change(&mut doc, title);
         store
-            .write_from_web(actor, Uuid::new_v4(), &DIGEST, &[(space, Some(change))])
+            .write_from_web(
+                actor,
+                PROFILE,
+                Uuid::new_v4(),
+                &DIGEST,
+                &[at(space, Some(change))],
+            )
             .await
     };
 
@@ -91,10 +107,10 @@ pub async fn writes_from_a_browser_go_in_once_or_not_at_all(database: &TestDatab
     let mut doc = AutoCommit::new();
     let id = Uuid::new_v4();
     let edit = change(&mut doc, "one");
-    let changes = [(own, Some(edit.clone())), (theirs, None)];
+    let changes = [at(own, Some(edit.clone())), at(theirs, None)];
     let actor = &bob.principal;
     // 応答が届かずに、同時に何度も送り直されても 1 回だけ入る
-    let send = || store.write_from_web(actor, id, &DIGEST, &changes);
+    let send = || store.write_from_web(actor, PROFILE, id, &DIGEST, &changes);
     let answers = tokio::join!(send(), send(), send());
     let first = answers.0.unwrap();
     assert_eq!(first, [Some(hex::encode(edit.hash().0)), None]);
@@ -110,10 +126,12 @@ pub async fn writes_from_a_browser_go_in_once_or_not_at_all(database: &TestDatab
 
     // 書けない所が 1 つあれば、書ける所にも書かない。順番にはよらない
     let next = change(&mut doc, "two");
-    let mut both = [(own, Some(next.clone())), (theirs, Some(next))];
+    let mut both = [at(own, Some(next.clone())), at(theirs, Some(next))];
     for _ in 0..2 {
         let id = Uuid::new_v4();
-        let refused = store.write_from_web(actor, id, &DIGEST, &both).await;
+        let refused = store
+            .write_from_web(actor, PROFILE, id, &DIGEST, &both)
+            .await;
         assert!(matches!(refused, Err(StoreError::NotAWriter)));
         let known = store.written_from_web(actor, id, &DIGEST).await.unwrap();
         assert_eq!(known, None);

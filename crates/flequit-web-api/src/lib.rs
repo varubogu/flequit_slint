@@ -17,6 +17,7 @@ use flequit_model::models::users::user::User;
 use flequit_model::types::id_types::{
     ProjectId, RecurrenceRuleId, TagId, TaskId, TaskListId, UserId,
 };
+use flequit_model::types::project_types::MemberRole;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -102,6 +103,9 @@ pub struct WriteRequest {
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct DocumentWrite {
     /// 変更の元にした版。サーバはここから枝分かれした変更として書く
+    ///
+    /// 新しいプロジェクトを作るときだけ空にする。`edits` は [`ProjectEdit::PutProject`] から始め、所有者は
+    /// ログインしている人になる。
     pub base: DocumentVersion,
     #[serde(flatten)]
     pub edits: Edits,
@@ -150,6 +154,17 @@ pub enum ProjectEdit {
     RemoveTaskRecurrence {
         task_id: TaskId,
     },
+    /// メンバーを足すか、役割を変える。所有者だけができる
+    PutMember {
+        user_id: UserId,
+        role: MemberRole,
+        /// その人の起点（16 進）。足すときに要る。利用者が指紋を見比べた、[`JoinRequest::root`] を送る
+        root: Option<String>,
+    },
+    /// メンバーを外す。所有者だけができる
+    RemoveMember {
+        user_id: UserId,
+    },
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -169,6 +184,22 @@ pub struct Written {
     /// ブラウザの見ていた版に、この変更だけを足した時点。続きの変更はここから書く。その間にほかの人が書いた分は
     /// 入っていないので、[`DocumentSummary::version`] と違えば取り直す。
     pub versions: Vec<DocumentVersion>,
+}
+
+/// 自分が所有するプロジェクトへの、参加の依頼
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Default, Debug)]
+pub struct JoinRequests {
+    pub requests: Vec<JoinRequest>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct JoinRequest {
+    pub project_id: ProjectId,
+    pub user_id: UserId,
+    /// 起点（16 進）。指紋にして利用者が見比べる
+    pub root: String,
+    /// 名乗っているだけの名前
+    pub display_name: String,
 }
 
 /// サーバが、利用者に代わって変更に署名する鍵
