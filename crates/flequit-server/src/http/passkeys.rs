@@ -196,7 +196,7 @@ pub async fn log_in(
     let Some(fields) = accept(&app, &headers, form) else {
         return refused(text);
     };
-    let (Some(destination), Some(server)) = (fields.destination.read(), &app.passkeys) else {
+    let (Some(destination), Some(server)) = (fields.destination.read(&app), &app.passkeys) else {
         return refused(text);
     };
     let outcome = async {
@@ -230,7 +230,9 @@ pub async fn log_in(
             );
         }
         app.store.note_passkey_use(passkey.id, counter).await?;
-        destination.arrive(&app, passkey.account).await
+        destination
+            .arrive_with(&app, passkey.account, Some(passkey.id))
+            .await
     }
     .await;
     match outcome {

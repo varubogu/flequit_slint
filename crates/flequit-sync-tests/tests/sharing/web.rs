@@ -28,7 +28,7 @@ pub struct Browser<'a> {
 }
 
 impl<'a> Browser<'a> {
-    async fn of(server: &'a Server, person: &Device) -> Self {
+    pub async fn of(server: &'a Server, person: &Device) -> Self {
         let store = server.store.clone();
         Self {
             server,
@@ -57,7 +57,7 @@ impl<'a> Browser<'a> {
         self.web.read(&self.actor, id).await.unwrap()
     }
 
-    async fn project(&self, id: ProjectId) -> (DocumentVersion, ProjectContents) {
+    pub async fn project(&self, id: ProjectId) -> (DocumentVersion, ProjectContents) {
         let document = self.read(DocumentId::Project(id)).await;
         match document.contents {
             Contents::Project(project) => (document.version, *project),
@@ -70,7 +70,7 @@ impl<'a> Browser<'a> {
         self.web.write(store, &self.actor, request).await
     }
 
-    async fn edit(
+    pub async fn edit(
         &self,
         project_id: ProjectId,
         base: &DocumentVersion,

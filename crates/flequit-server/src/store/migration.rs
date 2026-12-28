@@ -18,6 +18,7 @@ impl MigratorTrait for Migrator {
             Box::new(CalendarSchema),
             Box::new(LoginMethodSchema),
             Box::new(WebSchema),
+            Box::new(BrowserSchema),
         ]
     }
 }
@@ -806,6 +807,62 @@ impl MigrationTrait for WebSchema {
     }
 }
 
+/// ブラウザでのログインと、その承認
+struct BrowserSchema;
+
+impl MigrationName for BrowserSchema {
+    fn name(&self) -> &str {
+        "m20261228_000009_browsers"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for BrowserSchema {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        let flag = |name: &'static str| {
+            ColumnDef::new(name)
+                .boolean()
+                .not_null()
+                .default(false)
+                .take()
+        };
+        // SQLite は、列を 1 つずつしか足せない
+        for (table, column) in [
+            ("sessions", flag("is_browser")),
+            // 承認するときに見比べる値
+            ("sessions", ColumnDef::new("browser_code").text().take()),
+            (
+                "sessions",
+                ColumnDef::new("approved_at").big_integer().take(),
+            ),
+            // ログインに使ったパスキー
+            ("sessions", ColumnDef::new("passkey_id").uuid().take()),
+            // このパスキーで入ったブラウザを、前に承認したことがある
+            ("passkeys", flag("approves_browsers")),
+        ] {
+            manager
+                .alter_table(Table::alter().table(table).add_column(column).take())
+                .await?;
+        }
+        Ok(())
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        for (table, column) in [
+            ("passkeys", "approves_browsers"),
+            ("sessions", "passkey_id"),
+            ("sessions", "approved_at"),
+            ("sessions", "browser_code"),
+            ("sessions", "is_browser"),
+        ] {
+            manager
+                .alter_table(Table::alter().table(table).drop_column(column).take())
+                .await?;
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use sea_orm_migration::sea_orm::{ConnectOptions, Database};
@@ -847,8 +904,16 @@ mod tests {
         // 決まりも残る
         let twin = "INSERT INTO login_accounts VALUES (x'10', NULL, NULL, x'02', x'03', 4)";
         assert!(run(twin).await.is_err());
-        let lost = "INSERT INTO sessions VALUES (x'11', x'99', x'06', 'x', NULL, 7, 8, 9)";
-        assert!(run(lost).await.is_err());
+        let session = |id: &str, account: &str| {
+            format!(
+                "INSERT INTO sessions \
+                 (id, account_id, device_id, device_name, created_at, last_used_at, expires_at) \
+                 VALUES (x'{id}', x'{account}', x'{id}', 'x', 7, 8, 9)"
+            )
+        };
+        run(&session("12", "01")).await.unwrap();
+        let lost = session("11", "99");
+        assert!(run(&lost).await.is_err());
         run("DELETE FROM login_accounts").await.unwrap();
         assert_eq!(run("DELETE FROM sessions").await.unwrap(), 0);
         db.close().await.unwrap();

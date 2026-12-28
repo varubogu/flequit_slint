@@ -15,6 +15,7 @@ mod text;
 mod token;
 mod users;
 mod web;
+mod web_page;
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -34,6 +35,7 @@ use url::Url;
 use crate::calendar::Calendars;
 use crate::config::LoginSettings;
 use crate::documents::Documents;
+use crate::page_files::PageFiles;
 use crate::passkeys::RelyingParty;
 use crate::password::Passwords;
 use crate::providers::Providers;
@@ -68,7 +70,21 @@ struct Shared {
     connections: Arc<Connections>,
     calendars: Calendars,
     web: Web,
+    page: Option<Page>,
     delivery: JoinHandle<()>,
+}
+
+/// ブラウザの画面
+struct Page {
+    files: PageFiles,
+    /// 画面の場所。ログインした後、ここへ戻る
+    url: Url,
+}
+
+impl Shared {
+    fn page_url(&self) -> Option<&Url> {
+        self.page.as_ref().map(|page| &page.url)
+    }
 }
 
 impl Drop for Shared {
@@ -77,12 +93,12 @@ impl Drop for Shared {
     }
 }
 
-/// `store` を使って応答するサーバ。`has_web`: ブラウザからの読み書きも受け付ける
+/// `store` を使って応答するサーバ。`page`: ブラウザの画面。あれば配り、ブラウザからの読み書きも受け付ける
 pub async fn router(
     store: Store,
     public_url: Url,
     login: LoginSettings,
-    has_web: bool,
+    page: Option<PageFiles>,
 ) -> Result<Router, StoreError> {
     let connections = Arc::new(Connections::default());
     let delivery = tokio::spawn(events::deliver(
@@ -109,6 +125,19 @@ pub async fn router(
     }
     // 組み立てた文書は大きいので、使う所の間で共有する
     let documents = Documents::new(store.clone());
+    let web = match page {
+        Some(_) => web::routes().merge(web_page::routes()),
+        None => Router::new(),
+    };
+    let page = match page {
+        Some(files) => Some(Page {
+            files,
+            url: public_url
+                .join(web_page::PATH)
+                .map_err(|e| StoreError::Configuration(format!("public_url: {e}")))?,
+        }),
+        None => None,
+    };
     let app = App(Arc::new(Shared {
         tokens: AccessTokens::new(store.token_key().await?, &public_url),
         passwords: Passwords::new()?,
@@ -121,12 +150,9 @@ pub async fn router(
         public_url,
         login,
         connections,
+        page,
         delivery,
     }));
-    let web = match has_web {
-        true => web::routes(),
-        false => Router::new(),
-    };
     Ok(web
         .route("/v1/server", get(server))
         .route("/v1/auth/methods", get(auth::methods))

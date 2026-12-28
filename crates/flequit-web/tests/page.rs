@@ -16,11 +16,12 @@ use flequit_model::types::id_types::{ProjectId, TaskListId, UserId};
 use flequit_ui::bindings::{Actions, AppState, Capabilities, SettingsState};
 use flequit_web::Page;
 use flequit_web_api::{
-    Contents, Document, DocumentId, DocumentSummary, DocumentVersion, Documents, Edits,
-    JoinRequest, JoinRequests, PreferencesContents, ProjectContents, ProjectEdit, WriteRequest,
-    Written,
+    ApproveBrowser, Contents, Document, DocumentId, DocumentSummary, DocumentVersion, Documents,
+    Edits, JoinRequest, JoinRequests, Logins, PreferencesContents, ProjectContents, ProjectEdit,
+    WaitingBrowsers, WebAccess, WriteRequest, Written,
 };
 use slint::{ComponentHandle, Model};
+use uuid::Uuid;
 
 struct State {
     project: Project,
@@ -204,6 +205,30 @@ impl Transport for Fake {
 
     async fn decline(&self, _request: &JoinRequest) -> Result<(), TransportError> {
         self.ask(|_| ())
+    }
+
+    async fn web_access(&self) -> Result<WebAccess, TransportError> {
+        Err(TransportError::NotFound)
+    }
+
+    async fn waiting_browsers(&self) -> Result<WaitingBrowsers, TransportError> {
+        Err(TransportError::NotFound)
+    }
+
+    async fn approve_browser(&self, _: Uuid, _: &ApproveBrowser) -> Result<(), TransportError> {
+        Err(TransportError::NotFound)
+    }
+
+    async fn logins(&self) -> Result<Logins, TransportError> {
+        Err(TransportError::NotFound)
+    }
+
+    async fn end_login(&self, _: Uuid) -> Result<(), TransportError> {
+        Err(TransportError::NotFound)
+    }
+
+    async fn sign_out(&self) -> Result<(), TransportError> {
+        Err(TransportError::NotFound)
     }
 
     async fn notices(&self) -> Result<NoNotices, TransportError> {

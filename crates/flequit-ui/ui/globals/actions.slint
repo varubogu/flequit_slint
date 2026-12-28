@@ -188,7 +188,8 @@ export global Actions {
     // Opens the server's login page in the browser and waits for it to come back.
     callback connect-server(string /* url */);
     callback cancel-server-login();
-    // Logs out. What is on the server and on this device stays.
+    // Logs out. What is on the server and on this device stays. In a browser this
+    // leaves the page.
     callback disconnect-server();
     // Opens the page of the logged-in account in the browser.
     callback open-server-account();
@@ -197,6 +198,12 @@ export global Actions {
     // `code` is the one shown, so that a key swapped meanwhile is not approved.
     callback approve-server-device(string /* request_id */, string /* code */);
     callback reject-server-device(string /* request_id */);
+    // --- Use on the web ---
+    // Lets the server sign what the user changes in a browser.
+    callback turn-on-web-access();
+    // Takes that back and signs out every browser.
+    callback turn-off-web-access();
+    callback end-server-login(string /* id */);
     // --- Calendar export ---
     // Picks a folder and keeps the tasks the current search finds in an `.ics` file there.
     callback add-calendar-feed(string /* name */);

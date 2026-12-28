@@ -217,6 +217,7 @@ impl Store {
             name: Set(name.into()),
             created_at: Set(now_ms()),
             last_used_at: Set(None),
+            approves_browsers: Set(false),
         })
         .exec_without_returning(&txn)
         .await

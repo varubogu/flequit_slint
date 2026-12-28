@@ -6,6 +6,7 @@ mod changing_modes;
 #[allow(dead_code)]
 mod support;
 mod web;
+mod web_access;
 mod web_storage;
 
 use flequit_core::facades::project_sharing_facades as sharing;

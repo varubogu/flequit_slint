@@ -17,7 +17,7 @@ use super::accounts::{Purpose, linked_principal, put_token, take_token};
 use super::entities::{device_request, login_account, session};
 use super::notices::Topic;
 use super::principals::{insert_key_entries, key_list};
-use super::sessions::{device_key, is_approved, load};
+use super::sessions::{device_key, is_approved};
 use super::{Session, Store, StoreError, fixed, now_ms};
 
 const LINK_NONCE_LIFETIME: Duration = Duration::from_secs(5 * 60);
@@ -114,7 +114,8 @@ impl Store {
             .filter(session::Column::Id.eq(session.id))
             .exec(&txn)
             .await?;
-        let session = load(&txn, session.id)
+        let session = self
+            .load(&txn, session.id)
             .await?
             .ok_or(StoreError::BadCredentials)?;
         self.acting_in(session.id)

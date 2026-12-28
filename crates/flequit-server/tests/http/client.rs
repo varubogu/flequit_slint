@@ -5,12 +5,13 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::body::Body;
-use axum::http::{Method, Request, Response, StatusCode, header};
+use axum::http::{HeaderMap, Method, Request, Response, StatusCode, header};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use flequit_infrastructure_automerge::signatures::{KeyEntry, ReceiveKey, SecretKey};
 use flequit_server::config::{LoginSettings, Registration};
 use flequit_server::http;
+use flequit_server::page_files::PageFiles;
 use flequit_server::store::Store;
 use flequit_sync::{ContentMode, LinkProof, Principal};
 use http_body_util::BodyExt;
@@ -26,12 +27,21 @@ pub const SERVER: &str = "https://sync.example/";
 pub const PASSWORD: &str = "a long password";
 pub const REDIRECT: &str = "http://127.0.0.1:49152/callback";
 
+/// ブラウザに配る画面の代わり
+pub fn page() -> PageFiles {
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::write(folder.path().join("index.html"), "<p>the page</p>").unwrap();
+    std::fs::write(folder.path().join("start.js"), "start()").unwrap();
+    PageFiles::load(folder.path()).unwrap()
+}
+
 /// 応答の状態と本体
 pub struct Answer {
     pub status: StatusCode,
     pub location: Option<Url>,
     /// 付けられたクッキー（`名前=値`）
     pub cookies: Vec<String>,
+    pub headers: HeaderMap,
     pub text: String,
 }
 
@@ -72,39 +82,45 @@ impl Server {
     }
 
     pub async fn with_login(store: Store, login: LoginSettings) -> Self {
-        Self::with_web(store, login, true).await
+        Self::with_web(store, login, Some(page())).await
     }
 
-    pub async fn with_web(store: Store, login: LoginSettings, has_web: bool) -> Self {
-        let router = http::router(store.clone(), Url::parse(SERVER).unwrap(), login, has_web)
+    pub async fn with_web(store: Store, login: LoginSettings, page: Option<PageFiles>) -> Self {
+        let router = http::router(store.clone(), Url::parse(SERVER).unwrap(), login, page)
             .await
             .unwrap();
         Self { store, router }
     }
 
     pub async fn send(&self, request: Request<Body>) -> Answer {
+        let is_page = request.uri().path().starts_with("/app");
         let response: Response<Body> = self.router.clone().oneshot(request).await.unwrap();
-        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
         let status = response.status();
-        let location = response
-            .headers()
-            .get(header::LOCATION)
-            .map(|url| Url::parse(url.to_str().unwrap()).unwrap());
+        let headers = response.headers().clone();
+        if !is_page {
+            assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+        }
+        let location = response.headers().get(header::LOCATION).map(|url| {
+            let here = Url::parse(SERVER).unwrap();
+            here.join(url.to_str().unwrap()).unwrap()
+        });
         let cookies = response
             .headers()
             .get_all(header::SET_COOKIE)
             .iter()
             .map(|cookie| {
                 let cookie = cookie.to_str().unwrap();
-                for part in [
-                    "__Host-",
-                    "; Path=/;",
-                    "; HttpOnly",
-                    "; SameSite=Lax",
-                    "; Secure",
-                ] {
+                for part in ["__Host-", "; Path=/;", "; HttpOnly", "; Secure"] {
                     assert!(cookie.contains(part), "{cookie}");
                 }
+                // 画面を続けて使う値は、ほかのサイトからの移動でも送られない
+                let is_strict = cookie.starts_with("__Host-flequit-session")
+                    || cookie.starts_with("__Host-flequit-verifier");
+                let same_site = match is_strict {
+                    true => "; SameSite=Strict",
+                    false => "; SameSite=Lax",
+                };
+                assert!(cookie.contains(same_site), "{cookie}");
                 cookie.split(';').next().unwrap().to_string()
             })
             .collect();
@@ -113,6 +129,7 @@ impl Server {
             status,
             location,
             cookies,
+            headers,
             text: String::from_utf8(body.to_vec()).unwrap(),
         }
     }
@@ -188,6 +205,18 @@ impl Browser {
             self.cookies.insert(name.into(), value.into());
         }
         answer
+    }
+
+    /// ページのスクリプトからの要求
+    pub async fn call(&mut self, path: &str, body: Value) -> Answer {
+        let request = Request::post(path)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::ORIGIN, "https://sync.example");
+        self.send(request, Body::from(body.to_string())).await
+    }
+
+    pub fn forget_cookies(&mut self) {
+        self.cookies.clear();
     }
 
     pub async fn open(&mut self, path: &str) -> Answer {

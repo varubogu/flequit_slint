@@ -138,6 +138,7 @@ entity!(passkey, "passkeys", {
     name: String,
     created_at: i64,
     last_used_at: Option<i64>,
+    approves_browsers: bool,
 });
 
 entity!(login_attempt, "login_attempts", {
@@ -165,6 +166,10 @@ entity!(session, "sessions", {
     created_at: i64,
     last_used_at: i64,
     expires_at: i64,
+    is_browser: bool,
+    browser_code: Option<String>,
+    approved_at: Option<i64>,
+    passkey_id: Option<Uuid>,
 });
 
 entity!(refresh_token, "refresh_tokens", {

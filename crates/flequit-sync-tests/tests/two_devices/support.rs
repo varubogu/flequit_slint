@@ -22,6 +22,7 @@ use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_repository::repositories::base_repository_trait::Repository;
 use flequit_server::config::{LoginSettings, Registration};
 use flequit_server::http;
+use flequit_server::page_files::PageFiles;
 use flequit_server::store::{StorageKey, Store};
 use flequit_sync::AccessList;
 pub use flequit_sync::ContentMode;
@@ -31,7 +32,7 @@ use tokio::task::JoinHandle;
 use url::Url;
 
 pub const EMAIL: &str = "person@example.com";
-const PASSWORD: &str = "a long password";
+pub const PASSWORD: &str = "a long password";
 
 /// サーバの運営者がする細工と、そのサーバに届いたもの
 #[derive(Default)]
@@ -139,7 +140,9 @@ async fn serve(
     let url = Url::parse(url).unwrap();
     store.set_content_target(content).await.unwrap();
     let login = LoginSettings::passwords(Registration::Open);
-    let router = http::router(store, url, login, true).await.unwrap();
+    let router = http::router(store, url, login, Some(PageFiles::default()))
+        .await
+        .unwrap();
     let tampering = tampering.clone();
     let router = router.layer(middleware::from_fn(move |request, next| {
         tampering.clone().pass(request, next)

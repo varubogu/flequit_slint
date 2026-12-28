@@ -585,6 +585,8 @@ export struct PendingDeviceItem {
     code: string,
     // Asked through the sync server instead of the sync folder.
     on-server: bool,
+    // A browser on the server's web page.
+    is-browser: bool,
 }
 
 // One key in the default user's key list.
@@ -692,6 +694,20 @@ export struct ServerCalendarItem {
     // When a calendar app last fetched it; empty when none has.
     last-fetched: string,
     problem: ServerCalendarProblem,
+}
+
+// Whether the user's data can be used on the server's web page. Unavailable also
+// until the server was asked.
+export enum WebAccessState { unavailable, off, on }
+
+// A device or browser logged in to the sync server.
+export struct ServerLoginItem {
+    id: string,
+    name: string,
+    is-browser: bool,
+    last-used: string,
+    // The one showing this.
+    is-current: bool,
 }
 
 // Whether the people who run a sync server can read what is on it.

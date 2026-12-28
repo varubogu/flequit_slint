@@ -7,6 +7,7 @@ use std::time::Duration;
 use clap::{Parser, Subcommand};
 use flequit_server::config::{Config, ConfigError, generate_storage_key};
 use flequit_server::http;
+use flequit_server::page_files::{PageError, PageFiles};
 use flequit_server::store::{
     ContentStatus, ConversionLimits, LoginMethods, Store, StoreError, normalize_email,
 };
@@ -93,6 +94,8 @@ enum Failure {
     Config(#[from] ConfigError),
     #[error(transparent)]
     Store(#[from] StoreError),
+    #[error("web: {0}")]
+    Page(#[from] PageError),
     #[error("{0}")]
     Io(#[from] std::io::Error),
     #[error("cannot watch for signals: {0}")]
@@ -312,7 +315,7 @@ async fn serve(config: Config, store: Store) -> Result<(), Failure> {
         store.clone(),
         config.public_url.clone(),
         config.login.clone(),
-        config.has_web,
+        config.web.as_deref().map(PageFiles::load).transpose()?,
     )
     .await?;
     let listener = TcpListener::bind(config.listen).await?;

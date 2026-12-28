@@ -1,0 +1,137 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #1b1b1f;
+  /* Slint renders text itself; this is for what is shown before and over it. */
+  font-family: system-ui, sans-serif;
+  color: #e5e5ea;
+}
+
+/* The canvas gives way to the bar of `#update`, so that it hides nothing. */
+body {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+/* Slint writes the size the window would like to have on the canvas.
+   `!important` keeps it at the size of the page. */
+#canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  /* Fingers scroll the lists inside; the browser must not claim them. */
+  touch-action: none;
+}
+
+#status {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+/* Covers the page while there is something to do before going on. */
+#message {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  box-sizing: border-box;
+  background: #1b1b1f;
+}
+
+#message[hidden] {
+  display: none;
+}
+
+#message > div {
+  max-width: 28rem;
+  width: 100%;
+}
+
+#message h1 {
+  font-size: 1.4rem;
+}
+
+#message p {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+#message .code {
+  font-size: 1.8rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+
+#message .problem {
+  color: #ff8a80;
+}
+
+#message label {
+  display: block;
+}
+
+#message input,
+button {
+  font: inherit;
+  min-height: 44px;
+  border-radius: 8px;
+  border: 1px solid #5a5a63;
+}
+
+#message input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 8px 0;
+  padding: 0 12px;
+  background: #26262b;
+  color: inherit;
+}
+
+button {
+  margin: 4px 8px 4px 0;
+  padding: 0 16px;
+  background: #33333a;
+  color: inherit;
+  cursor: pointer;
+}
+
+button.primary {
+  background: #3b6fd6;
+  border-color: #3b6fd6;
+  color: #ffffff;
+}
+
+button:disabled {
+  opacity: 0.5;
+}
+
+:focus-visible {
+  outline: 2px solid #8ab4ff;
+  outline-offset: 2px;
+}
+
+/* Only takes the focus for screen readers. */
+#message h1:focus {
+  outline: none;
+}
+
+/* Tells that the server has a newer page. */
+#update {
+  grid-row: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 16px;
+  padding: 8px 16px;
+  background: #26262b;
+  border-top: 1px solid #5a5a63;
+}

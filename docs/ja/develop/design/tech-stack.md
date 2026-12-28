@@ -92,7 +92,7 @@ OS 連携 API はプラットフォームごとに可否と実装が異なるた
 | `flequit-infrastructure` | 複数インフラを合成する統合 Facade |
 | `flequit-settings` | 設定ファイルの読み書き |
 | `flequit-sync` | アプリと同期サーバの共通部分（荷、アクセスの一覧、封）。封は RustCrypto の `aes-gcm` と `hpke` |
-| `flequit-server` | 同期サーバの実行ファイル。HTTP は axum。SQLite、または feature `postgres` で PostgreSQL に保存する。方式を変える前の空き容量は `fs4` で調べ、更新の通知のストリームは `futures-util` で作る。外部の IdP への通信は ureq + rustls、パスキーの署名の確認は `ring` |
+| `flequit-server` | 同期サーバの実行ファイル。HTTP は axum。SQLite、または feature `postgres` で PostgreSQL に保存する。方式を変える前の空き容量は `fs4` で調べ、更新の通知のストリームは `futures-util` で作る。配る画面は `flate2` で縮めておく。外部の IdP への通信は ureq + rustls、パスキーの署名の確認は `ring` |
 | `flequit-infrastructure-web` | ブラウザの保存（メモリと、同期サーバへの要求） |
 | `flequit-web-api` | ブラウザと同期サーバの間の型（読み書きの要求と応答） |
 | `flequit-sync-tests` | サーバを挟んだ 2 台の同期と 3 人の共有のテスト（テストだけのクレート） |
@@ -120,10 +120,11 @@ flequit-types
 - `flequit-ui`・`flequit-core`・`flequit-repository` はブラウザ向けにも組み立てるので、データベースと Tokio の
   ランタイムに依存しない（[`data/web-app.md`](./data/web-app.md)）。
 - `flequit-sync` は `flequit-infrastructure-automerge`（署名）に、`flequit-server` は `flequit-sync` に依存する。
-  `flequit-infrastructure-remote` も `flequit-sync` に依存する。
+  `flequit-infrastructure-remote` も `flequit-sync` と `flequit-web-api` に依存する。
   どれも UI・core・アプリ用の SQLite には依存せず、アプリは `flequit-server` に依存しない。
 - `flequit-query` は `flequit-model` にだけ依存し、Slint・Tokio・データベースを使わない。
-- `flequit-web-api` は `flequit-model` にだけ依存する。`flequit-server` と `flequit-infrastructure-web` が使う。
+- `flequit-web-api` は `flequit-model` にだけ依存する。`flequit-server`・`flequit-infrastructure-web`・
+  `flequit-infrastructure-remote` が使う。
 - `flequit-infrastructure-web` は `flequit-core` と `flequit-web-api` の上に置き、データベース・Automerge・ほかの
   `flequit-infrastructure*` に依存しない。core・UI・アプリはこれに依存しない。
 - 逆方向の依存は禁止。`cargo tree` と CI の依存チェック（`scripts/check-crate-deps.sh`）で検証する。

@@ -591,6 +591,7 @@ where
             device_name: device.device_name.into(),
             code: device.confirmation_code.into(),
             on_server: false,
+            is_browser: false,
         })
         .collect();
     pending.extend(server::pending_devices(context, ask_server).await);
