@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-12-28 09:19+0000\n"
+"POT-Creation-Date: 2026-12-28 10:53+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -809,6 +809,11 @@ msgstr ""
 #: crates/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
 msgid "This account belongs to another user registered on this device."
+msgstr ""
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "The browser did not allow copying."
 msgstr ""
 
 #: crates/flequit-ui/ui/globals/i18n.slint
@@ -2084,6 +2089,16 @@ msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
+msgid "Copied"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Copy the code"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
 msgid "Asking to join"
 msgstr ""
 
@@ -2107,6 +2122,13 @@ msgstr ""
 #: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Hand over to {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid ""
+"The project is no longer shown here. To come back, the owner has to approve "
+"you again."
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
@@ -2149,8 +2171,8 @@ msgstr ""
 #: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid ""
-"Approve people and change their roles here. Inviting, joining, leaving and "
-"handing over a project is done in the app."
+"Send people the invite code of a project, or join with a code you were "
+"given. Handing a project over is done in the app."
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint

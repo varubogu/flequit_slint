@@ -55,7 +55,7 @@ pub use readable::{AssembledCopy, SpaceVersion, VisibleSpace};
 pub use sessions::{Client, IssuedTokens, REFRESH_TOKEN_LIFETIME, Session, SessionSummary};
 pub use space_keys::{NewKeys, SpaceKeys};
 pub use spaces::SpaceStatus;
-pub use web::{Membership, WebChange, WebKey, WebPlace};
+pub use web::{Joining, Membership, WebBatch, WebChange, WebKey, WebPlace};
 pub use web_start::{FirstDocument, StartChallenge, WebStart};
 
 use flequit_infrastructure_automerge::signatures::SecretKey;

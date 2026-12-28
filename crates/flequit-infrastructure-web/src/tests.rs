@@ -13,19 +13,22 @@ use flequit_core::ports::infrastructure_repositories::{
     TagBookmarkRepositoryPort, TagRepositoryExt, TransactionalDeletionPort,
     TransactionalRestorePort,
 };
+use flequit_core::ports::server_sharing::{AskedProject as Asked, ServerInvite, ServerSharingPort};
 use flequit_core::ports::server_sync::{
     ServerConnection, ServerIdentity, ServerNotices, ServerSyncError, ServerSyncPort,
     ServerSyncReport,
 };
 use flequit_core::ports::signing::SecretStore;
 use flequit_core::ports::web_access::WebAccessPort;
+use flequit_model::models::task_projects::member::Member;
 use flequit_model::models::task_projects::project::Project;
 use flequit_model::models::task_projects::tag::Tag;
 use flequit_model::models::task_projects::task::Task;
 use flequit_model::models::user_preferences::tag_bookmark::TagBookmark;
 use flequit_model::models::users::user::User;
 use flequit_model::types::id_types::{
-    DeviceId, ProjectId, RecurrenceRuleId, TagBookmarkId, TagId, TaskId, TaskListId, UserId,
+    DeviceId, MemberId, ProjectId, RecurrenceRuleId, TagBookmarkId, TagId, TaskId, TaskListId,
+    UserId,
 };
 use flequit_model::types::project_types::MemberRole;
 use flequit_model::types::task_types::TaskStatus;
@@ -34,10 +37,10 @@ use flequit_repository::repositories::project_relation_repository_trait::Project
 use flequit_repository::repositories::project_repository_trait::ProjectRepository;
 use flequit_types::errors::repository_error::RepositoryError;
 use flequit_web_api::{
-    ApproveBrowser, Contents, DelegatedKey, Document, DocumentId, DocumentSummary, DocumentVersion,
-    Documents, Edits, JoinRequest, JoinRequests, Login, Logins, PreferencesContents,
-    ProjectContents, ProjectEdit, WaitingBrowser as Waiting, WaitingBrowsers, WebAccess,
-    WriteRequest, Written,
+    ApproveBrowser, AskToJoin, AskedProject, Contents, DelegatedKey, Document, DocumentId,
+    DocumentSummary, DocumentVersion, Documents, Edits, JoinRequest, JoinRequests, Login, Logins,
+    PreferencesContents, ProjectContents, ProjectEdit, WaitingBrowser as Waiting, WaitingBrowsers,
+    WebAccess, WriteRequest, Written,
 };
 use tokio::sync::{Notify, watch};
 use uuid::Uuid;
@@ -66,11 +69,19 @@ struct Fake {
     /// 次の書き込みを、合図まで待たせる
     slow_write: RefCell<Option<Rc<Notify>>>,
     notices: Notify,
+    /// 参加の依頼
+    asked: RefCell<Vec<AskToJoin>>,
+    /// 承認された後の後始末が残っている
+    is_unsettled: Cell<bool>,
+    settled: Cell<usize>,
     /// 承認を待っているブラウザ
     browser: Cell<Option<Uuid>>,
-    /// サインアウトしたとき、それまでに届いていた要求の数
+    /// サインアウトか退出をしたとき、それまでに届いていた要求の数
     left_after: Cell<Option<usize>>,
 }
+
+/// どのプロジェクトの置き場としても使う
+const SPACE: Uuid = Uuid::from_u128(7);
 
 fn version(of: u32) -> DocumentVersion {
     DocumentVersion(vec![of.to_string()])
@@ -89,6 +100,10 @@ impl Fake {
         let mut projects = self.projects.borrow_mut();
         change(&mut projects[0].0);
         projects[0].1 += 1;
+    }
+
+    fn preferences_version(&self) -> u32 {
+        1 + (self.asked.borrow().len() * 10 + self.settled.get()) as u32
     }
 
     fn titles(&self) -> Vec<String> {
@@ -131,10 +146,14 @@ impl Transport for Rc<Fake> {
         let summary = |document, of| DocumentSummary {
             document,
             version: version(of),
+            space_id: matches!(document, DocumentId::Project(_)).then_some(SPACE),
         };
         let mut documents = vec![summary(DocumentId::Profile(me), 1)];
         if self.preferences.get() {
-            documents.push(summary(DocumentId::Preferences(me), 1));
+            documents.push(summary(
+                DocumentId::Preferences(me),
+                self.preferences_version(),
+            ));
         }
         let is_preparing = self.preparing.get() > 0;
         if is_preparing {
@@ -149,6 +168,7 @@ impl Transport for Rc<Fake> {
             documents,
             is_preparing,
             has_unreadable: false,
+            is_unsettled: self.is_unsettled.get(),
         })
     }
 
@@ -166,8 +186,17 @@ impl Transport for Rc<Fake> {
             DocumentId::Preferences(_) => {
                 let nothing = PreferencesContents {
                     tag_bookmarks: Vec::new(),
+                    asked: self
+                        .asked
+                        .borrow()
+                        .iter()
+                        .map(|asked| AskedProject {
+                            project_id: asked.project_id,
+                            is_waiting: self.settled.get() == 0,
+                        })
+                        .collect(),
                 };
-                (Contents::Preferences(nothing), 1)
+                (Contents::Preferences(nothing), self.preferences_version())
             }
         };
         let gate = self.slow_read.take();
@@ -236,6 +265,36 @@ impl Transport for Rc<Fake> {
 
     async fn decline(&self, _request: &JoinRequest) -> Result<(), TransportError> {
         self.check()
+    }
+
+    async fn ask_to_join(&self, request: &AskToJoin) -> Result<(), TransportError> {
+        self.check()?;
+        self.asked.borrow_mut().push(request.clone());
+        Ok(())
+    }
+
+    async fn withdraw(&self, id: ProjectId) -> Result<(), TransportError> {
+        self.check()?;
+        self.asked
+            .borrow_mut()
+            .retain(|asked| asked.project_id != id);
+        Ok(())
+    }
+
+    async fn leave(&self, id: ProjectId) -> Result<(), TransportError> {
+        self.check()?;
+        let mut projects = self.projects.borrow_mut();
+        let found = projects.iter().position(|(data, _)| data.project.id == id);
+        projects.remove(found.ok_or(TransportError::NotFound)?);
+        self.left_after.set(Some(self.requests.borrow().len()));
+        Ok(())
+    }
+
+    async fn settle(&self) -> Result<(), TransportError> {
+        self.check()?;
+        self.settled.set(self.settled.get() + 1);
+        self.is_unsettled.set(false);
+        Ok(())
     }
 
     async fn web_access(&self) -> Result<WebAccess, TransportError> {
@@ -461,15 +520,18 @@ impl Page {
     }
 
     async fn sync(&self) -> Result<ServerSyncReport, ServerSyncError> {
-        let identity = ServerIdentity {
+        self.repositories
+            .sync_server(&self.identity(), &HashSet::new(), &NoStore)
+            .await
+    }
+
+    fn identity(&self) -> ServerIdentity {
+        ServerIdentity {
             connection: self.connection(),
             user_id: self.me,
             root: String::new(),
             key_device_id: DeviceId::new(),
-        };
-        self.repositories
-            .sync_server(&identity, &HashSet::new(), &NoStore)
-            .await
+        }
     }
 
     fn connection(&self) -> ServerConnection {
@@ -999,4 +1061,99 @@ async fn signing_out_sends_what_is_left_first() {
         assert_eq!(page.server.left_after.get(), Some(1));
     })
     .await;
+}
+
+#[tokio::test]
+async fn joining_is_followed_until_the_owner_approves() {
+    let asked = async |page: &Page| page.repositories.asked_projects(&page.me).await.unwrap();
+    let act = async |page: &mut Page| {
+        let web = &page.repositories;
+        // 自分のプロジェクトの置き場は、招待コードに入れる
+        let space = web.server_space(&page.connection(), &page.project);
+        assert_eq!(space.unwrap(), Some(SPACE));
+
+        let owner = UserId::new();
+        let theirs = project(owner);
+        let invite = ServerInvite {
+            url: "https://example.com/".into(),
+            space_id: Uuid::from_u128(8),
+            project_id: theirs.id,
+            owner_id: owner,
+            owner_root: "cd".repeat(32),
+        };
+        let identity = page.identity();
+        web.ask_to_join(&identity, &invite, "Ann", &NoStore)
+            .await
+            .unwrap();
+        assert_eq!(page.server.asked.borrow()[0].display_name, "Ann");
+        page.sync().await.unwrap();
+        let expected = |is_waiting| {
+            [Asked {
+                project_id: theirs.id,
+                is_waiting,
+            }]
+        };
+        assert_eq!(asked(page).await, expected(true));
+
+        // 承認されると、後始末を 1 度だけ頼んで、読めるようになる
+        let shown = ProjectData::new(theirs.clone());
+        page.server.projects.borrow_mut().push((shown, 1));
+        page.server.is_unsettled.set(true);
+        for _ in 0..2 {
+            page.sync().await.unwrap();
+        }
+        assert_eq!(page.server.settled.get(), 1);
+        assert_eq!(asked(page).await, expected(false));
+
+        // 見せてもらえなくなったものは、参加しているうちに入れない
+        page.server.projects.borrow_mut().pop();
+        page.sync().await.unwrap();
+        assert_eq!(asked(page).await, []);
+        web.withdraw_join(&identity, &theirs.id, &NoStore)
+            .await
+            .unwrap();
+        assert!(page.server.asked.borrow().is_empty());
+    };
+    open(nothing, act).await;
+}
+
+#[tokio::test]
+async fn leaving_sends_what_is_left_first() {
+    let prepare = |server: &Fake, me: UserId| {
+        let mut projects = server.projects.borrow_mut();
+        let data = &mut projects[0].0;
+        data.project.owner_id = Some(UserId::new());
+        let now = Utc::now();
+        data.members.push(Member {
+            id: MemberId::new(),
+            user_id: me,
+            role: MemberRole::Editor,
+            joined_at: now,
+            updated_at: now,
+            deleted: false,
+            updated_by: me,
+        });
+    };
+    let act = async |page: &mut Page| {
+        let (web, me, project) = (&page.repositories, page.me, page.project);
+        page.save(&task(project, me, "Last")).await.unwrap();
+        // 送り終えられないうちは、退出しない
+        page.server.lost_answers.set(usize::MAX);
+        let leave = || web.set_project_member(&project, &me, None, &me);
+        assert!(matches!(
+            leave().await,
+            Err(RepositoryError::ServerUnreachable(_))
+        ));
+        assert_eq!(page.server.left_after.get(), None);
+        page.server.lost_answers.set(0);
+        page.sync().await.unwrap();
+        leave().await.unwrap();
+        let sent = page.server.requests.borrow().len();
+        assert_eq!(page.server.left_after.get(), Some(sent));
+        // 応答が失われてもう一度頼んでも、済んだことになる
+        leave().await.unwrap();
+        page.sync().await.unwrap();
+        assert!(web.projects().find_all().await.unwrap().is_empty());
+    };
+    open(prepare, act).await;
 }

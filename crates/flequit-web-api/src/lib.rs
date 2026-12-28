@@ -45,12 +45,18 @@ pub struct Documents {
     pub is_preparing: bool,
     /// サーバが読めない文書がある。聞き直しても変わらない
     pub has_unreadable: bool,
+    /// 承認された後にサーバがすること（`POST /v1/web/settle`）が残っている。頼むと、一覧が変わる
+    #[serde(default)]
+    pub is_unsettled: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct DocumentSummary {
     pub document: DocumentId,
     pub version: DocumentVersion,
+    /// 自分が所有するプロジェクトの置き場。招待コードに入れる
+    #[serde(default)]
+    pub space_id: Option<Uuid>,
 }
 
 /// 文書 1 つの中身
@@ -88,6 +94,28 @@ pub struct ProjectContents {
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct PreferencesContents {
     pub tag_bookmarks: Vec<TagBookmark>,
+    /// 参加を頼んだプロジェクト。取り下げたものと、退出したものは除く
+    #[serde(default)]
+    pub asked: Vec<AskedProject>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct AskedProject {
+    pub project_id: ProjectId,
+    /// まだ所有者の承認を待っている
+    pub is_waiting: bool,
+}
+
+/// 参加の依頼。`display_name` のほかは、招待コードにあるもの
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct AskToJoin {
+    pub space_id: Uuid,
+    pub project_id: ProjectId,
+    pub owner_id: UserId,
+    /// 所有者の起点（16 進）
+    pub owner_root: String,
+    /// 所有者に見せる、自分の名前
+    pub display_name: String,
 }
 
 /// 1 回の操作での変更。全部入るか、全部入らないか

@@ -23,6 +23,7 @@ use flequit_web_api::ProjectEdit;
 
 use super::sync::only_in_the_app;
 use super::{Result, WebRepositories};
+use crate::link::Command;
 use crate::state::invalid;
 
 fn no_keys() -> RepositoryError {
@@ -142,7 +143,7 @@ impl FolderSyncPort for WebRepositories {
         }))
     }
 
-    /// サーバが、アクセスの一覧にも同じ変更をする
+    /// サーバが、アクセスの一覧にも同じ変更をする。自分を外すのは退出で、済むまで待つ
     async fn set_project_member(
         &self,
         project_id: &ProjectId,
@@ -151,8 +152,15 @@ impl FolderSyncPort for WebRepositories {
         author: &UserId,
     ) -> Result<()> {
         let user_id = *user_id;
+        let me = self.shared.with(|state| state.identity.user_id);
+        if user_id == me && role.is_none() {
+            let left = self.line.ask(|reply| Command::Leave(*project_id, reply));
+            return left.await.map_err(|error| match error {
+                ServerSyncError::Unreachable(why) => RepositoryError::ServerUnreachable(why),
+                error => invalid(&error.to_string()),
+            });
+        }
         self.shared.write(|state| {
-            let me = state.identity.user_id;
             let mine = state.project(project_id).and_then(|data| data.role_of(me));
             if mine != Some(MemberRole::Owner) || user_id == *author || user_id == me {
                 return Err(invalid("a browser changes the members for the owner only"));

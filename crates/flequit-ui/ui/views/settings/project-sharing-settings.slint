@@ -220,6 +220,15 @@ component SharedProjectCard inherits Rectangle {
                 read-only: true;
                 accessible-label: @tr("Settings" => "Server invite code for {0}", root.project.name);
             }
+            if Capabilities.copy-button: HorizontalLayout {
+                alignment: start;
+                DialogButton {
+                    label: SettingsState.copied-code == root.project.server-invite-code
+                        ? @tr("Settings" => "Copied")
+                        : @tr("Settings" => "Copy the code");
+                    clicked => { Actions.copy-invite-code(root.project.server-invite-code); }
+                }
+            }
         }
 
         if root.project.requests.length > 0: VerticalLayout {
@@ -259,7 +268,9 @@ component SharedProjectCard inherits Rectangle {
         }
 
         if root.confirming-leave: Confirmation {
-            message: @tr("Settings" => "The project stays on this device but no longer syncs. To come back, the owner has to approve you again.");
+            message: Capabilities.server-storage
+                ? @tr("Settings" => "The project is no longer shown here. To come back, the owner has to approve you again.")
+                : @tr("Settings" => "The project stays on this device but no longer syncs. To come back, the owner has to approve you again.");
             confirm-label: @tr("Settings" => "Leave now");
             confirmed => {
                 Actions.leave-project(root.project.project-id);
@@ -278,7 +289,7 @@ component SharedProjectCard inherits Rectangle {
                 enabled: !SettingsState.sharing-busy;
                 clicked => { Actions.withdraw-join(root.project.project-id); }
             }
-            if root.project.received && !root.project.is-owner && !root.project.has-left && !root.project.waiting && !root.confirming-leave && !Capabilities.server-storage: DialogButton {
+            if root.project.received && !root.project.is-owner && !root.project.has-left && !root.project.waiting && !root.confirming-leave: DialogButton {
                 label: @tr("Settings" => "Leave {0}", root.project.name);
                 destructive: true;
                 clicked => { root.confirming-leave = true; }
@@ -302,7 +313,7 @@ export component ProjectSharingSection inherits VerticalLayout {
 
     FieldLabel { text: @tr("Settings" => "Sharing with other people"); }
     if Capabilities.server-storage: Note {
-        text: @tr("Settings" => "Approve people and change their roles here. Inviting, joining, leaving and handing over a project is done in the app.");
+        text: @tr("Settings" => "Send people the invite code of a project, or join with a code you were given. Handing a project over is done in the app.");
     }
     if !Capabilities.server-storage: Note {
         text: @tr("Settings" => "Put a project on the sync server and send people its invite code, or share it through a folder of its own, separate from your sync folder.");
@@ -362,8 +373,8 @@ export component ProjectSharingSection inherits VerticalLayout {
             }
         }
 
-        if !Capabilities.server-storage: FieldLabel { text: @tr("Settings" => "Join a shared project"); }
-        if !Capabilities.server-storage: HorizontalLayout {
+        FieldLabel { text: @tr("Settings" => "Join a shared project"); }
+        HorizontalLayout {
             spacing: Theme.space-sm;
             LineEdit {
                 text <=> SettingsState.join-code;

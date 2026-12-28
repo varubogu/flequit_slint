@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock};
 
-use automerge::{ObjType, ROOT, ReadDoc, Value};
+use automerge::{Automerge, ObjType, ROOT, ReadDoc, Value};
 use flequit_model::types::id_types::UserId;
 use serde_json::Value as Json;
 
@@ -144,8 +144,9 @@ fn adopt_as_owner(
     user: &UserId,
 ) -> Result<(), SignatureError> {
     let heads = document.heads();
-    let now = Membership::at(document, &heads);
-    if now.owner.as_deref() != Some(user.to_string().as_str()) || now.members.is_null() {
+    let at = |heads: &[ChangeHash]| document.handle.with_doc(|doc| Membership::at(doc, heads));
+    let now = at(&heads);
+    if !now.is_owned_by(user) || !now.has_members() {
         return Ok(()); // 所有者でないか、誰とも共有したことがない
     }
     let dir = signatures_dir(&document.base_path, &document.doc_type.filename());
@@ -154,7 +155,7 @@ fn adopt_as_owner(
         .into_iter()
         .rev()
         .find(|record| record.kind == RecordKind::Adopt)
-        .map(|record| Membership::at(document, &record.hashes));
+        .map(|record| at(&record.hashes));
     if adopted.as_ref() != Some(&now) {
         SignatureWriter::new(key, document.signed_id(), &dir).append_adopt(heads)?;
     }
@@ -162,30 +163,37 @@ fn adopt_as_owner(
 }
 
 /// ある時点のプロジェクトの所有者とメンバー
-#[derive(PartialEq)]
-struct Membership {
+#[derive(PartialEq, Debug)]
+pub struct Membership {
     owner: Option<String>,
     members: Json,
 }
 
 impl Membership {
-    fn at(document: &Document, heads: &[ChangeHash]) -> Self {
+    pub fn at(document: &Automerge, heads: &[ChangeHash]) -> Self {
         let heads: Vec<automerge::ChangeHash> = heads
             .iter()
             .map(|hash| automerge::ChangeHash(*hash))
             .collect();
-        document.handle.with_doc(|doc| {
-            let get = |key: &str| doc.get_at(ROOT, key, &heads).ok().flatten();
-            Self {
-                owner: get("owner_id").and_then(|(value, _)| value.to_str().map(str::to_string)),
-                members: match get("members") {
-                    Some((Value::Object(ObjType::Map), members)) => {
-                        read_map_at(doc, &members, &heads)
-                    }
-                    _ => Json::Null,
-                },
-            }
-        })
+        let get = |key: &str| document.get_at(ROOT, key, &heads).ok().flatten();
+        Self {
+            owner: get("owner_id").and_then(|(value, _)| value.to_str().map(str::to_string)),
+            members: match get("members") {
+                Some((Value::Object(ObjType::Map), members)) => {
+                    read_map_at(document, &members, &heads)
+                }
+                _ => Json::Null,
+            },
+        }
+    }
+
+    pub fn is_owned_by(&self, user: &UserId) -> bool {
+        self.owner.as_deref() == Some(user.to_string().as_str())
+    }
+
+    /// だれかと共有したことがあるか
+    pub fn has_members(&self) -> bool {
+        !self.members.is_null()
     }
 }
 

@@ -5140,7 +5140,7 @@ fn the_offline_notice_comes_and_goes_with_the_server() {
 }
 
 /// In the browser everything is on the server: people can be approved, but
-/// nothing that needs this device's keys is offered.
+/// others joined, but nothing that needs this device's keys is offered.
 fn the_browser_offers_only_what_works_there() {
     let window = window_with_content();
     let calls = Rc::new(RefCell::new(Vec::<String>::new()));
@@ -5149,11 +5149,18 @@ fn the_browser_offers_only_what_works_there() {
     actions.on_approve_server_member(move |project, user, _, _| {
         seen.borrow_mut().push(format!("{project} {user}"))
     });
+    let seen = Rc::clone(&calls);
+    actions.on_leave_project(move |project| seen.borrow_mut().push(format!("leave {project}")));
+    let seen = Rc::clone(&calls);
+    actions.on_join_shared_project(move |code| seen.borrow_mut().push(format!("join {code}")));
+    let seen = Rc::clone(&calls);
+    actions.on_copy_invite_code(move |code| seen.borrow_mut().push(format!("copy {code}")));
     let capabilities = window.global::<Capabilities>();
     capabilities.set_arbitrary_file_path(false);
     capabilities.set_credential_store(false);
     capabilities.set_browser_login(false);
     capabilities.set_server_storage(true);
+    capabilities.set_copy_button(true);
     let settings = window.global::<SettingsState>();
     settings.set_server_url("https://example.com/".into());
     settings.set_shared_projects(ModelRc::new(VecModel::from(vec![
@@ -5163,6 +5170,21 @@ fn the_browser_offers_only_what_works_there() {
             on_server: true,
             is_owner: true,
             received: true,
+            server_invite_code: "FLQS1-WORK".into(),
+            members: ModelRc::new(VecModel::from(vec![
+                MemberItem {
+                    user_id: "u1".into(),
+                    display_name: "Ann".into(),
+                    role: "owner".into(),
+                    is_me: true,
+                },
+                MemberItem {
+                    user_id: "u4".into(),
+                    display_name: "Dan".into(),
+                    role: "editor".into(),
+                    is_me: false,
+                },
+            ])),
             requests: ModelRc::new(VecModel::from(vec![MemberRequestItem {
                 user_id: "u3".into(),
                 display_name: "Carol".into(),
@@ -5185,8 +5207,48 @@ fn the_browser_offers_only_what_works_there() {
 
     scroll_settings_to(&window, "Approve Carol");
     assert!(activate(&window, "Approve Carol"));
-    assert_eq!(*calls.borrow(), ["p1 u3"]);
-    for hidden in ["Leave Band", "Log in to a server", "Choose a sync folder"] {
+    for hidden in [
+        "Make Dan the owner",
+        "Log in to a server",
+        "Choose a sync folder",
+    ] {
         assert!(!activate(&window, hidden), "{hidden}");
     }
+    scroll_settings_to(&window, "Invite people to Work");
+    assert!(activate(&window, "Invite people to Work"));
+    settle();
+    let code = ElementHandle::find_by_accessible_label(&window, "Server invite code for Work")
+        .next()
+        .expect("the code to send");
+    assert_eq!(code.accessible_value().as_deref(), Some("FLQS1-WORK"));
+    assert!(activate(&window, "Copy the code"));
+    settings.set_copied_code("FLQS1-WORK".into());
+    settle();
+    assert!(
+        ElementHandle::find_by_accessible_label(&window, "Copied")
+            .next()
+            .is_some()
+    );
+
+    scroll_settings_to(&window, "Leave Band");
+    assert!(activate(&window, "Leave Band"));
+    settle();
+    assert_eq!(calls.borrow().len(), 2, "it asks once more");
+    let warned =
+        "The project is no longer shown here. To come back, the owner has to approve you again.";
+    assert!(
+        ElementHandle::find_by_accessible_label(&window, warned)
+            .next()
+            .is_some()
+    );
+    assert!(activate(&window, "Leave now"));
+
+    settings.set_join_code("FLQS1-BAND".into());
+    settle();
+    scroll_settings_to(&window, "Ask to join");
+    assert!(activate(&window, "Ask to join"));
+    assert_eq!(
+        *calls.borrow(),
+        ["p1 u3", "copy FLQS1-WORK", "leave p2", "join FLQS1-BAND"]
+    );
 }

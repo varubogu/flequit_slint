@@ -54,6 +54,7 @@ crates/flequit-platform/src/
 | `BackgroundSync` | ✅ | ⚠️ 制限あり | ⚠️ 制限あり | バックグラウンド同期 |
 | `BrowserLogin` | ✅ | ❌ | ❌ | 同期サーバへのブラウザでのログイン（ループバックで受け取る） |
 | `ServerStorage` | ❌ | ❌ | ❌ | Web だけ。すべてをサーバに置き、端末に残さない（[`web-app.md`](../data/web-app.md)） |
+| `CopyButton` | ❌ | ❌ | ❌ | Web だけ。読み取り専用の欄からコピーできないので、コピーのボタン（`Platform::copy_text`）を出す |
 
 `⚠️` はプラットフォームの制約下でのみ動作することを示す。
 モバイルの OS はバックグラウンド実行を任意のタイミングで打ち切るため、

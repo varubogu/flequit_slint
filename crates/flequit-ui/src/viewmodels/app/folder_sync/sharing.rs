@@ -404,6 +404,10 @@ where
                 if server_sharing::is_server_invite(&code) {
                     return join_on_server(context, &code).await;
                 }
+                // A mistyped code: there are no folders to join through either.
+                if server::keeps_everything(context.platform.as_ref()) {
+                    return report_error(&context.weak, "server.invite-unusable");
+                }
                 let Some(folder) = pick_folder(&context).await else {
                     return;
                 };
@@ -421,6 +425,25 @@ where
                 );
                 show_joined(&context, fingerprint);
                 super::sync(context, true).await;
+            });
+        });
+    }
+
+    {
+        let context = context.clone();
+        actions.on_copy_invite_code(move |code| {
+            let context = context.clone();
+            let runtime = context.runtime.clone();
+            runtime.spawn(async move {
+                match context.platform.copy_text(&code).await {
+                    Ok(()) => post(&context.weak, move |settings| {
+                        settings.set_copied_code(code)
+                    }),
+                    Err(error) => {
+                        tracing::warn!(%error, "cannot copy an invite code");
+                        report_error(&context.weak, "clipboard.refused");
+                    }
+                }
             });
         });
     }

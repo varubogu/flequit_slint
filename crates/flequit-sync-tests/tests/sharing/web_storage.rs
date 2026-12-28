@@ -21,7 +21,7 @@ use flequit_server::documents::DocumentError;
 use flequit_server::store::{Notices, StoreError};
 use flequit_server::web::WebError;
 use flequit_web_api::{
-    ApproveBrowser, Document, DocumentId, Documents, JoinRequest, JoinRequests, Logins,
+    ApproveBrowser, AskToJoin, Document, DocumentId, Documents, JoinRequest, JoinRequests, Logins,
     WaitingBrowsers, WebAccess, WriteRequest, Written,
 };
 
@@ -87,6 +87,27 @@ impl Transport for Direct<'_> {
         declined.await.map_err(meaning)
     }
 
+    async fn ask_to_join(&self, request: &AskToJoin) -> Result<(), TransportError> {
+        let store = &self.0.server.store;
+        let asked = self.0.web.ask_to_join(store, &self.0.actor, request);
+        asked.await.map_err(meaning)
+    }
+
+    async fn withdraw(&self, id: ProjectId) -> Result<(), TransportError> {
+        let withdrawn = self.0.web.withdraw(&self.0.server.store, &self.0.actor, id);
+        withdrawn.await.map_err(meaning)
+    }
+
+    async fn leave(&self, id: ProjectId) -> Result<(), TransportError> {
+        let left = self.0.web.leave(&self.0.server.store, &self.0.actor, id);
+        left.await.map_err(meaning)
+    }
+
+    async fn settle(&self) -> Result<(), TransportError> {
+        let settled = self.0.web.settle(&self.0.server.store, &self.0.actor);
+        settled.await.map_err(meaning)
+    }
+
     async fn web_access(&self) -> Result<WebAccess, TransportError> {
         Err(TransportError::NotFound)
     }
@@ -119,12 +140,12 @@ impl Transport for Direct<'_> {
 /// `person` が開いているページ
 pub struct Page {
     pub repositories: WebRepositories,
-    store: MemoryStore,
-    me: UserId,
+    pub store: MemoryStore,
+    pub me: UserId,
 }
 
 impl Page {
-    async fn open<'a>(server: &'a Server, person: &Device) -> (Self, Link<Direct<'a>>) {
+    pub async fn open<'a>(server: &'a Server, person: &Device) -> (Self, Link<Direct<'a>>) {
         Self::with(Browser::writing(server, person).await).await
     }
 

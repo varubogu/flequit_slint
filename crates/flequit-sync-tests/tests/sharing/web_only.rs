@@ -21,20 +21,20 @@ use super::web_storage::{Page, running};
 use super::*;
 
 /// 復旧鍵だけを持つ人
-struct Person {
+pub struct Person {
     user: UserId,
     recovery: SecretKey,
 }
 
 impl Person {
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             user: UserId::new(),
             recovery: SecretKey::generate(),
         }
     }
 
-    fn principal(&self) -> Principal {
+    pub fn principal(&self) -> Principal {
         Principal {
             user: self.user,
             root: self.recovery.public_key().key_id(),
@@ -77,14 +77,14 @@ impl Person {
         )
     }
 
-    async fn start(&self, server: &Server, page: &LoggedIn) {
+    pub async fn start(&self, server: &Server, page: &LoggedIn, name: &str) {
         let challenge = page.post("v1/web/start/challenge", json!({})).await;
         let (signature, entry) = self.answer(server, page, &challenge);
         let root = KeyEntry::root(self.user, &self.recovery).to_json();
         let body = json!({
             "nonce": challenge["nonce"],
             "signature": signature,
-            "display_name": "Ann",
+            "display_name": name,
             "root": serde_json::from_str::<Value>(&root).unwrap(),
             "entry": entry,
         });
@@ -106,7 +106,7 @@ impl Person {
 }
 
 /// 外部の ID プロバイダでも入れるアカウント。アプリのログインにはパスワードを使う
-async fn account_with_provider(server: &Server) {
+pub async fn account_with_provider(server: &Server) {
     let page = LoggedIn::through(server, "register").await;
     assert_eq!(page.session["can_start"], false, "a password is not enough");
     let account = server.store.login_account(EMAIL).await.unwrap().unwrap();
@@ -183,7 +183,7 @@ async fn somebody_who_started_in_a_browser_adds_the_app() {
     let person = Person::new();
     let page = LoggedIn::new(&server).await;
     assert_eq!(page.session["can_start"], true);
-    person.start(&server, &page).await;
+    person.start(&server, &page, "Ann").await;
     assert_eq!(page.reads().await, 200);
     let project = first_project(&server, &person).await;
 
@@ -239,7 +239,9 @@ async fn a_change_of_the_mode_waits_for_the_app() {
     bob.sync().await;
     account_with_provider(&server).await;
     let person = Person::new();
-    person.start(&server, &LoggedIn::new(&server).await).await;
+    person
+        .start(&server, &LoggedIn::new(&server).await, "Ann")
+        .await;
     server
         .store
         .set_content_target(ContentMode::Sealed)
