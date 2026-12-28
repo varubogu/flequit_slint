@@ -14,10 +14,11 @@ use flequit_model::types::id_types::{AccountId, DeviceId, ProjectId, TagId, User
 use flequit_model::types::project_types::MemberRole;
 use flequit_types::errors::repository_error::RepositoryError;
 use flequit_web_api::{
-    Contents, Document, DocumentId, DocumentVersion, Documents, Edits, PreferencesEdit,
-    ProjectEdit, WriteRequest, Written,
+    AskedProject, Contents, Document, DocumentId, DocumentVersion, Documents, Edits,
+    PreferencesEdit, ProjectEdit, WriteRequest, Written,
 };
 use tokio::sync::{Notify, watch};
+use uuid::Uuid;
 
 use crate::WebIdentity;
 use crate::memory::ProjectData;
@@ -41,6 +42,10 @@ pub(crate) struct State {
     pub bookmarks: BTreeMap<(ProjectId, TagId), TagBookmark>,
     /// 参加を頼んだ人の起点。承認するときにサーバへ送る
     pub roots: HashMap<UserId, String>,
+    /// 参加を頼んだプロジェクト
+    asked: Vec<AskedProject>,
+    /// 自分が所有するプロジェクトの、サーバでの置き場
+    spaces: HashMap<ProjectId, Uuid>,
     outbox: Outbox,
     /// 手元の中身の元になった版。まだサーバに無いプロジェクトは空の版
     versions: HashMap<DocumentId, DocumentVersion>,
@@ -100,6 +105,8 @@ impl State {
             users: BTreeMap::new(),
             bookmarks: BTreeMap::new(),
             roots: HashMap::new(),
+            asked: Vec::new(),
+            spaces: HashMap::new(),
             outbox: Outbox::default(),
             versions: HashMap::new(),
             stale: HashSet::new(),
@@ -127,6 +134,22 @@ impl State {
     /// ゴミ箱に無いプロジェクト
     pub fn project(&self, id: &ProjectId) -> Option<&ProjectData> {
         self.projects.get(id).filter(|data| !data.project.deleted)
+    }
+
+    /// 参加を頼んだプロジェクト。参加した後で見せてもらえなくなったものは除く
+    pub fn asked(&self) -> Vec<AskedProject> {
+        let shown = self.asked.iter().filter_map(|asked| {
+            let is_here = self.projects.contains_key(&asked.project_id);
+            (is_here || asked.is_waiting).then(|| AskedProject {
+                is_waiting: !is_here,
+                ..asked.clone()
+            })
+        });
+        shown.collect()
+    }
+
+    pub fn space_of(&self, id: &ProjectId) -> Option<Uuid> {
+        self.spaces.get(id).copied()
     }
 
     pub fn is_unsent(&self, id: DocumentId) -> bool {
@@ -260,6 +283,8 @@ impl State {
                 Edits::Preferences { .. } => self.preferences(),
             };
             self.versions.insert(id, version);
+            // 作ったプロジェクトの置き場は、一覧で分かる
+            self.is_behind |= write.base == DocumentVersion::default();
         }
     }
 
@@ -287,6 +312,14 @@ impl State {
     /// `list` のうち、取り直すもの
     pub fn wanted(&mut self, list: &Documents) -> Vec<DocumentId> {
         self.is_behind = false;
+        self.spaces = list
+            .documents
+            .iter()
+            .filter_map(|shown| match shown.document {
+                DocumentId::Project(id) => Some((id, shown.space_id?)),
+                _ => None,
+            })
+            .collect();
         let changed = list.documents.iter().filter(|shown| {
             self.stale.contains(&shown.document)
                 || self.versions.get(&shown.document) != Some(&shown.version)
@@ -318,6 +351,7 @@ impl State {
                     .into_iter()
                     .map(|one| ((one.project_id, one.tag_id), one))
                     .collect();
+                self.asked = contents.asked;
                 self.is_user_rebuilt = true;
             }
             _ => {
@@ -353,6 +387,7 @@ impl State {
                 }
                 DocumentId::Preferences(_) => {
                     self.bookmarks.clear();
+                    self.asked.clear();
                     self.is_user_rebuilt = true;
                 }
             }

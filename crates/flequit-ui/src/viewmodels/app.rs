@@ -537,6 +537,7 @@ where
         ui.set_credential_store(caps.has(Capability::CredentialStore));
         ui.set_browser_login(caps.has(Capability::BrowserLogin));
         ui.set_server_storage(caps.has(Capability::ServerStorage));
+        ui.set_copy_button(caps.has(Capability::CopyButton));
     }
 
     /// Publishes the settings-backed due-date filter buttons.

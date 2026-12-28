@@ -3416,8 +3416,8 @@ msgstr "共有したプロジェクトと、あなたが担当のタスクで、
 
 #: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
-msgid "Approve people and change their roles here. Inviting, joining, leaving and handing over a project is done in the app."
-msgstr "ここでは、参加の承認と役割の変更ができます。招待・参加・退出・所有者の交代は、アプリで行います。"
+msgid "Send people the invite code of a project, or join with a code you were given. Handing a project over is done in the app."
+msgstr "招待コードを送って人を招くか、受け取ったコードで参加します。所有者の交代は、アプリで行います。"
 
 #: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
 msgctxt "Settings"
@@ -3533,3 +3533,23 @@ msgstr "復旧鍵"
 msgctxt "Settings"
 msgid "You use Flequit only in browsers so far. Check that you still have the recovery key you wrote down when you started: adding the app takes it, and it cannot be shown again."
 msgstr "まだブラウザだけで使っています。始めたときに書き留めた復旧鍵が、手元にあるか確かめてください。アプリを足すのに要り、もう一度表示することはできません。"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "The project is no longer shown here. To come back, the owner has to approve you again."
+msgstr "プロジェクトはここに表示されなくなります。戻るには、所有者にもう一度承認してもらう必要があります。"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Copied"
+msgstr "コピーしました"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Copy the code"
+msgstr "コードをコピー"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "The browser did not allow copying."
+msgstr "ブラウザがコピーを許可しませんでした。"

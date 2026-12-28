@@ -144,6 +144,8 @@ export global SettingsState {
     in-out property <string> join-fingerprint;
     // The invite code being typed. Kept until joining worked.
     in-out property <string> join-code;
+    // The invite code last put on the clipboard with the button.
+    in-out property <string> copied-code;
     // The server an invite is for, when this user is not logged in to it.
     in-out property <string> join-server;
     in-out property <bool> sharing-busy: false;

@@ -32,6 +32,7 @@ use support::{DOC, Person, TestDatabase, Writer, all_items, push, shared_space};
 
 use web::{
     a_delegated_key_signs_until_it_is_revoked, delegated_keys_do_not_survive_a_change_of_mode,
+    only_the_owner_adopts_and_only_the_others_leave,
     writes_from_a_browser_go_in_once_or_not_at_all,
 };
 
@@ -39,6 +40,7 @@ on_both_databases!(
     a_delegated_key_signs_until_it_is_revoked,
     writes_from_a_browser_go_in_once_or_not_at_all,
     delegated_keys_do_not_survive_a_change_of_mode,
+    only_the_owner_adopts_and_only_the_others_leave,
     items_come_back_in_order_and_unchanged,
     pages_respect_their_limits,
     bodies_are_encrypted_at_rest,

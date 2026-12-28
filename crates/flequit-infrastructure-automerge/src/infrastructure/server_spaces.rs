@@ -40,7 +40,7 @@ pub struct ServerSpace {
     pub updated_by: UserId,
 }
 
-const SERVER_SPACES: Collection<ServerSpace> =
+pub(crate) const SERVER_SPACES: Collection<ServerSpace> =
     Collection::new("server_spaces", |entry| entry.space_id.to_string());
 
 pub async fn read_server_spaces(document: &Document) -> Result<Vec<ServerSpace>, RepositoryError> {

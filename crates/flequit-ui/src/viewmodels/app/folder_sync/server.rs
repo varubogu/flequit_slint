@@ -124,7 +124,7 @@ pub(super) fn available(platform: &dyn Platform) -> bool {
 }
 
 /// Whether the server is the only place the data is kept, as in a browser.
-fn keeps_everything(platform: &dyn Platform) -> bool {
+pub(super) fn keeps_everything(platform: &dyn Platform) -> bool {
     platform.capabilities().has(Capability::ServerStorage)
 }
 

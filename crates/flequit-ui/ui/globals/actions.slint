@@ -228,6 +228,8 @@ export global Actions {
     // shared folder that was handed over with it.
     callback join-shared-project(string /* invite_code */);
     callback dismiss-join-fingerprint();
+    // Only where `Capabilities.copy-button`.
+    callback copy-invite-code(string /* invite_code */);
     // Forgets the shared folder of a project on this device.
     callback stop-sharing(string /* project_id */);
     // Picks the shared folder of a project joined on another device of this user.

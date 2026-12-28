@@ -6,7 +6,8 @@ use flequit_model::types::project_types::MemberRole;
 use flequit_sync::{Principal, SpaceId};
 use sea_orm::sea_query::OnConflict;
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder, Set, TransactionTrait,
+    ColumnTrait, ConnectionTrait, DatabaseTransaction, EntityTrait, QueryFilter, QueryOrder, Set,
+    TransactionTrait,
 };
 
 use super::entities::{member_request, space_member};
@@ -37,36 +38,8 @@ impl Store {
         space: SpaceId,
         display_name: &str,
     ) -> Result<(), StoreError> {
-        if display_name.chars().count() > NAME_LIMIT {
-            return Err(StoreError::Invalid("the name is too long".into()));
-        }
         let txn = self.db.begin().await?;
-        let row = lock_space(&txn, space).await?;
-        if row.access_seq.is_none() {
-            return Err(StoreError::NotFound);
-        }
-        if role_in(&txn, space, actor).await?.is_some() {
-            return Ok(());
-        }
-        member_request::Entity::insert(member_request::ActiveModel {
-            space_id: Set(space.0),
-            user_id: Set(actor.user.0),
-            root: Set(actor.root.0.to_vec()),
-            display_name: Set(display_name.into()),
-            created_at: Set(now_ms()),
-        })
-        .on_conflict(
-            OnConflict::columns([
-                member_request::Column::SpaceId,
-                member_request::Column::UserId,
-                member_request::Column::Root,
-            ])
-            .update_column(member_request::Column::DisplayName)
-            .to_owned(),
-        )
-        .exec_without_returning(&txn)
-        .await?;
-        let owner = owner_of(&txn, space).await?;
+        let owner = add_request(&txn, space, actor, display_name).await?;
         self.commit(txn, owner.map(Topic::Person)).await?;
         Ok(())
     }
@@ -145,7 +118,45 @@ impl Store {
     }
 }
 
-async fn owner_of(
+/// 参加の依頼を書き、知らせる相手（所有者）を返す。すでに読める人なら何もしない
+pub(super) async fn add_request(
+    txn: &DatabaseTransaction,
+    space: SpaceId,
+    requester: &Principal,
+    display_name: &str,
+) -> Result<Option<Principal>, StoreError> {
+    if display_name.chars().count() > NAME_LIMIT {
+        return Err(StoreError::Invalid("the name is too long".into()));
+    }
+    let row = lock_space(txn, space).await?;
+    if row.access_seq.is_none() {
+        return Err(StoreError::NotFound);
+    }
+    if role_in(txn, space, requester).await?.is_some() {
+        return Ok(None);
+    }
+    member_request::Entity::insert(member_request::ActiveModel {
+        space_id: Set(space.0),
+        user_id: Set(requester.user.0),
+        root: Set(requester.root.0.to_vec()),
+        display_name: Set(display_name.into()),
+        created_at: Set(now_ms()),
+    })
+    .on_conflict(
+        OnConflict::columns([
+            member_request::Column::SpaceId,
+            member_request::Column::UserId,
+            member_request::Column::Root,
+        ])
+        .update_column(member_request::Column::DisplayName)
+        .to_owned(),
+    )
+    .exec_without_returning(txn)
+    .await?;
+    owner_of(txn, space).await
+}
+
+pub(super) async fn owner_of(
     db: &impl ConnectionTrait,
     space: SpaceId,
 ) -> Result<Option<Principal>, StoreError> {

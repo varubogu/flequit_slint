@@ -1,7 +1,10 @@
 //! サーバとのやりとりの口
 
 use flequit_core::ports::server_sync::ServerSyncError;
-use flequit_web_api::{ApproveBrowser, Document, DocumentId, Documents, JoinRequest, JoinRequests};
+use flequit_model::types::id_types::ProjectId;
+use flequit_web_api::{
+    ApproveBrowser, AskToJoin, Document, DocumentId, Documents, JoinRequest, JoinRequests,
+};
 use flequit_web_api::{Logins, WaitingBrowsers, WebAccess, WriteRequest, Written};
 use thiserror::Error;
 use uuid::Uuid;
@@ -56,6 +59,13 @@ pub trait Transport {
     ) -> impl Future<Output = Result<Written, TransportError>>;
     fn join_requests(&self) -> impl Future<Output = Result<JoinRequests, TransportError>>;
     fn decline(&self, request: &JoinRequest) -> impl Future<Output = Result<(), TransportError>>;
+    fn ask_to_join(&self, request: &AskToJoin) -> impl Future<Output = Result<(), TransportError>>;
+    /// 参加の依頼を取り下げる
+    fn withdraw(&self, id: ProjectId) -> impl Future<Output = Result<(), TransportError>>;
+    /// 退出する
+    fn leave(&self, id: ProjectId) -> impl Future<Output = Result<(), TransportError>>;
+    /// 承認された後の後始末をしてもらう（[`Documents::is_unsettled`]）
+    fn settle(&self) -> impl Future<Output = Result<(), TransportError>>;
     fn web_access(&self) -> impl Future<Output = Result<WebAccess, TransportError>>;
     fn waiting_browsers(&self) -> impl Future<Output = Result<WaitingBrowsers, TransportError>>;
     fn approve_browser(

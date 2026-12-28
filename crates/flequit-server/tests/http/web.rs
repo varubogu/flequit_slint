@@ -13,6 +13,17 @@ const READS: [&str; 3] = [
     "/v1/web/requests",
 ];
 
+/// どこにも無い置き場の招待コードの中身
+fn stray_invite() -> serde_json::Value {
+    json!({
+        "space_id": Uuid::new_v4(),
+        "project_id": Uuid::new_v4(),
+        "owner_id": Uuid::new_v4(),
+        "owner_root": "ab".repeat(32),
+        "display_name": "Bob",
+    })
+}
+
 fn empty_write() -> serde_json::Value {
     json!({ "id": Uuid::new_v4(), "writes": [] })
 }
@@ -31,18 +42,35 @@ pub async fn a_browser_api_needs_an_approved_login(database: &TestDatabase) {
     for (path, body) in [
         ("/v1/web/key", json!({})),
         ("/v1/web/writes", empty_write()),
+        ("/v1/web/joins", stray_invite()),
+        ("/v1/web/settle", json!({})),
     ] {
         let refused = second.post(path, body).await;
         assert_eq!(refused.error(), (403, "AUTH_004".into()));
     }
 
     let list = first.get("/v1/web/documents").await.data();
-    let nothing = json!({ "documents": [], "is_preparing": false, "has_unreadable": false });
+    let nothing = json!({
+        "documents": [],
+        "is_preparing": false,
+        "has_unreadable": false,
+        "is_unsettled": false,
+    });
     assert_eq!(list, nothing);
     let not_there = format!("/v1/web/projects/{}", Uuid::new_v4());
     for path in ["/v1/web/preferences", &not_there] {
         assert_eq!(first.get(path).await.status, 404);
     }
+
+    // 無い置き場への参加も、見えないプロジェクトからの退出も、同じように断る
+    let leave = format!("{not_there}/leave");
+    for (path, body) in [
+        ("/v1/web/joins", stray_invite()),
+        (leave.as_str(), json!({})),
+    ] {
+        assert_eq!(first.post(path, body).await.status, 404, "{path}");
+    }
+    assert_eq!(first.post("/v1/web/settle", json!({})).await.status, 200);
 
     let asked = first.get("/v1/web/requests").await.data();
     assert_eq!(asked, json!({ "requests": [] }));

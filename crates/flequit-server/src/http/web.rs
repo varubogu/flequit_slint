@@ -8,8 +8,8 @@ use axum::routing::{delete, get, post};
 use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_sync::api::Done;
 use flequit_web_api::{
-    ApproveBrowser, DelegatedKey, Document, DocumentId, Documents, JoinRequests, WaitingBrowser,
-    WaitingBrowsers, WebAccess, WriteRequest, Written,
+    ApproveBrowser, AskToJoin, DelegatedKey, Document, DocumentId, Documents, JoinRequests,
+    WaitingBrowser, WaitingBrowsers, WebAccess, WriteRequest, Written,
 };
 use uuid::Uuid;
 
@@ -38,6 +38,10 @@ pub fn routes() -> Router<App> {
         .route("/v1/web/profiles/{id}", get(profile))
         .route("/v1/web/preferences", get(preferences))
         .route("/v1/web/requests", get(requests))
+        .route("/v1/web/joins", post(join))
+        .route("/v1/web/joins/{project}", delete(withdraw))
+        .route("/v1/web/projects/{id}/leave", post(leave))
+        .route("/v1/web/settle", post(settle))
         .route(
             "/v1/web/projects/{id}/requests/{user}/{root}",
             delete(decline),
@@ -173,6 +177,42 @@ async fn decline(
     app.web
         .decline(&store, &actor, ProjectId(id), &requester)
         .await?;
+    reply(Done {})
+}
+
+async fn join(
+    State(App(app)): State<App>,
+    Member { actor, session }: Member,
+    Body(request): Body<AskToJoin>,
+) -> Reply<Done> {
+    let store = app.store.acting_in(session.id);
+    app.web.ask_to_join(&store, &actor, &request).await?;
+    reply(Done {})
+}
+
+async fn withdraw(
+    State(App(app)): State<App>,
+    Member { actor, session }: Member,
+    Path(project): Path<Uuid>,
+) -> Reply<Done> {
+    let store = app.store.acting_in(session.id);
+    app.web.withdraw(&store, &actor, ProjectId(project)).await?;
+    reply(Done {})
+}
+
+async fn leave(
+    State(App(app)): State<App>,
+    Member { actor, session }: Member,
+    Path(id): Path<Uuid>,
+) -> Reply<Done> {
+    let store = app.store.acting_in(session.id);
+    app.web.leave(&store, &actor, ProjectId(id)).await?;
+    reply(Done {})
+}
+
+async fn settle(State(App(app)): State<App>, Member { actor, session }: Member) -> Reply<Done> {
+    let store = app.store.acting_in(session.id);
+    app.web.settle(&store, &actor).await?;
     reply(Done {})
 }
 

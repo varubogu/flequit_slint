@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use automerge::Change;
 use flequit_infrastructure_automerge::signatures::{
-    KeyId, KeyList, RecordKind, SecretKey, SignatureRecord, SignedDocumentId,
+    ChangeHash, KeyId, KeyList, RecordKind, SecretKey, SignatureRecord, SignedDocumentId,
 };
 use flequit_model::types::project_types::MemberRole;
 use flequit_sync::{ContentMode, Item, ItemBody, Principal, SpaceId};
@@ -127,11 +127,7 @@ impl Store {
     ) -> Result<(), StoreError> {
         let txn = self.db.begin().await?;
         let mut intake = Intake::open(&txn, &self.key, space, actor).await?;
-        if intake.role == MemberRole::Owner {
-            return Err(StoreError::NotAllowed(
-                "the owner hands the space over before leaving",
-            ));
-        }
+        intake.start_leaving()?;
         let refuse = |reason: &RejectReason| match reason {
             RejectReason::OldKey => StoreError::OldKey,
             RejectReason::WrongMode => StoreError::OtherMode,
@@ -143,7 +139,6 @@ impl Store {
                 "leaving takes the change that says so, signed by the member".into(),
             ));
         }
-        intake.is_leaving = true;
         for item in items {
             match intake.already_stored(item).await? {
                 Some(PushOutcome::Rejected(reason)) => return Err(refuse(&reason)),
@@ -157,13 +152,7 @@ impl Store {
             }
         }
         intake.finish().await?;
-        space_member::Entity::update_many()
-            .col_expr(space_member::Column::HasLeft, true.into())
-            .filter(space_member::Column::SpaceId.eq(space.0))
-            .filter(space_member::Column::UserId.eq(actor.user.0))
-            .filter(space_member::Column::Root.eq(actor.root.0.to_vec()))
-            .exec(&txn)
-            .await?;
+        note_left(&txn, space, actor).await?;
         self.commit(txn, [Topic::Space(space), Topic::Person(*actor)])
             .await?;
         Ok(())
@@ -271,6 +260,22 @@ impl Store {
     }
 }
 
+/// `actor` に、置き場の読み書きを止める
+pub(super) async fn note_left(
+    txn: &DatabaseTransaction,
+    space: SpaceId,
+    actor: &Principal,
+) -> Result<(), StoreError> {
+    space_member::Entity::update_many()
+        .col_expr(space_member::Column::HasLeft, true.into())
+        .filter(space_member::Column::SpaceId.eq(space.0))
+        .filter(space_member::Column::UserId.eq(actor.user.0))
+        .filter(space_member::Column::Root.eq(actor.root.0.to_vec()))
+        .exec(txn)
+        .await?;
+    Ok(())
+}
+
 /// 暗号化した本体を結び付ける相手: 置き場と記録。行を入れ替えると復号できない
 fn body_context(space: SpaceId, record: &SignatureRecord) -> Vec<u8> {
     let mut context = b"flequit/item-body/v1\0".to_vec();
@@ -300,6 +305,13 @@ pub(super) fn new_body(
         epoch: Set(epoch),
         body: Set(body),
     })
+}
+
+/// サーバが代わりに署名するもの
+pub(super) enum Signed<'a> {
+    Change(&'a Change),
+    /// 所有者が引き受ける、もう預かっている履歴の先頭
+    History(&'a [ChangeHash]),
 }
 
 /// 1 つの置き場へ荷を入れている間の状態。置き場は [`Intake::open`] から確定までロックされている
@@ -343,6 +355,17 @@ impl<'a> Intake<'a> {
             last_records: HashMap::new(),
             key_lists: HashMap::new(),
         })
+    }
+
+    /// 以後の荷を、退出するためのものとして役割によらず預かる。所有者は退出できない
+    pub(super) fn start_leaving(&mut self) -> Result<(), StoreError> {
+        if self.role == MemberRole::Owner {
+            return Err(StoreError::NotAllowed(
+                "the owner hands the space over before leaving",
+            ));
+        }
+        self.is_leaving = true;
+        Ok(())
     }
 
     /// 同じ鍵・同じ連番の記録をすでに預かっていれば、その結果
@@ -481,22 +504,25 @@ impl<'a> Intake<'a> {
         from_db(seq)
     }
 
-    /// 変更 1 つに、サーバの持つ鍵で署名して預かる。預かれない理由があれば返す
+    /// 変更 1 つか、履歴の引き受けに、サーバの持つ鍵で署名して預かる。
+    /// 預かれない理由があれば返す
     pub(super) async fn sign_and_store(
         &mut self,
         secret: &SecretKey,
-        change: &Change,
+        signed: Signed<'_>,
     ) -> Result<Option<RejectReason>, StoreError> {
         let doc = SignedDocumentId(fixed(&self.row.doc)?);
         let previous = self.last_record(&secret.key_id()).await?;
-        let record = SignatureRecord::sign(
-            secret,
-            RecordKind::Changes,
-            doc,
-            previous,
-            vec![change.hash().0],
-        );
-        let item = Item::readable(record, &[change.raw_bytes()])?;
+        let (kind, hashes, body) = match signed {
+            Signed::Change(change) => (
+                RecordKind::Changes,
+                vec![change.hash().0],
+                vec![change.raw_bytes()],
+            ),
+            Signed::History(heads) => (RecordKind::Adopt, heads.to_vec(), Vec::new()),
+        };
+        let record = SignatureRecord::sign(secret, kind, doc, previous, hashes);
+        let item = Item::readable(record, &body)?;
         let reason = self.check(&item).await?;
         if reason.is_none() {
             self.store(&item).await?;

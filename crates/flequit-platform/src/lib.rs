@@ -185,6 +185,15 @@ pub trait Platform: Send + Sync {
         Err(PlatformError::Unsupported("arbitrary file paths"))
     }
 
+    /// Puts `text` on the clipboard.
+    ///
+    /// Only where [`Capability::CopyButton`] is supported. Call it right after
+    /// a click; a browser refuses otherwise ([`PlatformError::PermissionDenied`]).
+    async fn copy_text(&self, text: &str) -> PlatformResult<()> {
+        let _ = text;
+        Err(PlatformError::Unsupported("copying text"))
+    }
+
     /// Opens a URL in the default browser.
     fn open_url(&self, url: &str) -> PlatformResult<()>;
 
