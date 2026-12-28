@@ -64,21 +64,22 @@ pub(super) fn wraps_for<'a>(
         .collect()
 }
 
-/// 一覧に、`keys` の端末鍵の正しい署名があるか
+/// 送る前に作り直さなくてよい、所有者の一覧か
 ///
 /// 封をする置き場の一覧は、失効した端末の署名では信じない。失効させると所有者のほかの端末が鍵を作り直して
-/// 署名し直すので、古い一覧のままになるのはその間だけ。
+/// 署名し直すので、古い一覧のままになるのはその間だけ。Web のためにサーバへ委ねた鍵の署名は、委ねるのを
+/// やめた後は信じない。
 pub(super) fn is_trusted(list: &AccessList, keys: &KeyList) -> bool {
-    keys.key(&list.key).is_some_and(|key| {
-        key.role == KeyRole::Device
-            && (key.cutoff.is_none() || list.access.content == ContentMode::Readable)
-            && list.verify(&key.public_key)
-    })
+    list.is_from(keys)
+        && keys.key(&list.key).is_some_and(|key| {
+            key.cutoff.is_none()
+                || (key.role == KeyRole::Device && list.access.content == ContentMode::Readable)
+        })
 }
 
 /// 一覧に、`keys` の失効していない端末鍵の正しい署名があるか。方式によらない
 pub(super) fn is_signed_by_valid_device(list: &AccessList, keys: &KeyList) -> bool {
-    is_trusted(list, keys) && keys.key(&list.key).is_some_and(|key| key.cutoff.is_none())
+    list.is_from_device_of(keys) && keys.key(&list.key).is_some_and(|key| key.cutoff.is_none())
 }
 
 impl InfrastructureRepositories {

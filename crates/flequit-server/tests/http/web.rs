@@ -5,7 +5,11 @@ use uuid::Uuid;
 
 use super::*;
 
-const READS: [&str; 2] = ["/v1/web/documents", "/v1/web/preferences"];
+const READS: [&str; 3] = [
+    "/v1/web/documents",
+    "/v1/web/preferences",
+    "/v1/web/requests",
+];
 
 fn empty_write() -> serde_json::Value {
     json!({ "id": Uuid::new_v4(), "writes": [] })
@@ -37,6 +41,15 @@ pub async fn a_browser_api_needs_an_approved_login(database: &TestDatabase) {
     for path in ["/v1/web/preferences", &not_there] {
         assert_eq!(first.get(path).await.status, 404);
     }
+
+    let asked = first.get("/v1/web/requests").await.data();
+    assert_eq!(asked, json!({ "requests": [] }));
+    let request = format!(
+        "{not_there}/requests/{}/{}",
+        Uuid::new_v4(),
+        "ab".repeat(32)
+    );
+    assert_eq!(first.delete(&request).await.status, 404);
 
     let key = first.post("/v1/web/key", json!({})).await.data();
     assert_eq!(key["is_approved"], false);

@@ -4,13 +4,17 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use flequit_model::types::id_types::{ProjectId, UserId};
-use flequit_web_api::{DelegatedKey, Document, DocumentId, Documents, WriteRequest, Written};
+use flequit_sync::api::Done;
+use flequit_web_api::{
+    DelegatedKey, Document, DocumentId, Documents, JoinRequests, WriteRequest, Written,
+};
 use uuid::Uuid;
 
 use super::auth::{Approved, Writer};
 use super::error::ApiError;
+use super::members::principal;
 use super::{App, Body, Reply, reply};
 use crate::documents::DocumentError;
 use crate::web::WebError;
@@ -28,6 +32,11 @@ pub fn routes() -> Router<App> {
         .route("/v1/web/projects/{id}", get(project))
         .route("/v1/web/profiles/{id}", get(profile))
         .route("/v1/web/preferences", get(preferences))
+        .route("/v1/web/requests", get(requests))
+        .route(
+            "/v1/web/projects/{id}/requests/{user}/{root}",
+            delete(decline),
+        )
         .route(
             "/v1/web/writes",
             post(write).layer(DefaultBodyLimit::max(WRITE_BODY_LIMIT)),
@@ -96,6 +105,22 @@ async fn preferences(State(App(app)): State<App>, Approved(actor): Approved) -> 
             .read(&actor, DocumentId::Preferences(actor.user))
             .await?,
     )
+}
+
+async fn requests(State(App(app)): State<App>, Approved(actor): Approved) -> Reply<JoinRequests> {
+    reply(app.web.join_requests(&actor).await?)
+}
+
+async fn decline(
+    State(App(app)): State<App>,
+    Writer { actor, store }: Writer,
+    Path((id, user, root)): Path<(Uuid, Uuid, String)>,
+) -> Reply<Done> {
+    let requester = principal(user, &root)?;
+    app.web
+        .decline(&store, &actor, ProjectId(id), &requester)
+        .await?;
+    reply(Done {})
 }
 
 async fn write(

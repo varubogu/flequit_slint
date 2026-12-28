@@ -119,6 +119,8 @@ Web ではリフレッシュトークンを `HttpOnly` のクッキーで受け�
 | `GET /v1/web/profiles/{user_id}` | 自分か、共有相手のプロフィール。鍵の一覧は除く | - | 同上 |
 | `GET /v1/web/preferences` | 自分の個人設定（タグのピン留め） | - | 同上 |
 | `POST /v1/web/writes` | 1 回の操作での変更。全部入るか、全部入らない | `id`（操作ごとの一度きりの ID）, `writes[{ base, kind, … }]`（`base` は元にした版。16 MiB まで） | `versions[]`（書いた後の版。`writes` と同じ順） |
+| `GET /v1/web/requests` | 自分が所有するプロジェクトへの参加の依頼。承認は `writes` の `put_member` | - | `requests[{ project_id, user_id, root, display_name }]` |
+| `DELETE /v1/web/projects/{id}/requests/{user_id}/{root}` | 参加の依頼を断る | - | `{}` |
 
 - `kind` は `project`（`project_id`, `edits[{ op, value }]`）・`profile`（`user`）・`preferences`（`edits`）のどれか。同じ文書は
   1 つの要求に 1 度だけ

@@ -8,6 +8,8 @@
 use automerge::patches::PatchLog;
 use automerge::transaction::{Transactable, Transaction};
 use automerge::{ActorId, Automerge, Change, ChangeHash, ObjId, ObjType, ROOT, ReadDoc, Value};
+use chrono::Utc;
+use flequit_model::models::task_projects::member::Member;
 use flequit_model::models::task_projects::project::Project;
 use flequit_model::models::task_projects::recurrence_rule::RecurrenceRule;
 use flequit_model::models::task_projects::tag::Tag;
@@ -19,8 +21,9 @@ use flequit_model::models::task_projects::task_tag::TaskTag;
 use flequit_model::models::user_preferences::tag_bookmark::TagBookmark;
 use flequit_model::models::users::user::User;
 use flequit_model::types::id_types::{
-    ProjectId, RecurrenceRuleId, TagId, TaskId, TaskListId, UserId,
+    MemberId, ProjectId, RecurrenceRuleId, TagId, TaskId, TaskListId, UserId,
 };
+use flequit_model::types::project_types::MemberRole;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value as Json;
@@ -30,7 +33,9 @@ use crate::infrastructure::collection::{
     Collection, delete_entries, put_entries, read_collection, relation_key,
 };
 use crate::infrastructure::json::reconcile::reconcile_prop;
+use crate::infrastructure::signing_roots::{SIGNING_ROOTS, SigningRoot, signing_roots_of};
 use crate::infrastructure::task_projects::contents::read_project;
+use crate::infrastructure::task_projects::member::MEMBERS;
 use crate::infrastructure::task_projects::project::project_fields;
 use crate::infrastructure::task_projects::recurrence_rule::RECURRENCE_RULES;
 use crate::infrastructure::task_projects::tag::TAGS;
@@ -78,17 +83,29 @@ pub fn write_at(
 }
 
 impl Draft<'_> {
+    /// まだ何も無い文書に、`user` の所有するプロジェクトを作る
+    pub fn create_project(&mut self, project: &Project) -> Result<(), AutomergeError> {
+        self.write_project(&Project {
+            owner_id: Some(self.user),
+            updated_by: self.user,
+            ..project.clone()
+        })
+    }
+
     /// プロジェクトの基本情報。作成時の値と所有者は変えない
     pub fn put_project(&mut self, project: &Project) -> Result<(), AutomergeError> {
         let existing = read_project(&self.tx)?.ok_or_else(|| missing("the project"))?;
-        let fields = project_fields(&Project {
+        self.write_project(&Project {
             id: existing.id,
             owner_id: existing.owner_id,
             created_at: existing.created_at,
             updated_by: self.user,
             ..project.clone()
-        })?;
-        for (key, value) in &fields {
+        })
+    }
+
+    fn write_project(&mut self, project: &Project) -> Result<(), AutomergeError> {
+        for (key, value) in &project_fields(project)? {
             reconcile_prop(&mut self.tx, &ROOT, key, value)?;
         }
         Ok(())
@@ -160,6 +177,73 @@ impl Draft<'_> {
 
     pub fn remove_task_recurrence(&mut self, task: &TaskId) -> Result<(), AutomergeError> {
         self.remove(&TASK_RECURRENCES, task.to_string())
+    }
+
+    /// メンバーの役割を決める（`None` なら外す）。書く前にもメンバーだったなら `true`
+    pub fn set_member(
+        &mut self,
+        user: &UserId,
+        role: Option<MemberRole>,
+    ) -> Result<bool, AutomergeError> {
+        let now = Utc::now();
+        let existing = read_collection(&self.tx, &MEMBERS)?
+            .into_iter()
+            .find(|member| member.user_id == *user);
+        let was_member = existing.as_ref().is_some_and(|member| !member.deleted);
+        let member = match (existing, role) {
+            (Some(member), Some(role)) if was_member && member.role == role => return Ok(true),
+            (_, None) if !was_member => return Ok(false),
+            (Some(member), role) => Member {
+                role: role.unwrap_or(member.role),
+                deleted: role.is_none(),
+                updated_at: now,
+                ..member
+            },
+            (None, role) => Member {
+                id: MemberId::new(),
+                user_id: *user,
+                role: role.ok_or_else(|| missing("the member"))?,
+                joined_at: now,
+                updated_at: now,
+                deleted: false,
+                updated_by: self.user,
+            },
+        };
+        self.put(&MEMBERS, user.to_string(), &member)?;
+        Ok(was_member)
+    }
+
+    /// メンバーどうしが互いの変更を確かめるための起点を書く。`root` が無ければ、すでにあるものを使う
+    ///
+    /// 1 度書いた起点は変えない。
+    pub fn vouch_for(
+        &mut self,
+        user: &UserId,
+        root: Option<&str>,
+    ) -> Result<String, AutomergeError> {
+        let written = signing_roots_of(&self.tx)?
+            .into_iter()
+            .find(|entry| entry.user_id == *user)
+            .map(|entry| entry.root);
+        match (written, root) {
+            (Some(written), Some(root)) if written != root => {
+                Err(AutomergeError::InvalidOperation(
+                    "the keys of the member are not the known ones".into(),
+                ))
+            }
+            (Some(written), _) => Ok(written),
+            (None, None) => Err(missing("the keys of the member")),
+            (None, Some(root)) => {
+                let entry = SigningRoot {
+                    user_id: *user,
+                    root: root.into(),
+                    updated_at: Utc::now(),
+                    updated_by: self.user,
+                };
+                self.put(&SIGNING_ROOTS, user.to_string(), &entry)?;
+                Ok(root.into())
+            }
+        }
     }
 
     /// 自分のプロフィール。鍵の一覧と作成日時は変えない
@@ -248,9 +332,6 @@ fn missing(what: &str) -> AutomergeError {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
-    use flequit_model::models::task_projects::member::Member;
-
     use super::*;
     use crate::infrastructure::json::read::read_map;
     use crate::infrastructure::task_projects::contents::ProjectRecords;

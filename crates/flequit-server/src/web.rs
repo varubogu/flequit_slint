@@ -18,17 +18,21 @@ use flequit_infrastructure_automerge::infrastructure::user_preferences::tag_book
 use flequit_infrastructure_automerge::infrastructure::users::user::user_in;
 use flequit_infrastructure_automerge::signatures::KeyId;
 use flequit_model::models::users::user::User;
-use flequit_model::types::id_types::ProjectId;
+use flequit_model::types::id_types::{ProjectId, UserId};
+use flequit_model::types::project_types::MemberRole;
 use flequit_sync::{ContentMode, DocumentKind, Principal};
 use flequit_web_api::{
     Contents, Document, DocumentId, DocumentSummary, DocumentVersion, DocumentWrite, Edits,
-    PreferencesContents, PreferencesEdit, ProjectContents, ProjectEdit, WriteRequest, Written,
+    JoinRequest, JoinRequests, PreferencesContents, PreferencesEdit, ProjectContents, ProjectEdit,
+    WriteRequest, Written,
 };
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 
 use crate::documents::{DocumentError, Documents, doc_id, has_asked};
-use crate::store::{SpaceVersion, Store, StoreError, VisibleSpace};
+use crate::store::{
+    Membership, SpaceVersion, Store, StoreError, VisibleSpace, WebChange, WebPlace,
+};
 
 /// 1 つの要求の間、文書の組み立てを待つ時間
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -192,24 +196,99 @@ impl Web {
                 return Err(WebError::Invalid("a document is written twice".into()));
             }
             check(actor, &edits)?;
-            let space = self.find(actor, &shelf, id, deadline).await?.space;
-            let change = self
-                .documents
-                .draft(
-                    space,
-                    type_of(id),
-                    parse_version(&base)?,
-                    actor.user,
-                    deadline.left(),
-                    move |draft| apply(draft, &edits),
-                )
-                .await?;
-            changes.push((space, change));
+            let base = parse_version(&base)?;
+            let author = *actor;
+            let found = self.find(actor, &shelf, id, deadline).await;
+            let (place, (change, members)) = match found {
+                Err(WebError::Document(DocumentError::Store(StoreError::NotFound)))
+                    if base.is_empty() && matches!(id, DocumentId::Project(_)) =>
+                {
+                    let is_created = matches!(&edits, Edits::Project { edits, .. }
+                        if matches!(edits.first(), Some(ProjectEdit::PutProject(_))));
+                    if !is_created {
+                        return Err(WebError::Invalid("a new project comes first".into()));
+                    }
+                    let write = move |draft: &mut Draft<'_>| {
+                        if let Edits::Project { edits, .. } = &edits
+                            && let Some(ProjectEdit::PutProject(project)) = edits.first()
+                        {
+                            draft.create_project(project)?;
+                        }
+                        apply(draft, &author, &edits)
+                    };
+                    let doc_type = type_of(id);
+                    let place = WebPlace::NewProject(doc_id(&doc_type));
+                    let documents = &self.documents;
+                    let drafted = documents.draft_new(doc_type, actor.user, write).await?;
+                    (place, drafted)
+                }
+                found => {
+                    let space = found?.space;
+                    let drafted = self
+                        .documents
+                        .draft(
+                            space,
+                            type_of(id),
+                            base,
+                            actor.user,
+                            deadline.left(),
+                            move |draft| apply(draft, &author, &edits),
+                        )
+                        .await?;
+                    (WebPlace::Space(space), drafted)
+                }
+            };
+            changes.push(WebChange {
+                place,
+                change,
+                members,
+            });
         }
+        let profile = doc_id(&DocumentType::Profile(actor.user));
         let done = store
-            .write_from_web(actor, request.id, &digest, &changes)
+            .write_from_web(actor, profile, request.id, &digest, &changes)
             .await?;
         Ok(answer(done, bases))
+    }
+
+    /// `actor` が所有するプロジェクトへの、参加の依頼
+    pub async fn join_requests(&self, actor: &Principal) -> Result<JoinRequests, WebError> {
+        let deadline = Deadline::start();
+        let shelf = self.shelf(actor, deadline).await?;
+        let mut requests = Vec::new();
+        for space in shelf.projects.iter().filter(|space| space.is_own) {
+            let id = space.version.space;
+            let asking = self.store.member_requests(actor, id).await?;
+            if asking.is_empty() {
+                continue;
+            }
+            let contents = self.documents.contents(id, deadline.left()).await?;
+            let Some(project) = &contents.project else {
+                continue;
+            };
+            requests.extend(asking.into_iter().map(|request| JoinRequest {
+                project_id: project.id,
+                user_id: request.principal.user,
+                root: request.principal.root.to_hex(),
+                display_name: request.display_name,
+            }));
+        }
+        Ok(JoinRequests { requests })
+    }
+
+    /// 参加の依頼を断る
+    pub async fn decline(
+        &self,
+        store: &Store,
+        actor: &Principal,
+        project: ProjectId,
+        requester: &Principal,
+    ) -> Result<(), WebError> {
+        let deadline = Deadline::start();
+        let shelf = self.shelf(actor, deadline).await?;
+        let id = DocumentId::Project(project);
+        let space = self.find(actor, &shelf, id, deadline).await?.space;
+        Ok(store.remove_member_request(actor, space, requester).await?)
     }
 
     async fn shelf(&self, actor: &Principal, deadline: Deadline) -> Result<Shelf, WebError> {
@@ -410,6 +489,23 @@ fn project_of(records: ProjectRecords) -> ProjectContents {
 fn check(actor: &Principal, edits: &Edits) -> Result<(), WebError> {
     let belongs = match edits {
         Edits::Project { project_id, edits } => {
+            for edit in edits {
+                if let ProjectEdit::PutMember { user_id, .. }
+                | ProjectEdit::RemoveMember { user_id } = edit
+                    && *user_id == actor.user
+                {
+                    return Err(WebError::Invalid(
+                        "nobody changes their own membership here".into(),
+                    ));
+                }
+                if let ProjectEdit::PutMember {
+                    role: MemberRole::Owner,
+                    ..
+                } = edit
+                {
+                    return Err(WebError::Invalid("the owner is not a member".into()));
+                }
+            }
             edits.iter().all(|edit| is_part_of(project_id, edit))
         }
         Edits::Profile { user } => user.id == actor.user,
@@ -432,7 +528,13 @@ fn is_part_of(project: &ProjectId, edit: &ProjectEdit) -> bool {
     }
 }
 
-fn apply(draft: &mut Draft<'_>, edits: &Edits) -> Result<(), AutomergeError> {
+/// 変更を書き、変わったメンバーを返す
+fn apply(
+    draft: &mut Draft<'_>,
+    actor: &Principal,
+    edits: &Edits,
+) -> Result<Vec<Membership>, AutomergeError> {
+    let mut members = Vec::new();
     match edits {
         Edits::Project { edits, .. } => edits.iter().try_for_each(|edit| match edit {
             ProjectEdit::PutProject(project) => draft.put_project(project),
@@ -454,6 +556,20 @@ fn apply(draft: &mut Draft<'_>, edits: &Edits) -> Result<(), AutomergeError> {
             }
             ProjectEdit::PutTaskRecurrence(relation) => draft.put_task_recurrence(relation),
             ProjectEdit::RemoveTaskRecurrence { task_id } => draft.remove_task_recurrence(task_id),
+            ProjectEdit::PutMember {
+                user_id,
+                role,
+                root,
+            } => {
+                members.push(give_membership(draft, user_id, *role, root.as_deref())?);
+                // メンバーは、所有者の変更も確かめる
+                let own = actor.root.to_hex();
+                draft.vouch_for(&actor.user, Some(&own)).map(drop)
+            }
+            ProjectEdit::RemoveMember { user_id } => {
+                members.push(Membership::Taken(*user_id));
+                draft.set_member(user_id, None).map(drop)
+            }
         }),
         Edits::Profile { user } => draft.put_user(user),
         Edits::Preferences { edits } => edits.iter().try_for_each(|edit| match edit {
@@ -462,5 +578,21 @@ fn apply(draft: &mut Draft<'_>, edits: &Edits) -> Result<(), AutomergeError> {
                 draft.remove_tag_bookmark(project_id, tag_id)
             }
         }),
-    }
+    }?;
+    Ok(members)
+}
+
+fn give_membership(
+    draft: &mut Draft<'_>,
+    user: &UserId,
+    role: MemberRole,
+    root: Option<&str>,
+) -> Result<Membership, AutomergeError> {
+    let root = KeyId::from_hex(&draft.vouch_for(user, root)?)
+        .map_err(|error| AutomergeError::InvalidOperation(error.to_string()))?;
+    Ok(Membership::Given {
+        person: Principal { user: *user, root },
+        role,
+        was_member: draft.set_member(user, Some(role))?,
+    })
 }
