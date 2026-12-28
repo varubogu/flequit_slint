@@ -2568,6 +2568,7 @@ dependencies = [
  "flequit-model",
  "flequit-query",
  "flequit-sync",
+ "flequit-web-api",
  "fs4",
  "futures-util",
  "getrandom 0.3.4",
@@ -2643,6 +2644,7 @@ dependencies = [
  "flequit-repository",
  "flequit-server",
  "flequit-sync",
+ "flequit-web-api",
  "serde_json",
  "tempfile",
  "tokio",
@@ -2700,6 +2702,17 @@ dependencies = [
  "slint",
  "slint-build",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "flequit-web-api"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "flequit-model",
+ "serde",
+ "serde_json",
+ "uuid",
 ]
 
 [[package]]

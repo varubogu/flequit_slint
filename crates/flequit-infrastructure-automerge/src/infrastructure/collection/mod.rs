@@ -16,7 +16,7 @@ mod legacy;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use access::read_collection;
+pub(crate) use access::{delete_entries, put_entries, read_collection};
 
 /// ドキュメント内のエンティティの集合
 ///

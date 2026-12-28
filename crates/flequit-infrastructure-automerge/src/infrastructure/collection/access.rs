@@ -1,7 +1,7 @@
 //! 集合の読み書き（[`Document`] のメソッド）
 
 use automerge::transaction::{Transactable, Transaction};
-use automerge::{Automerge, ObjId, ObjType, ROOT, ReadDoc, Value};
+use automerge::{ObjId, ObjType, ROOT, ReadDoc, Value};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value as Json;
@@ -14,7 +14,7 @@ use crate::infrastructure::json::reconcile::{reconcile_map, reconcile_prop};
 
 /// 文書の中の集合の全エンティティを返す。集合が無ければ空
 pub(crate) fn read_collection<T: DeserializeOwned>(
-    doc: &Automerge,
+    doc: &impl ReadDoc,
     collection: &Collection<T>,
 ) -> Result<Vec<T>, AutomergeError> {
     let Some((value, obj)) = doc.get(ROOT, collection.name())? else {
@@ -84,13 +84,7 @@ impl Document {
         entities: &[T],
     ) -> Result<(), AutomergeError> {
         let entries = to_entries(collection, entities)?;
-        self.transact(|tx| {
-            let map = collection_map(tx, collection)?;
-            for (key, entry) in &entries {
-                reconcile_prop(tx, &map, key, entry)?;
-            }
-            Ok(())
-        })
+        self.transact(|tx| put_entries(tx, collection, &entries))
     }
 
     /// `key` のエンティティを消す。あったかどうかを返す
@@ -109,19 +103,7 @@ impl Document {
         collection: &Collection<T>,
         keys: &[String],
     ) -> Result<usize, AutomergeError> {
-        self.transact(|tx| {
-            let Some(map) = existing_collection_map(tx, collection)? else {
-                return Ok(0);
-            };
-            let mut deleted = 0;
-            for key in keys {
-                if tx.get(&map, key.as_str())?.is_some() {
-                    tx.delete(&map, key.as_str())?;
-                    deleted += 1;
-                }
-            }
-            Ok(deleted)
-        })
+        self.transact(|tx| delete_entries(tx, collection, keys))
     }
 
     /// `remove` が真を返すエンティティを 1 つの変更として消す。消した件数を返す
@@ -180,6 +162,38 @@ impl Document {
             Ok(result)
         })
     }
+}
+
+/// `entries`（キー → エンティティ）を書く。既にあるものは、変わったフィールドだけを書き換える
+pub(crate) fn put_entries<T: DeserializeOwned>(
+    tx: &mut Transaction,
+    collection: &Collection<T>,
+    entries: &serde_json::Map<String, Json>,
+) -> Result<(), AutomergeError> {
+    let map = collection_map(tx, collection)?;
+    for (key, entry) in entries {
+        reconcile_prop(tx, &map, key, entry)?;
+    }
+    Ok(())
+}
+
+/// `keys` のエンティティを消す。消した件数を返す
+pub(crate) fn delete_entries<T: DeserializeOwned>(
+    tx: &mut Transaction,
+    collection: &Collection<T>,
+    keys: &[String],
+) -> Result<usize, AutomergeError> {
+    let Some(map) = existing_collection_map(tx, collection)? else {
+        return Ok(0);
+    };
+    let mut deleted = 0;
+    for key in keys {
+        if tx.get(&map, key.as_str())?.is_some() {
+            tx.delete(&map, key.as_str())?;
+            deleted += 1;
+        }
+    }
+    Ok(deleted)
 }
 
 fn to_entries<T: Serialize>(

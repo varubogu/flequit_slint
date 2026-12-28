@@ -86,6 +86,7 @@
 │   ├── flequit-web/                 # wasm32 向け UI プレビュー（永続化なし）
 │   │   ├── build.rs                 # .po を flequit-web ドメインへステージング
 │   │   └── src/lib.rs
+│   ├── flequit-web-api/             # ブラウザと同期サーバの間の型
 │   └── flequit-app/                 # 実行バイナリ
 │       └── src/
 │           ├── main.rs              # デスクトップのエントリポイント

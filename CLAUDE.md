@@ -24,6 +24,7 @@ Checked by `./scripts/check-crate-deps.sh`:
   `flequit-server` and `flequit-infrastructure-remote` sit on `flequit-sync`. None touches UI, core or app storage, and the
   app never depends on `flequit-server`.
 - `flequit-query` (search, recurrence, calendar; shared by app and sync server) is pure: no Slint, Tokio or database.
+- `flequit-web-api` (types shared by the browser and the sync server) depends only on `flequit-model`.
 - `flequit-ui`, `flequit-core` and `flequit-repository` also build for the browser: no database, no
   `flequit-infrastructure*`, no Tokio runtime or timers (use `flequit_platform::runtime`; `tokio::sync` is fine).
 - `#[cfg(target_os / target_arch)]` lives **only inside `flequit-platform`**.
