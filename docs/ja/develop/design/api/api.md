@@ -117,13 +117,17 @@ Flequit の同期サーバ（認証、②の結び付け、端末の承認、置
 | `GET /v1/web/access` | Web で使うことの様子 | - | `key`（上の応答と同じ。まだ作っていなければ `null`）, `is_web_only`（使えるが、端末鍵が無い） |
 | `GET /v1/web/browsers` | 承認を待っているブラウザ | - | `browsers[{ id, name, confirmation_code, created_at }]` |
 | `POST /v1/web/browsers/{id}/approve` | ブラウザの承認。鍵を委ねていなければ `AUTH_006` | `confirmation_code`（見比べた値） | `{}` |
-| `GET /v1/web/documents` | 読める文書の一覧 | - | `documents[{ document: { kind, id }, version }]`, `is_preparing`（組み立てている途中の文書がある。聞き直す）, `has_unreadable` |
+| `GET /v1/web/documents` | 読める文書の一覧 | - | `documents[{ document: { kind, id }, version, space_id }]`（`space_id` は招待コードに入れる置き場。自分が所有するプロジェクトだけ）, `is_preparing`（組み立てている途中の文書がある。聞き直す）, `has_unreadable`, `is_unsettled`（`settle` を頼む） |
 | `GET /v1/web/projects/{id}` | プロジェクトの中身。ゴミ箱のものも含む | - | `version`, `contents` |
 | `GET /v1/web/profiles/{user_id}` | 自分か、共有相手のプロフィール。鍵の一覧は除く | - | 同上 |
-| `GET /v1/web/preferences` | 自分の個人設定（タグのピン留め） | - | 同上 |
+| `GET /v1/web/preferences` | 自分の個人設定（タグのピン留めと、参加を頼んだプロジェクト `asked[{ project_id, is_waiting }]`） | - | 同上 |
 | `POST /v1/web/writes` | 1 回の操作での変更。全部入るか、全部入らない | `id`（操作ごとの一度きりの ID）, `writes[{ base, kind, … }]`（`base` は元にした版。16 MiB まで） | `versions[]`（書いた後の版。`writes` と同じ順） |
 | `GET /v1/web/requests` | 自分が所有するプロジェクトへの参加の依頼。承認は `writes` の `put_member` | - | `requests[{ project_id, user_id, root, display_name }]` |
 | `DELETE /v1/web/projects/{id}/requests/{user_id}/{root}` | 参加の依頼を断る | - | `{}` |
+| `POST /v1/web/joins` | 招待コードで参加を頼む。招待コードの所有者の置き場でなければ 404 | `space_id`, `project_id`, `owner_id`, `owner_root`, `display_name` | `{}` |
+| `DELETE /v1/web/joins/{project_id}` | 参加の依頼を取り下げる。頼んでいなければ何もしない | - | `{}` |
+| `POST /v1/web/projects/{id}/leave` | プロジェクトから退出する。所有者はできない | - | `{}` |
+| `POST /v1/web/settle` | 承認や退出の後始末（参加済みの記録、プロフィールを見せる相手、履歴の引き受け） | - | `{}` |
 
 - `kind` は `project`（`project_id`, `edits[{ op, value }]`）・`profile`（`user`）・`preferences`（`edits`）のどれか。同じ文書は
   1 つの要求に 1 度だけ

@@ -411,7 +411,7 @@ async fn one_operation_goes_in_whole_and_once() {
     // プロフィールを書いても、鍵の一覧は残る
     assert!(after.signing_root.is_some() && !after.signing_keys.is_empty());
     let shown = browser.read(DocumentId::Preferences(user)).await;
-    let Contents::Preferences(PreferencesContents { tag_bookmarks }) = shown.contents else {
+    let Contents::Preferences(PreferencesContents { tag_bookmarks, .. }) = shown.contents else {
         panic!("not preferences");
     };
     let pinned: Vec<_> = tag_bookmarks

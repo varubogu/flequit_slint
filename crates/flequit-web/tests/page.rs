@@ -16,9 +16,9 @@ use flequit_model::types::id_types::{ProjectId, TaskListId, UserId};
 use flequit_ui::bindings::{Actions, AppState, Capabilities, SettingsState};
 use flequit_web::Page;
 use flequit_web_api::{
-    ApproveBrowser, Contents, Document, DocumentId, DocumentSummary, DocumentVersion, Documents,
-    Edits, JoinRequest, JoinRequests, Logins, PreferencesContents, ProjectContents, ProjectEdit,
-    WaitingBrowsers, WebAccess, WriteRequest, Written,
+    ApproveBrowser, AskToJoin, Contents, Document, DocumentId, DocumentSummary, DocumentVersion,
+    Documents, Edits, JoinRequest, JoinRequests, Logins, PreferencesContents, ProjectContents,
+    ProjectEdit, WaitingBrowsers, WebAccess, WriteRequest, Written,
 };
 use slint::{ComponentHandle, Model};
 use uuid::Uuid;
@@ -131,6 +131,7 @@ impl Transport for Fake {
             let summary = |document, of| DocumentSummary {
                 document,
                 version: version(of),
+                space_id: None,
             };
             Documents {
                 documents: vec![
@@ -140,6 +141,7 @@ impl Transport for Fake {
                 ],
                 is_preparing: false,
                 has_unreadable: false,
+                is_unsettled: false,
             }
         })
     }
@@ -165,6 +167,7 @@ impl Transport for Fake {
                 DocumentId::Preferences(_) => {
                     let nothing = PreferencesContents {
                         tag_bookmarks: Vec::new(),
+                        asked: Vec::new(),
                     };
                     (Contents::Preferences(nothing), 1)
                 }
@@ -205,6 +208,22 @@ impl Transport for Fake {
 
     async fn decline(&self, _request: &JoinRequest) -> Result<(), TransportError> {
         self.ask(|_| ())
+    }
+
+    async fn ask_to_join(&self, _: &AskToJoin) -> Result<(), TransportError> {
+        Err(TransportError::NotFound)
+    }
+
+    async fn withdraw(&self, _: ProjectId) -> Result<(), TransportError> {
+        Err(TransportError::NotFound)
+    }
+
+    async fn leave(&self, _: ProjectId) -> Result<(), TransportError> {
+        Err(TransportError::NotFound)
+    }
+
+    async fn settle(&self) -> Result<(), TransportError> {
+        Err(TransportError::NotFound)
     }
 
     async fn web_access(&self) -> Result<WebAccess, TransportError> {

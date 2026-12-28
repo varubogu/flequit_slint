@@ -7,9 +7,10 @@ use std::time::Duration;
 
 use flequit_core::facades::server_sync_facades::retry_delay;
 use flequit_core::ports::server_sync::{ServerNotices, ServerSyncError, ServerSyncReport};
+use flequit_model::types::id_types::ProjectId;
 use flequit_platform::runtime::{Instant, sleep};
 use flequit_web_api::{
-    ApproveBrowser, DocumentId, JoinRequest, Logins, WaitingBrowsers, WebAccess,
+    ApproveBrowser, AskToJoin, DocumentId, JoinRequest, Logins, WaitingBrowsers, WebAccess,
 };
 use futures_util::StreamExt;
 use futures_util::stream;
@@ -36,6 +37,10 @@ pub(crate) enum Command {
     Sync(Reply<ServerSyncReport>),
     JoinRequests(Reply<Vec<JoinRequest>>),
     Decline(JoinRequest, Reply<()>),
+    AskToJoin(AskToJoin, Reply<()>),
+    Withdraw(ProjectId, Reply<()>),
+    /// 残りを送ってから、退出する
+    Leave(ProjectId, Reply<()>),
     WebAccess(Reply<WebAccess>),
     WaitingBrowsers(Reply<WaitingBrowsers>),
     ApproveBrowser(Uuid, ApproveBrowser, Reply<()>),
@@ -191,6 +196,18 @@ impl<T: Transport> Exchange<T> {
                     let _ = reply.send(self.transport.decline(&request).await);
                     continue;
                 }
+                Some(Command::AskToJoin(request, reply)) => {
+                    let _ = reply.send(self.transport.ask_to_join(&request).await);
+                    continue;
+                }
+                Some(Command::Withdraw(id, reply)) => {
+                    let _ = reply.send(self.transport.withdraw(id).await);
+                    continue;
+                }
+                Some(Command::Leave(id, reply)) => {
+                    let _ = reply.send(self.leave(id).await);
+                    continue;
+                }
                 Some(Command::WebAccess(reply)) => {
                     let _ = reply.send(self.transport.web_access().await);
                     continue;
@@ -256,6 +273,15 @@ impl<T: Transport> Exchange<T> {
         Ok(())
     }
 
+    async fn leave(&self, id: ProjectId) -> Result<(), TransportError> {
+        self.flush().await?;
+        match self.transport.leave(id).await {
+            // 応答が届かなかっただけで、もう退出している
+            Err(TransportError::NotFound) => Ok(()),
+            other => other,
+        }
+    }
+
     async fn sign_out(&self) -> Result<(), TransportError> {
         self.flush().await?;
         self.transport.sign_out().await
@@ -280,11 +306,20 @@ impl<T: Transport> Exchange<T> {
 
     /// 変わった文書を取り直す。サーバがまだ組み立てているものが残れば `false`
     async fn refresh(&self) -> Result<bool, TransportError> {
+        let mut has_settled = false;
         for attempt in 0..PREPARING_TRIES {
             if attempt > 0 {
                 sleep(pause(PREPARING)).await;
             }
-            let list = self.transport.documents().await?;
+            let mut list = self.transport.documents().await?;
+            if list.is_unsettled && !has_settled {
+                has_settled = true;
+                match self.transport.settle().await {
+                    Ok(()) => list = self.transport.documents().await?,
+                    // 読むことはできる。次に取り直すときに、また頼む
+                    Err(error) => tracing::warn!(%error, "cannot finish what an approval began"),
+                }
+            }
             let wanted = self.shared.with(|state| state.wanted(&list));
             let mut reads = stream::iter(wanted)
                 .map(|id| async move { (id, self.transport.document(id).await) })

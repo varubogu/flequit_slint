@@ -2,8 +2,8 @@
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, Change, ROOT};
-use flequit_infrastructure_automerge::signatures::SignedDocumentId;
-use flequit_server::store::{ConversionLimits, WebChange, WebPlace};
+use flequit_infrastructure_automerge::signatures::{RecordKind, SignedDocumentId};
+use flequit_server::store::{ConversionLimits, Joining, WebBatch, WebChange, WebPlace};
 use uuid::Uuid;
 
 use super::*;
@@ -24,6 +24,13 @@ fn at(space: SpaceId, change: Option<Change>) -> WebChange {
         place: WebPlace::Space(space),
         change,
         members: Vec::new(),
+    }
+}
+
+fn batch(changes: Vec<WebChange>) -> WebBatch {
+    WebBatch {
+        changes,
+        ..WebBatch::default()
     }
 }
 
@@ -55,7 +62,7 @@ pub async fn a_delegated_key_signs_until_it_is_revoked(database: &TestDatabase) 
                 PROFILE,
                 Uuid::new_v4(),
                 &DIGEST,
-                &[at(space, Some(change))],
+                &batch(vec![at(space, Some(change))]),
             )
             .await
     };
@@ -107,7 +114,7 @@ pub async fn writes_from_a_browser_go_in_once_or_not_at_all(database: &TestDatab
     let mut doc = AutoCommit::new();
     let id = Uuid::new_v4();
     let edit = change(&mut doc, "one");
-    let changes = [at(own, Some(edit.clone())), at(theirs, None)];
+    let changes = batch(vec![at(own, Some(edit.clone())), at(theirs, None)]);
     let actor = &bob.principal;
     // 応答が届かずに、同時に何度も送り直されても 1 回だけ入る
     let send = || store.write_from_web(actor, PROFILE, id, &DIGEST, &changes);
@@ -126,7 +133,7 @@ pub async fn writes_from_a_browser_go_in_once_or_not_at_all(database: &TestDatab
 
     // 書けない所が 1 つあれば、書ける所にも書かない。順番にはよらない
     let next = change(&mut doc, "two");
-    let mut both = [at(own, Some(next.clone())), at(theirs, Some(next))];
+    let mut both = batch(vec![at(own, Some(next.clone())), at(theirs, Some(next))]);
     for _ in 0..2 {
         let id = Uuid::new_v4();
         let refused = store
@@ -135,10 +142,52 @@ pub async fn writes_from_a_browser_go_in_once_or_not_at_all(database: &TestDatab
         assert!(matches!(refused, Err(StoreError::NotAWriter)));
         let known = store.written_from_web(actor, id, &DIGEST).await.unwrap();
         assert_eq!(known, None);
-        both.reverse();
+        both.changes.reverse();
     }
     assert_eq!(all_items(&store, &bob, own).await.len(), 1);
     assert!(all_items(&store, &ann, theirs).await.is_empty());
+    store.close().await.unwrap();
+}
+
+pub async fn only_the_owner_adopts_and_only_the_others_leave(database: &TestDatabase) {
+    let store = database.store().await;
+    let ann = Person::registered(&store).await;
+    let bob = Person::registered(&store).await;
+    let members = vec![bob.as_member(MemberRole::Editor)];
+    let (space, _) = shared_space(&store, &ann, members).await;
+    for person in [&ann, &bob] {
+        delegate(&store, person).await;
+    }
+    let first = change(&mut AutoCommit::new(), "one");
+    let send = async |person: &Person, batch: WebBatch| {
+        let id = Uuid::new_v4();
+        let sent = store.write_from_web(&person.principal, PROFILE, id, &DIGEST, &batch);
+        sent.await.map(|_| ())
+    };
+    send(&ann, batch(vec![at(space, Some(first.clone()))]))
+        .await
+        .unwrap();
+
+    let adopting = WebBatch {
+        adopted: vec![(space, vec![first.hash().0])],
+        ..WebBatch::default()
+    };
+    let refused = send(&bob, adopting.clone()).await;
+    assert!(matches!(refused, Err(StoreError::NotAllowed(_))));
+    send(&ann, adopting).await.unwrap();
+    let items = all_items(&store, &ann, space).await;
+    let kinds: Vec<_> = items.iter().map(|item| item.record.kind).collect();
+    assert_eq!(kinds, [RecordKind::Changes, RecordKind::Adopt]);
+
+    let leaving = WebBatch {
+        joining: Some((space, Joining::Leave)),
+        ..WebBatch::default()
+    };
+    let refused = send(&ann, leaving.clone()).await;
+    assert!(matches!(refused, Err(StoreError::NotAllowed(_))));
+    send(&bob, leaving).await.unwrap();
+    let readers = store.readers(space).await.unwrap();
+    assert_eq!(readers, [ann.principal]);
     store.close().await.unwrap();
 }
 

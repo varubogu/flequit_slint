@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use automerge::Change;
 use flequit_infrastructure_automerge::signatures::{
-    KeyList, KeyRole, PublicKey, SecretKey, SignedDocumentId,
+    ChangeHash, KeyList, KeyRole, PublicKey, SecretKey, SignedDocumentId,
 };
 use flequit_model::types::id_types::UserId;
 use flequit_model::types::project_types::MemberRole;
@@ -20,7 +20,8 @@ use sea_orm::{
 use uuid::Uuid;
 
 use super::entities::{principal, session, space, space_member, web_key, web_write};
-use super::items::{Intake, RejectReason};
+use super::items::{Intake, RejectReason, Signed, note_left};
+use super::members::{add_request, delete_request, owner_of};
 use super::notices::Topic;
 use super::principals::{key_list, lock_principal};
 use super::spaces::{current_access, find_or_create, member_principal, people_of, write_access};
@@ -68,10 +69,46 @@ pub enum Membership {
     Taken(UserId),
 }
 
+/// 1 度に書くもの
+#[derive(Clone, Default, Debug)]
+pub struct WebBatch {
+    pub changes: Vec<WebChange>,
+    /// 自分の参加に起きること
+    pub joining: Option<(SpaceId, Joining)>,
+    /// 自分のプロフィールを、ほかに見せる人
+    pub shown_to: Vec<Principal>,
+    /// 自分のプロフィールを見せるのをやめる人
+    pub hidden_from: Vec<UserId>,
+    /// 自分が所有するプロジェクトの、引き受ける履歴の先頭
+    pub adopted: Vec<(SpaceId, Vec<ChangeHash>)>,
+}
+
+impl WebBatch {
+    fn is_empty(&self) -> bool {
+        self.changes.iter().all(|web| web.change.is_none())
+            && self.joining.is_none()
+            && self.adopted.is_empty()
+            && show_profile(self).is_empty()
+    }
+}
+
+/// ほかの人のプロジェクトへの、自分の参加に起きること
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Joining {
+    /// この名前で参加を頼む
+    Ask(String),
+    /// 頼んだのを取り下げる。もう断られていてもよい
+    Withdraw,
+    /// 退出する。同じ置き場に、退出の変更も書く
+    Leave,
+}
+
 /// 置き場 1 つにすること
 #[derive(Default)]
 struct Step<'a> {
     change: Option<&'a Change>,
+    adopted: Option<&'a [ChangeHash]>,
+    joining: Option<&'a Joining>,
     members: Vec<Membership>,
 }
 
@@ -117,7 +154,7 @@ impl Store {
         done_before(&self.db, actor, id, digest).await
     }
 
-    /// `changes` に委ねられた鍵で署名し、荷として足す。1 つでも預かれなければ、何も足さない
+    /// `batch` の変更に委ねられた鍵で署名し、荷として足す。1 つでも預かれなければ、何も足さない
     ///
     /// 新しいプロジェクトの置き場と、メンバーが変わったプロジェクトのアクセスの一覧も、同じ鍵で署名して書く。
     /// 足したメンバーには `profile`（`actor` のプロフィールの文書）も見せる。見せないと、相手の端末は `actor` の
@@ -131,13 +168,14 @@ impl Store {
         profile: SignedDocumentId,
         id: Uuid,
         digest: &[u8; 32],
-        changes: &[WebChange],
+        batch: &WebBatch,
     ) -> Result<Vec<Option<String>>, StoreError> {
-        let written: Vec<Option<String>> = changes
+        let written: Vec<Option<String>> = batch
+            .changes
             .iter()
             .map(|web| Some(hex::encode(web.change.as_ref()?.hash().0)))
             .collect();
-        if written.iter().all(Option::is_none) {
+        if batch.is_empty() {
             return Ok(written);
         }
         let txn = self.db.begin().await?;
@@ -157,7 +195,18 @@ impl Store {
         let mut topics = Vec::new();
         // どの要求も同じ順にロックし、待ち合って止まらないようにする
         let mut steps: BTreeMap<Uuid, Step> = BTreeMap::new();
-        for web in changes {
+        if let Some((space, joining)) = &batch.joining {
+            steps.entry(space.0).or_default().joining = Some(joining);
+        }
+        for (space, heads) in &batch.adopted {
+            steps.entry(space.0).or_default().adopted = Some(heads);
+        }
+        let viewers = show_profile(batch);
+        if !viewers.is_empty() {
+            let space = own_space(&txn, actor, profile).await?;
+            steps.entry(space.0).or_default().members.extend(viewers);
+        }
+        for web in &batch.changes {
             let Some(change) = &web.change else { continue };
             let space = match web.place {
                 WebPlace::Space(space) => space,
@@ -169,40 +218,56 @@ impl Store {
             let step = steps.entry(space.0).or_default();
             step.change = Some(change);
             step.members.extend(&web.members);
-            let added: Vec<Membership> = web
-                .members
-                .iter()
-                .filter_map(|member| match member {
-                    Membership::Given {
-                        person,
-                        was_member: false,
-                        ..
-                    } => Some(Membership::Given {
-                        person: *person,
-                        role: MemberRole::Viewer,
-                        was_member: false,
-                    }),
-                    _ => None,
-                })
-                .collect();
-            if !added.is_empty() {
-                let space = own_space(&txn, actor, profile).await?;
-                steps.entry(space.0).or_default().members.extend(added);
-            }
         }
         for (space, step) in steps {
             let space = SpaceId(space);
-            if let Some(change) = step.change {
+            if step.adopted.is_some() && owner_of(&txn, space).await? != Some(*actor) {
+                return Err(StoreError::NotAllowed("only the owner adopts the history"));
+            }
+            let signed = [
+                step.change.map(Signed::Change),
+                step.adopted.map(Signed::History),
+            ];
+            if signed.iter().any(Option::is_some) {
                 let mut intake = Intake::open(&txn, &self.key, space, actor).await?;
-                match intake.sign_and_store(&secret, change).await? {
-                    None => intake.finish().await?,
-                    Some(RejectReason::NotAWriter) => return Err(StoreError::NotAWriter),
-                    Some(RejectReason::WrongMode) => return Err(StoreError::OtherMode),
-                    Some(reason) => return Err(StoreError::Invalid(format!("change: {reason:?}"))),
+                if step.joining == Some(&Joining::Leave) {
+                    intake.start_leaving()?;
                 }
+                for signed in signed.into_iter().flatten() {
+                    match intake.sign_and_store(&secret, signed).await? {
+                        None => {}
+                        Some(RejectReason::NotAWriter) => return Err(StoreError::NotAWriter),
+                        Some(RejectReason::WrongMode) => return Err(StoreError::OtherMode),
+                        Some(reason) => {
+                            return Err(StoreError::Invalid(format!("change: {reason:?}")));
+                        }
+                    }
+                }
+                intake.finish().await?;
             }
             if !step.members.is_empty() {
                 topics.extend(change_members(&txn, &secret, actor, space, &step.members).await?);
+            }
+            match step.joining {
+                None => {}
+                Some(Joining::Ask(name)) => {
+                    let owner = add_request(&txn, space, actor, name).await?;
+                    topics.extend(owner.map(Topic::Person));
+                    continue;
+                }
+                Some(Joining::Withdraw) => {
+                    delete_request(&txn, space, actor).await?;
+                    topics.extend(owner_of(&txn, space).await?.map(Topic::Person));
+                    continue;
+                }
+                Some(Joining::Leave) => {
+                    // 退出の変更が前に書かれていても、所有者は通さない
+                    if owner_of(&txn, space).await? == Some(*actor) {
+                        return Err(StoreError::NotAllowed("the owner does not leave"));
+                    }
+                    note_left(&txn, space, actor).await?;
+                    topics.push(Topic::Person(*actor));
+                }
             }
             topics.push(Topic::Space(space));
         }
@@ -226,6 +291,49 @@ impl Store {
         .await?;
         self.commit(txn, topics).await?;
         Ok(written)
+    }
+
+    /// プロジェクト `doc` の置き場 `space` を、`owner` が自分の鍵で所有しているか
+    pub async fn is_space_of(
+        &self,
+        owner: &Principal,
+        space: SpaceId,
+        doc: SignedDocumentId,
+    ) -> Result<bool, StoreError> {
+        let Some(row) = space::Entity::find_by_id(space.0).one(&self.db).await? else {
+            return Ok(false);
+        };
+        let Some(list) = current_access(&self.db, &row).await? else {
+            return Ok(false);
+        };
+        Ok(row.kind == DocumentKind::Project.as_str()
+            && row.doc == doc.0
+            && list.access.owner == *owner
+            && list.is_from(&key_list(&self.db, owner).await?))
+    }
+
+    /// 自分のプロフィールの置き場 `space` を、今見ている人（`actor` を除く）と、これから見せられる人
+    ///
+    /// 見せられるのは、`people` のうち、まだ見ていなくて、このサーバに鍵の一覧のある人。
+    pub async fn viewers(
+        &self,
+        actor: &Principal,
+        space: SpaceId,
+        people: &HashSet<Principal>,
+    ) -> Result<(HashSet<Principal>, Vec<Principal>), StoreError> {
+        let mut viewers: HashSet<Principal> = self.readers(space).await?.into_iter().collect();
+        viewers.remove(actor);
+        let mut others = Vec::new();
+        for person in people
+            .difference(&viewers)
+            .filter(|person| *person != actor)
+        {
+            if is_known(&self.db, person).await? {
+                others.push(*person);
+            }
+        }
+        others.sort();
+        Ok((viewers, others))
     }
 
     /// 中身を読めない方式では、Web を使えない
@@ -410,11 +518,7 @@ async fn change_members(
         if *was_member && left.contains(person) {
             return Err(StoreError::StaleAccess);
         }
-        let is_known = principal::Entity::find_by_id((person.user.0, person.root.0.to_vec()))
-            .one(txn)
-            .await?
-            .is_some();
-        if !is_known {
+        if !is_known(txn, person).await? {
             return Err(StoreError::Invalid(
                 "the server does not know the member".into(),
             ));
@@ -436,6 +540,42 @@ async fn change_members(
     write_access(txn, &next).await?;
     let gone = people_of(&current).filter(|person| people_of(&next).all(|other| other != *person));
     Ok(gone.map(Topic::Person).collect())
+}
+
+/// プロフィールの見せ方の変わる人。プロジェクトに足した人には、いつも見せる
+fn show_profile(batch: &WebBatch) -> Vec<Membership> {
+    let added = batch
+        .changes
+        .iter()
+        .flat_map(|web| &web.members)
+        .filter_map(|member| match member {
+            Membership::Given {
+                person,
+                was_member: false,
+                ..
+            } => Some(person),
+            _ => None,
+        });
+    let shown = added
+        .chain(&batch.shown_to)
+        .map(|person| Membership::Given {
+            person: *person,
+            role: MemberRole::Viewer,
+            was_member: false,
+        });
+    let hidden = batch
+        .hidden_from
+        .iter()
+        .map(|user| Membership::Taken(*user));
+    hidden.chain(shown).collect()
+}
+
+/// サーバに鍵の一覧のある人か
+async fn is_known(db: &impl ConnectionTrait, person: &Principal) -> Result<bool, StoreError> {
+    let row = principal::Entity::find_by_id((person.user.0, person.root.0.to_vec()))
+        .one(db)
+        .await?;
+    Ok(row.is_some())
 }
 
 async fn done_before(

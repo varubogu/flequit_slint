@@ -3,7 +3,7 @@
 //! A browser stores nothing: the data comes from the sync server and goes back
 //! there (`flequit-infrastructure-web`). What this backend provides is a
 //! capability set that hides every affordance the browser cannot honour, links
-//! that open in a new tab, and a log sink that reaches the developer console.
+//! that open in a new tab, the clipboard, and a log sink that reaches the developer console.
 //!
 //! The browser's colour scheme reaches the UI through the window's events, so
 //! [`Platform::system_theme`] stays unsupported.
@@ -16,6 +16,7 @@
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
+use wasm_bindgen::JsValue;
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use crate::{
@@ -30,6 +31,10 @@ unsafe extern "C" {
 
     #[wasm_bindgen(js_name = open)]
     fn open_window(url: &str, target: &str, features: &str);
+
+    // Missing on a page that did not come over HTTPS, which `catch` covers.
+    #[wasm_bindgen(js_namespace = ["navigator", "clipboard"], js_name = writeText, catch)]
+    async fn write_to_clipboard(text: &str) -> Result<(), JsValue>;
 }
 
 /// Writes one formatted line to the browser's developer console.
@@ -47,7 +52,10 @@ impl WebPlatform {
         Ok(Self {
             // Advertising a capability the browser cannot honour would put dead
             // buttons in the UI.
-            capabilities: Capabilities::from_supported([Capability::ServerStorage]),
+            capabilities: Capabilities::from_supported([
+                Capability::ServerStorage,
+                Capability::CopyButton,
+            ]),
             paths: AppPaths::rooted_at(PathBuf::from("/flequit")),
         })
     }
@@ -111,6 +119,19 @@ impl Platform for WebPlatform {
 
     async fn write_file(&self, _handle: &FileHandle, _contents: &[u8]) -> PlatformResult<()> {
         Err(PlatformError::Unsupported("file access in the browser"))
+    }
+
+    async fn copy_text(&self, text: &str) -> PlatformResult<()> {
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        let text = text.to_string();
+        // What JavaScript hands out is not `Send`, so only the outcome comes back.
+        wasm_bindgen_futures::spawn_local(async move {
+            let _ = sender.send(write_to_clipboard(&text).await.is_ok());
+        });
+        match receiver.await {
+            Ok(true) => Ok(()),
+            _ => Err(PlatformError::PermissionDenied("clipboard")),
+        }
     }
 
     fn open_url(&self, url: &str) -> PlatformResult<()> {

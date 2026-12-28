@@ -20,7 +20,7 @@ mod replay;
 mod rules;
 mod verify;
 
-pub use document_signer::{SigningState, is_signable};
+pub use document_signer::{Membership, SigningState, is_signable};
 pub use error::SignatureError;
 pub use import::{
     ImportReport, IncomingChange, QuarantineReason, QuarantinedChange, verify_incoming,

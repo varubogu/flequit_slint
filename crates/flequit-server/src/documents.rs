@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use automerge::{Automerge, Change, ChangeHash};
+use automerge::{Automerge, Change, ChangeHash, ObjType, ReadDoc, Value};
 use flequit_infrastructure_automerge::errors::automerge_error::AutomergeError;
 use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
 use flequit_infrastructure_automerge::infrastructure::draft::{Draft, write_at};
@@ -20,8 +20,8 @@ use flequit_infrastructure_automerge::infrastructure::server_spaces::{
 use flequit_infrastructure_automerge::infrastructure::signing_roots::signing_roots_in;
 use flequit_infrastructure_automerge::infrastructure::task_projects::contents::ProjectContents;
 use flequit_infrastructure_automerge::signatures::{
-    Authentication, ChangeClaim, KeyId, KeyList, KeyRole, SignatureRecord, SignedDocumentId,
-    authenticate, document_rules, verify_incoming,
+    Authentication, ChangeClaim, KeyId, KeyList, KeyRole, Membership, RecordKind, SignatureRecord,
+    SignedDocumentId, authenticate, document_rules, verify_incoming,
 };
 use flequit_model::models::task_projects::project::ProjectTree;
 use flequit_model::models::task_projects::task::Task;
@@ -82,6 +82,10 @@ pub struct Contents {
     pub version: Vec<ChangeHash>,
     /// 所有者が文書に書いた、メンバーの起点
     pub roots: Vec<Principal>,
+    /// 今の所有者とメンバー。退出した人や外された人は除く
+    pub people: Vec<UserId>,
+    /// 所有者が今のメンバーになってからの履歴を、引き受けている鍵。共有したことが無ければ `None`
+    pub adopted_by: Option<HashSet<KeyId>>,
     /// 端末が読み込んだときと同じ形。プロジェクトの文書で、基本情報が届いていれば
     pub project: Option<ProjectTree>,
     pub tag_names: TagNames,
@@ -156,8 +160,8 @@ impl Documents {
     ) -> Result<(Option<Change>, T), DocumentError> {
         self.visit(space, patience, move |assembled| {
             let document = &assembled.document;
-            // 空の版は、どの文書にも無い時点を指す
-            if base.is_empty()
+            // 空の版が指すのは、まだ何も書かれていない文書だけ（作ったばかりの個人設定など）
+            if base.is_empty() != document.get_heads().is_empty()
                 || base
                     .iter()
                     .any(|hash| document.get_change_meta_by_hash(hash).is_none())
@@ -462,9 +466,32 @@ impl Assembled {
         Ok(())
     }
 
+    /// 最後の引き受けが、今と同じ所有者とメンバーのときのものである鍵
+    fn adopted_by(&self, version: &[ChangeHash]) -> Option<HashSet<KeyId>> {
+        let heads: Vec<_> = version.iter().map(|hash| hash.0).collect();
+        let now = Membership::at(&self.document, &heads);
+        let is_current = |records: &[SignatureRecord]| {
+            let mut records = records.iter().rev();
+            let last = records.find(|record| record.kind == RecordKind::Adopt);
+            last.is_some_and(|record| Membership::at(&self.document, &record.hashes) == now)
+        };
+        now.has_members().then(|| {
+            self.records
+                .iter()
+                .filter(|(_, records)| is_current(records))
+                .map(|(key, _)| *key)
+                .collect()
+        })
+    }
+
     fn read(&mut self, kind: DocumentKind) -> Result<(), DocumentError> {
+        let version = self.document.get_heads();
         let mut contents = Contents {
-            version: self.document.get_heads(),
+            adopted_by: match kind {
+                DocumentKind::Project => self.adopted_by(&version),
+                _ => None,
+            },
+            version,
             roots: roots_of(&self.document)?,
             ..Contents::default()
         };
@@ -477,6 +504,9 @@ impl Assembled {
                         .map(|tag| (tag.id, tag.name.clone()))
                         .collect();
                     contents.project = Some(tree_of(read)?);
+                    let members = member_ids(&self.document)?;
+                    let owner = contents.project.as_ref().and_then(|tree| tree.owner_id);
+                    contents.people = members.into_iter().chain(owner).collect();
                 }
             }
             DocumentKind::Preferences => {
@@ -516,6 +546,24 @@ fn roots_of(document: &Automerge) -> Result<Vec<Principal>, DocumentError> {
                 root: KeyId::from_hex(&root.root).ok()?,
             })
         })
+        .collect())
+}
+
+/// 退出した人と外された人を除いたメンバー。取り込むときの判定と同じく、キーで見分ける
+fn member_ids(document: &Automerge) -> Result<Vec<UserId>, DocumentError> {
+    let members = document
+        .get(automerge::ROOT, "members")
+        .map_err(unreadable)?;
+    let Some((Value::Object(ObjType::Map), members)) = members else {
+        return Ok(Vec::new());
+    };
+    let members = read_map(document, &members);
+    Ok(members
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(_, member)| member["deleted"] != true)
+        .filter_map(|(user, _)| UserId::try_from_str(user).ok())
         .collect())
 }
 

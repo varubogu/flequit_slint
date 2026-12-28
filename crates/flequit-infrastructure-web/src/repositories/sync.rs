@@ -16,7 +16,7 @@ use flequit_core::ports::server_sync::{
 use flequit_core::ports::signing::SecretStore;
 use flequit_core::ports::web_access::{ServerSession, WaitingBrowser, WebAccessPort, WebKey};
 use flequit_model::types::id_types::{DeviceId, ProjectId, UserId};
-use flequit_web_api::{ApproveBrowser, DocumentId, JoinRequest};
+use flequit_web_api::{ApproveBrowser, AskToJoin, DocumentId, JoinRequest};
 use uuid::Uuid;
 
 use super::{Result, WebRepositories};
@@ -254,33 +254,53 @@ impl ServerSharingPort for WebRepositories {
     async fn ask_to_join<S: SecretStore>(
         &self,
         _identity: &ServerIdentity,
-        _invite: &ServerInvite,
-        _display_name: &str,
+        invite: &ServerInvite,
+        display_name: &str,
         _store: &S,
     ) -> ServerResult<()> {
-        only_in_the_app()
+        let request = AskToJoin {
+            space_id: invite.space_id,
+            project_id: invite.project_id,
+            owner_id: invite.owner_id,
+            owner_root: invite.owner_root.clone(),
+            display_name: display_name.into(),
+        };
+        let asked = self
+            .line
+            .ask(|reply| Command::AskToJoin(request, reply))
+            .await;
+        match asked {
+            Err(ServerSyncError::NotThere(_)) => Err(ServerSyncError::InviteUnusable),
+            other => other,
+        }
     }
 
     async fn withdraw_join<S: SecretStore>(
         &self,
         _identity: &ServerIdentity,
-        _project_id: &ProjectId,
+        project_id: &ProjectId,
         _store: &S,
     ) -> ServerResult<()> {
-        only_in_the_app()
+        self.line
+            .ask(|reply| Command::Withdraw(*project_id, reply))
+            .await
     }
 
     async fn asked_projects(&self, _user: &UserId) -> Result<Vec<AskedProject>> {
-        Ok(Vec::new())
+        let asked = self.shared.with(|state| state.asked());
+        let asked = asked.into_iter().map(|one| AskedProject {
+            project_id: one.project_id,
+            is_waiting: one.is_waiting,
+        });
+        Ok(asked.collect())
     }
 
-    /// 招待コードはアプリで作る
     fn server_space(
         &self,
         _connection: &ServerConnection,
-        _project_id: &ProjectId,
+        project_id: &ProjectId,
     ) -> Result<Option<Uuid>> {
-        Ok(None)
+        Ok(self.shared.with(|state| state.space_of(project_id)))
     }
 
     async fn server_member_requests<S: SecretStore>(

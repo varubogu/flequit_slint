@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use flequit_model::types::id_types::ProjectId;
 use flequit_platform::runtime::timeout;
-use flequit_web_api::{ApproveBrowser, Document, DocumentId, Documents, JoinRequest, JoinRequests};
-use flequit_web_api::{Logins, WaitingBrowsers, WebAccess, WriteRequest, Written};
+use flequit_web_api::{ApproveBrowser, AskToJoin, Document, DocumentId, Documents, JoinRequest};
+use flequit_web_api::{JoinRequests, Logins, WaitingBrowsers, WebAccess, WriteRequest, Written};
 use js_sys::{Object, Reflect, Uint8Array};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -236,6 +236,30 @@ impl Transport for BrowserTransport {
         } = request;
         let path = format!("v1/web/projects/{project_id}/requests/{user_id}/{root}");
         let _: serde_json::Value = self.call("DELETE", &path, None).await?;
+        Ok(())
+    }
+
+    async fn ask_to_join(&self, request: &AskToJoin) -> Result<(), TransportError> {
+        let body = serde_json::to_string(request)
+            .map_err(|error| TransportError::Refused(error.to_string()))?;
+        let _: serde_json::Value = self.call("POST", "v1/web/joins", Some(body)).await?;
+        Ok(())
+    }
+
+    async fn withdraw(&self, id: ProjectId) -> Result<(), TransportError> {
+        let path = format!("v1/web/joins/{id}");
+        let _: serde_json::Value = self.call("DELETE", &path, None).await?;
+        Ok(())
+    }
+
+    async fn leave(&self, id: ProjectId) -> Result<(), TransportError> {
+        let path = format!("v1/web/projects/{id}/leave");
+        let _: serde_json::Value = self.call("POST", &path, None).await?;
+        Ok(())
+    }
+
+    async fn settle(&self) -> Result<(), TransportError> {
+        let _: serde_json::Value = self.call("POST", "v1/web/settle", None).await?;
         Ok(())
     }
 

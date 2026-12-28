@@ -6,6 +6,7 @@
 //! 設計: `docs/ja/develop/design/data/web-app.md`「読み書き」
 
 use std::collections::HashSet;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use automerge::ChangeHash;
@@ -13,28 +14,30 @@ use chrono::Utc;
 use flequit_infrastructure_automerge::errors::automerge_error::AutomergeError;
 use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
 use flequit_infrastructure_automerge::infrastructure::draft::Draft;
-use flequit_infrastructure_automerge::infrastructure::server_spaces::JoinStage;
+use flequit_infrastructure_automerge::infrastructure::server_spaces::{
+    JoinStage, ServerSpace, server_spaces_in,
+};
 use flequit_infrastructure_automerge::infrastructure::task_projects::contents::ProjectRecords;
 use flequit_infrastructure_automerge::infrastructure::user_preferences::tag_bookmark::tag_bookmarks_in;
 use flequit_infrastructure_automerge::infrastructure::users::user::user_in;
-use flequit_infrastructure_automerge::signatures::KeyId;
+use flequit_infrastructure_automerge::signatures::{self, KeyId};
 use flequit_model::models::users::user::User;
 use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_model::types::project_types::MemberRole;
-use flequit_sync::{ContentMode, DocumentKind, Principal};
+use flequit_sync::{ContentMode, DocumentKind, Principal, SpaceId};
 use flequit_web_api::{
-    Contents, Document, DocumentId, DocumentSummary, DocumentVersion, DocumentWrite, Edits,
-    JoinRequest, JoinRequests, PreferencesContents, PreferencesEdit, ProjectContents, ProjectEdit,
-    WriteRequest, Written,
+    AskToJoin, AskedProject, Contents, Document, DocumentId, DocumentSummary, DocumentVersion,
+    DocumentWrite, Edits, JoinRequest, JoinRequests, PreferencesContents, PreferencesEdit,
+    ProjectContents, ProjectEdit, WriteRequest, Written,
 };
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 use uuid::Uuid;
 
-use crate::documents::{DocumentError, Documents, doc_id, has_asked};
+use crate::documents::{Contents as DocumentContents, DocumentError, Documents, doc_id, has_asked};
 use crate::store::{
-    FirstDocument, Membership, Session, SpaceVersion, Store, StoreError, VisibleSpace, WebChange,
-    WebPlace, WebStart,
+    FirstDocument, Joining, Membership, Session, SpaceVersion, Store, StoreError, VisibleSpace,
+    WebBatch, WebChange, WebPlace, WebStart,
 };
 
 /// 1 つの要求の間、文書の組み立てを待つ時間
@@ -83,9 +86,83 @@ struct Shelf {
     projects: Vec<VisibleSpace>,
     /// ほかの種類の置き場
     others: Vec<VisibleSpace>,
-    /// 参加を頼んだプロジェクトの所有者
-    hosts: Vec<Principal>,
+    /// 参加を頼んだ置き場。やめたものは除く
+    asked: Vec<ServerSpace>,
     has_unreadable: bool,
+}
+
+impl Shelf {
+    /// 参加を頼んだプロジェクトの所有者
+    fn hosts(&self) -> impl Iterator<Item = Principal> + '_ {
+        self.asked.iter().filter_map(host_of)
+    }
+
+    /// 自分の個人設定かプロフィールの置き場
+    fn own(&self, actor: &Principal, id: DocumentId) -> Option<&VisibleSpace> {
+        let mut others = self.others.iter();
+        others.find(|space| personal(actor, space, &HashSet::new()) == Some(id))
+    }
+}
+
+fn host_of(entry: &ServerSpace) -> Option<Principal> {
+    Some(Principal {
+        user: entry.owner_id,
+        root: KeyId::from_hex(&entry.owner_root).ok()?,
+    })
+}
+
+fn waiting(asked: &[ServerSpace]) -> impl Iterator<Item = &ServerSpace> {
+    let is_waiting = |entry: &&ServerSpace| entry.stage == JoinStage::Waiting;
+    asked.iter().filter(is_waiting)
+}
+
+/// 承認された後の、まだ済んでいない後始末
+#[derive(Default)]
+struct LooseEnds {
+    /// もう読めるのに、承認を待っていることになっている置き場
+    joined: Vec<ServerSpace>,
+    /// 自分のプロフィールを、まだ見せていない人
+    shown_to: Vec<Principal>,
+    /// もう見せる理由のない人
+    hidden_from: Vec<UserId>,
+    /// メンバーが変わってから、まだ引き受けていないプロジェクトと、引き受ける先頭
+    adopted: Vec<(SpaceId, Vec<signatures::ChangeHash>)>,
+}
+
+impl LooseEnds {
+    fn is_empty(&self) -> bool {
+        self.joined.is_empty()
+            && self.shown_to.is_empty()
+            && self.hidden_from.is_empty()
+            && self.adopted.is_empty()
+    }
+}
+
+/// プロジェクトの共有の様子
+#[derive(Default)]
+struct Shared {
+    /// プロジェクトを共有している人のうち、起点の分かる人
+    companions: HashSet<Principal>,
+    /// 共有したことのある、自分のプロジェクト
+    owned: Vec<(SpaceId, Arc<DocumentContents>)>,
+    /// 組み立てられなかったプロジェクトがある
+    is_partial: bool,
+}
+
+impl Shared {
+    fn note(&mut self, actor: &Principal, space: &VisibleSpace, contents: &Arc<DocumentContents>) {
+        let is_with = |person: &UserId| contents.people.contains(person);
+        if !is_with(&actor.user) {
+            return;
+        }
+        let known = contents.roots.iter().copied().chain([space.owner]);
+        self.companions
+            .extend(known.filter(|person| person.user != actor.user && is_with(&person.user)));
+        let owner = contents.project.as_ref().and_then(|tree| tree.owner_id);
+        if space.owner == *actor && owner == Some(actor.user) && contents.adopted_by.is_some() {
+            self.owned.push((space.version.space, contents.clone()));
+        }
+    }
 }
 
 impl Web {
@@ -101,8 +178,10 @@ impl Web {
             documents: Vec::new(),
             is_preparing: false,
             has_unreadable: shelf.has_unreadable,
+            is_unsettled: false,
         };
-        let mut known: HashSet<Principal> = shelf.hosts.iter().copied().collect();
+        let mut known: HashSet<Principal> = shelf.hosts().collect();
+        let mut shared = Shared::default();
         for space in &shelf.projects {
             let contents = self
                 .documents
@@ -111,14 +190,19 @@ impl Web {
                 continue;
             };
             known.extend(&contents.roots);
+            shared.note(actor, space, &contents);
             // 基本情報がまだ届いていないプロジェクトは、届いたときの更新の通知で現れる
             if let Some(project) = &contents.project {
                 list.documents.push(DocumentSummary {
                     document: DocumentId::Project(project.id),
                     version: version_of(&contents.version),
+                    space_id: space.is_own.then_some(space.version.space.0),
                 });
             }
         }
+        shared.is_partial = list.is_preparing || list.has_unreadable;
+        let loose = self.loose_ends(actor, &shelf, shared, deadline);
+        list.is_unsettled = !loose.await?.is_empty();
         for space in &shelf.others {
             let Some(document) = personal(actor, space, &known) else {
                 continue;
@@ -130,6 +214,7 @@ impl Web {
                 list.documents.push(DocumentSummary {
                     document,
                     version: version_of(&contents.version),
+                    space_id: None,
                 });
             }
         }
@@ -156,6 +241,14 @@ impl Web {
                     DocumentId::Preferences(_) => {
                         Some(Contents::Preferences(PreferencesContents {
                             tag_bookmarks: tag_bookmarks_in(document)?,
+                            asked: server_spaces_in(document)?
+                                .into_iter()
+                                .filter(|entry| entry.stage != JoinStage::Left)
+                                .map(|entry| AskedProject {
+                                    project_id: entry.project_id,
+                                    is_waiting: entry.stage == JoinStage::Waiting,
+                                })
+                                .collect(),
                         }))
                     }
                 };
@@ -251,8 +344,12 @@ impl Web {
             });
         }
         let profile = doc_id(&DocumentType::Profile(actor.user));
+        let batch = WebBatch {
+            changes,
+            ..WebBatch::default()
+        };
         let done = store
-            .write_from_web(actor, profile, request.id, &digest, &changes)
+            .write_from_web(actor, profile, request.id, &digest, &batch)
             .await?;
         Ok(answer(done, bases))
     }
@@ -399,10 +496,277 @@ impl Web {
             change,
             members: Vec::new(),
         };
-        self.store
-            .write_from_web(actor, doc_id(&doc_type), Uuid::new_v4(), &[0; 32], &[write])
+        let batch = WebBatch {
+            changes: vec![write],
+            ..WebBatch::default()
+        };
+        write_once(&self.store, actor, &batch).await
+    }
+
+    /// 招待コードにある置き場への参加を頼む。招待コードの所有者の置き場でなければ、無いものとして断る
+    ///
+    /// 頼んだことを個人設定に残し、承認する所有者にプロフィールを見せる。
+    pub async fn ask_to_join(
+        &self,
+        store: &Store,
+        actor: &Principal,
+        ask: &AskToJoin,
+    ) -> Result<(), WebError> {
+        let deadline = Deadline::start();
+        self.store.readable_only().await?;
+        let owner = Principal {
+            user: ask.owner_id,
+            root: KeyId::from_hex(&ask.owner_root).map_err(|e| WebError::Invalid(e.to_string()))?,
+        };
+        if owner.user == actor.user {
+            return Err(WebError::Invalid("this is one's own project".into()));
+        }
+        let space = SpaceId(ask.space_id);
+        let doc = doc_id(&DocumentType::Project(ask.project_id));
+        if !self.store.is_space_of(&owner, space, doc).await? {
+            return Err(StoreError::NotFound.into());
+        }
+        let entry = ServerSpace {
+            space_id: ask.space_id,
+            project_id: ask.project_id,
+            owner_id: owner.user,
+            owner_root: owner.root.to_hex(),
+            stage: JoinStage::Waiting,
+            updated_at: Utc::now(),
+            updated_by: actor.user,
+        };
+        let shelf = self.shelf(actor, deadline).await?;
+        let noted = self.note_asked(actor, &shelf, deadline, vec![entry]);
+        let batch = WebBatch {
+            changes: vec![noted.await?],
+            joining: Some((space, Joining::Ask(ask.display_name.clone()))),
+            shown_to: vec![owner],
+            ..WebBatch::default()
+        };
+        write_once(store, actor, &batch).await
+    }
+
+    /// 参加の依頼を取り下げる。頼んでいなければ何もしない
+    pub async fn withdraw(
+        &self,
+        store: &Store,
+        actor: &Principal,
+        project: ProjectId,
+    ) -> Result<(), WebError> {
+        let deadline = Deadline::start();
+        let shelf = self.shelf(actor, deadline).await?;
+        let Some(space) = shelf.own(actor, DocumentId::Preferences(actor.user)) else {
+            return Ok(());
+        };
+        let contents = self
+            .documents
+            .contents(space.version.space, deadline.left())
             .await?;
+        for entry in waiting(&contents.asked).filter(|entry| entry.project_id == project) {
+            let entry = at_stage(entry, JoinStage::Left);
+            let space = SpaceId(entry.space_id);
+            let noted = self.note_asked(actor, &shelf, deadline, vec![entry]);
+            let batch = WebBatch {
+                changes: vec![noted.await?],
+                joining: Some((space, Joining::Withdraw)),
+                ..WebBatch::default()
+            };
+            write_once(store, actor, &batch).await?;
+        }
         Ok(())
+    }
+
+    /// 退出する。所有者は、先に別のメンバーへ引き継ぐ
+    pub async fn leave(
+        &self,
+        store: &Store,
+        actor: &Principal,
+        project: ProjectId,
+    ) -> Result<(), WebError> {
+        let deadline = Deadline::start();
+        let shelf = self.shelf(actor, deadline).await?;
+        let id = DocumentId::Project(project);
+        let space = self.find(actor, &shelf, id, deadline).await?.space;
+        let contents = self.documents.contents(space, deadline.left()).await?;
+        let me = actor.user;
+        let (change, _) = self
+            .documents
+            .draft(
+                space,
+                type_of(id),
+                contents.version.clone(),
+                me,
+                deadline.left(),
+                move |draft| draft.set_member(&me, None),
+            )
+            .await?;
+        let entries = shelf
+            .asked
+            .iter()
+            .filter(|entry| entry.space_id == space.0)
+            .map(|entry| at_stage(entry, JoinStage::Left))
+            .collect();
+        let batch = WebBatch {
+            changes: vec![
+                WebChange {
+                    place: WebPlace::Space(space),
+                    change,
+                    members: Vec::new(),
+                },
+                self.note_asked(actor, &shelf, deadline, entries).await?,
+            ],
+            joining: Some((space, Joining::Leave)),
+            ..WebBatch::default()
+        };
+        write_once(store, actor, &batch).await
+    }
+
+    /// 承認された後の後始末をする。無ければ何もしない
+    ///
+    /// アプリなら同期のときに端末がすること。参加できたことを記録し、プロジェクトを共有している人に自分の
+    /// プロフィールを見せ、メンバーの変わったプロジェクトの履歴を所有者として引き受ける。
+    pub async fn settle(&self, store: &Store, actor: &Principal) -> Result<(), WebError> {
+        let deadline = Deadline::start();
+        let shelf = self.shelf(actor, deadline).await?;
+        let mut shared = Shared {
+            is_partial: shelf.has_unreadable,
+            ..Shared::default()
+        };
+        for space in &shelf.projects {
+            let contents = self
+                .documents
+                .contents(space.version.space, deadline.left());
+            match contents.await {
+                Ok(contents) => shared.note(actor, space, &contents),
+                Err(DocumentError::Store(error)) => return Err(error.into()),
+                Err(_) => shared.is_partial = true,
+            }
+        }
+        let loose = self.loose_ends(actor, &shelf, shared, deadline).await?;
+        if loose.is_empty() {
+            return Ok(());
+        }
+        let mut changes = Vec::new();
+        if !loose.joined.is_empty() {
+            let noted = self.note_asked(actor, &shelf, deadline, loose.joined);
+            changes.push(noted.await?);
+        }
+        let batch = WebBatch {
+            changes,
+            joining: None,
+            shown_to: loose.shown_to,
+            hidden_from: loose.hidden_from,
+            adopted: loose.adopted,
+        };
+        write_once(store, actor, &batch).await
+    }
+
+    async fn loose_ends(
+        &self,
+        actor: &Principal,
+        shelf: &Shelf,
+        shared: Shared,
+        deadline: Deadline,
+    ) -> Result<LooseEnds, WebError> {
+        // 委ねられていなければ、どれも書けない
+        let key = self.store.existing_web_key(actor).await?;
+        let Some(key) = key.filter(|key| key.is_approved) else {
+            return Ok(LooseEnds::default());
+        };
+        let key_id = key.public_key.key_id();
+        let is_adopted = |contents: &DocumentContents| {
+            let adopted_by = contents.adopted_by.as_ref();
+            adopted_by.is_none_or(|keys| keys.contains(&key_id))
+        };
+        let visible: HashSet<Uuid> = shelf
+            .projects
+            .iter()
+            .map(|space| space.version.space.0)
+            .collect();
+        let mut loose = LooseEnds {
+            joined: waiting(&shelf.asked)
+                .filter(|entry| visible.contains(&entry.space_id))
+                .map(|entry| at_stage(entry, JoinStage::Joined))
+                .collect(),
+            adopted: shared
+                .owned
+                .iter()
+                .filter(|(_, contents)| !is_adopted(contents))
+                .map(|(space, contents)| {
+                    let heads = contents.version.iter().map(|hash| hash.0);
+                    (*space, heads.collect())
+                })
+                .collect(),
+            ..LooseEnds::default()
+        };
+        let Some(profile) = shelf.own(actor, DocumentId::Profile(actor.user)) else {
+            return Ok(loose);
+        };
+        let space = profile.version.space;
+        let (viewers, others) = self.store.viewers(actor, space, &shared.companions).await?;
+        loose.shown_to = others;
+        let extra: Vec<Principal> = viewers.difference(&shared.companions).copied().collect();
+        if shared.is_partial || extra.is_empty() {
+            return Ok(loose);
+        }
+        // 端末があれば、見せる相手は端末が決める。サーバの知らない相手（共有フォルダの人など）がいるため
+        let preferences = shelf.own(actor, DocumentId::Preferences(actor.user));
+        if let Some(preferences) = preferences.filter(|_| !key.has_devices) {
+            let space = preferences.version.space;
+            // 読めなければ、次の機会に決める
+            if let Ok(contents) = self.documents.contents(space, deadline.left()).await {
+                // 届くまでは、承認する所有者に見せておく
+                let hosts: HashSet<Principal> =
+                    waiting(&contents.asked).filter_map(host_of).collect();
+                loose.hidden_from = extra
+                    .iter()
+                    .filter(|person| !hosts.contains(person))
+                    .map(|person| person.user)
+                    .collect();
+            }
+        }
+        Ok(loose)
+    }
+
+    /// 自分の個人設定に、参加を頼んだ置き場の様子を書く
+    async fn note_asked(
+        &self,
+        actor: &Principal,
+        shelf: &Shelf,
+        deadline: Deadline,
+        entries: Vec<ServerSpace>,
+    ) -> Result<WebChange, WebError> {
+        let id = DocumentId::Preferences(actor.user);
+        let space = shelf
+            .own(actor, id)
+            .ok_or_else(|| WebError::Invalid("the preferences are not on the server yet".into()))?
+            .version
+            .space;
+        let contents = self.documents.contents(space, deadline.left()).await?;
+        let (change, ()) = self
+            .documents
+            .draft(
+                space,
+                type_of(id),
+                contents.version.clone(),
+                actor.user,
+                deadline.left(),
+                move |draft| {
+                    for entry in &entries {
+                        if entry.stage == JoinStage::Waiting {
+                            draft.vouch_for(&entry.owner_id, Some(&entry.owner_root))?;
+                        }
+                        draft.put_server_space(entry)?;
+                    }
+                    Ok(())
+                },
+            )
+            .await?;
+        Ok(WebChange {
+            place: WebPlace::Space(space),
+            change,
+            members: Vec::new(),
+        })
     }
 
     async fn shelf(&self, actor: &Principal, deadline: Deadline) -> Result<Shelf, WebError> {
@@ -412,7 +776,7 @@ impl Web {
         let (mut projects, others): (Vec<_>, Vec<_>) = spaces
             .into_iter()
             .partition(|space| space.version.kind == DocumentKind::Project);
-        let mut hosts = Vec::new();
+        let mut asked = Vec::new();
         let mut has_unreadable = false;
         // だれでも、相手に断りなく一覧に載せられる。自分で載せたのでなければ、自分が参加を頼んだものだけにする
         if projects.iter().any(|space| !space.is_own) {
@@ -420,7 +784,7 @@ impl Web {
             let preferences = others
                 .iter()
                 .find(|space| personal(actor, space, &HashSet::new()) == Some(own));
-            let asked = match preferences {
+            let read = match preferences {
                 None => None,
                 Some(space) => {
                     let contents = self
@@ -438,24 +802,19 @@ impl Web {
                 }
             };
             projects.retain(|space| {
-                space.is_own || asked.as_ref().is_some_and(|asked| has_asked(asked, space))
+                space.is_own || read.as_ref().is_some_and(|read| has_asked(read, space))
             });
-            hosts = asked
+            asked = read
                 .iter()
-                .flat_map(|asked| &asked.asked)
+                .flat_map(|read| &read.asked)
                 .filter(|entry| entry.stage != JoinStage::Left)
-                .filter_map(|entry| {
-                    Some(Principal {
-                        user: entry.owner_id,
-                        root: KeyId::from_hex(&entry.owner_root).ok()?,
-                    })
-                })
+                .cloned()
                 .collect();
         }
         Ok(Shelf {
             projects,
             others,
-            hosts,
+            asked,
             has_unreadable,
         })
     }
@@ -469,7 +828,7 @@ impl Web {
         deadline: Deadline,
     ) -> Result<SpaceVersion, WebError> {
         let doc = doc_id(&type_of(id));
-        let mut known: HashSet<Principal> = shelf.hosts.iter().copied().collect();
+        let mut known: HashSet<Principal> = shelf.hosts().collect();
         let found = match id {
             DocumentId::Project(_) => shelf.projects.iter().find(|space| space.version.doc == doc),
             DocumentId::Profile(user) if user != actor.user => {
@@ -494,6 +853,23 @@ impl Web {
                 .find(|space| personal(actor, space, &known) == Some(id)),
         };
         Ok(found.ok_or(StoreError::NotFound)?.version.clone())
+    }
+}
+
+/// 応答が失われても、もう一度頼めば同じ結果になる書き込み
+async fn write_once(store: &Store, actor: &Principal, batch: &WebBatch) -> Result<(), WebError> {
+    let profile = doc_id(&DocumentType::Profile(actor.user));
+    store
+        .write_from_web(actor, profile, Uuid::new_v4(), &[0; 32], batch)
+        .await?;
+    Ok(())
+}
+
+fn at_stage(entry: &ServerSpace, stage: JoinStage) -> ServerSpace {
+    ServerSpace {
+        stage,
+        updated_at: Utc::now(),
+        ..entry.clone()
     }
 }
 

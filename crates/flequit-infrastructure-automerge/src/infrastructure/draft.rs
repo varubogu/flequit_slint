@@ -33,6 +33,7 @@ use crate::infrastructure::collection::{
     Collection, delete_entries, put_entries, read_collection, relation_key,
 };
 use crate::infrastructure::json::reconcile::reconcile_prop;
+use crate::infrastructure::server_spaces::{SERVER_SPACES, ServerSpace};
 use crate::infrastructure::signing_roots::{SIGNING_ROOTS, SigningRoot, signing_roots_of};
 use crate::infrastructure::task_projects::contents::read_project;
 use crate::infrastructure::task_projects::member::MEMBERS;
@@ -293,6 +294,11 @@ impl Draft<'_> {
     /// まだ何も無い文書に、空の個人設定を作る
     pub fn create_preferences(&mut self) -> Result<(), AutomergeError> {
         self.map_in(&ROOT, TAG_BOOKMARKS).map(drop)
+    }
+
+    /// 自分の個人設定に、参加を頼んだ置き場を書く
+    pub fn put_server_space(&mut self, entry: &ServerSpace) -> Result<(), AutomergeError> {
+        self.put(&SERVER_SPACES, entry.space_id.to_string(), entry)
     }
 
     pub fn put_tag_bookmark(&mut self, bookmark: &TagBookmark) -> Result<(), AutomergeError> {
