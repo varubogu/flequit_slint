@@ -4842,6 +4842,8 @@ fn the_shell_responds_to_user_actions() {
     the_sync_server_controls_reach_their_handlers();
     the_project_sharing_controls_reach_their_handlers();
     sharing_through_the_server_reaches_its_handlers();
+    the_offline_notice_comes_and_goes_with_the_server();
+    the_browser_offers_only_what_works_there();
     the_calendar_export_controls_reach_their_handlers();
     the_calendar_link_controls_reach_their_handlers();
     the_data_sync_settings_reach_their_handlers();
@@ -5027,4 +5029,76 @@ fn the_undo_toast_reaches_its_handlers() {
     assert!(activate(&window, "Dismiss"));
     assert_eq!(*undone.borrow(), 1);
     assert_eq!(*dismissed.borrow(), 1);
+}
+
+/// Out of reach of the server, the page says so and offers to try at once.
+fn the_offline_notice_comes_and_goes_with_the_server() {
+    let window = window_with_content();
+    let calls = Rc::new(RefCell::new(0));
+    let seen = Rc::clone(&calls);
+    let actions = window.global::<Actions>();
+    actions.on_sync_folder_now(move || *seen.borrow_mut() += 1);
+    settle();
+    assert!(!activate(&window, "Connect now"));
+
+    flequit_ui::show_connection(&window, false, true);
+    settle();
+    assert!(activate(&window, "Connect now"));
+    assert_eq!(*calls.borrow(), 1);
+
+    flequit_ui::show_connection(&window, true, false);
+    settle();
+    assert!(!activate(&window, "Connect now"));
+}
+
+/// In the browser everything is on the server: people can be approved, but
+/// nothing that needs this device's keys is offered.
+fn the_browser_offers_only_what_works_there() {
+    let window = window_with_content();
+    let calls = Rc::new(RefCell::new(Vec::<String>::new()));
+    let seen = Rc::clone(&calls);
+    let actions = window.global::<Actions>();
+    actions.on_approve_server_member(move |project, user, _, _| {
+        seen.borrow_mut().push(format!("{project} {user}"))
+    });
+    let capabilities = window.global::<Capabilities>();
+    capabilities.set_arbitrary_file_path(false);
+    capabilities.set_credential_store(false);
+    capabilities.set_browser_login(false);
+    capabilities.set_server_storage(true);
+    let settings = window.global::<SettingsState>();
+    settings.set_server_url("https://example.com/".into());
+    settings.set_shared_projects(ModelRc::new(VecModel::from(vec![
+        SharedProjectItem {
+            project_id: "p1".into(),
+            name: "Work".into(),
+            on_server: true,
+            is_owner: true,
+            received: true,
+            requests: ModelRc::new(VecModel::from(vec![MemberRequestItem {
+                user_id: "u3".into(),
+                display_name: "Carol".into(),
+                fingerprint: "abcd 1234".into(),
+                on_server: true,
+            }])),
+            ..Default::default()
+        },
+        SharedProjectItem {
+            project_id: "p2".into(),
+            name: "Band".into(),
+            on_server: true,
+            received: true,
+            ..Default::default()
+        },
+    ])));
+    settings.set_selected_category(SettingsCategory::DataSync);
+    settings.set_open(true);
+    settle();
+
+    scroll_settings_to(&window, "Approve Carol");
+    assert!(activate(&window, "Approve Carol"));
+    assert_eq!(*calls.borrow(), ["p1 u3"]);
+    for hidden in ["Leave Band", "Log in to a server", "Choose a sync folder"] {
+        assert!(!activate(&window, hidden), "{hidden}");
+    }
 }

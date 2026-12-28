@@ -19,7 +19,8 @@ Checked by `./scripts/check-crate-deps.sh`:
 - Crate dependency direction:
   `flequit-types → flequit-model → flequit-query → flequit-repository → flequit-core →
   flequit-infrastructure-* → flequit-infrastructure → flequit-ui → flequit-app`
-  (`flequit-platform` depends only on `flequit-types`; `flequit-web` only on `slint`)
+  (`flequit-platform` depends only on `flequit-types`; `flequit-web`, the browser's entry point, only on
+  `flequit-ui`, `flequit-infrastructure-web`, `flequit-model` and `flequit-platform`)
 - `flequit-sync` (shared by app and sync server) sits on `flequit-infrastructure-automerge`;
   `flequit-server` and `flequit-infrastructure-remote` sit on `flequit-sync`. None touches UI, core or app storage, and the
   app never depends on `flequit-server`.

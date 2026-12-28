@@ -30,6 +30,8 @@ Checks:
   `flequit-model`.
 - `flequit-infrastructure-web` (the browser's storage) uses no database, Automerge or
   other `flequit-infrastructure*`; core, UI and the app never depend on it.
+- `flequit-web` (the browser's entry point) only joins `flequit-ui` and
+  `flequit-infrastructure-web`; it calls no core facade.
 - No crate depends on something later in the chain.
 - Run `./scripts/check-crate-deps.sh` and `cargo tree -p <crate>` to confirm.
 

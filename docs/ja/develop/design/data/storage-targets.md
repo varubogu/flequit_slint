@@ -66,7 +66,7 @@ flequit-infrastructure  ← 統合層。ローカル（SQLite + Automerge）
 | 実行環境 | `flequit-infrastructure-remote` の役割 |
 | --- | --- |
 | Desktop / Mobile | **同期層**。ローカルへの書き込み後に Automerge の差分を送受信する。読み取り経路には入らない |
-| Web | 使わない。`flequit-infrastructure-web`（設計のみ、[`web-app.md`](./web-app.md)）が、メモリとサーバへの要求で保存の口を満たす |
+| Web | 使わない。`flequit-infrastructure-web`（[`web-app.md`](./web-app.md)）が、メモリとサーバへの要求で保存の口を満たす |
 
 ローカルを正にした結果、デスクトップ / モバイルではサーバは読み取り経路に
 入らない。サーバの内容を直接読み書きするのは Web のみ。

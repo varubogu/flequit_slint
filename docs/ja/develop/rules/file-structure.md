@@ -83,9 +83,10 @@
 │   │   │       └── project_editor.rs, tag_editor.rs
 │   │   └── tests/
 │   │       └── interaction.rs       # 操作の結合テスト（UI シェル）
-│   ├── flequit-web/                 # wasm32 向け UI プレビュー（永続化なし）
-│   │   ├── build.rs                 # .po を flequit-web ドメインへステージング
-│   │   └── src/lib.rs
+│   ├── flequit-web/                 # ブラウザの入口（wasm32）
+│   │   └── src/
+│   │       ├── browser.rs           # JavaScript から呼ぶ関数（feature `wasm`）
+│   │       └── page.rs              # 画面と、サーバとのつながりの表示
 │   ├── flequit-infrastructure-web/  # ブラウザの保存（メモリと同期サーバへの要求）
 │   ├── flequit-web-api/             # ブラウザと同期サーバの間の型
 │   └── flequit-app/                 # 実行バイナリ

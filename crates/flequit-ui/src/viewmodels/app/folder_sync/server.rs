@@ -118,7 +118,13 @@ fn runs<R>(context: &Context<R>) -> std::sync::MutexGuard<'_, ServerRuns> {
 
 pub(super) fn available(platform: &dyn Platform) -> bool {
     let caps = platform.capabilities();
-    caps.has(Capability::BrowserLogin) && caps.has(Capability::CredentialStore)
+    keeps_everything(platform)
+        || caps.has(Capability::BrowserLogin) && caps.has(Capability::CredentialStore)
+}
+
+/// Whether the server is the only place the data is kept, as in a browser.
+fn keeps_everything(platform: &dyn Platform) -> bool {
+    platform.capabilities().has(Capability::ServerStorage)
 }
 
 pub(super) fn store<R>(context: &Context<R>) -> PlatformSecretStore {
@@ -317,12 +323,21 @@ where
             return false;
         }
     };
-    if report.refused.is_some() {
+    let is_undone = report.refused.is_some() && keeps_everything(context.platform.as_ref());
+    if let Some(reason) = &report.refused {
+        tracing::warn!(%reason, "the server refused a change");
+    }
+    if is_undone {
+        // The change is gone from the screen as well, which only the user can
+        // answer. The next ones are not held back.
+        report_error(&context.weak, "server.change-refused");
+        runs(context).note_success();
+    } else if report.refused.is_some() {
         runs(context).note_failure();
     } else {
         runs(context).note_success();
     }
-    let problem = if report.refused.is_some() {
+    let problem = if report.refused.is_some() && !is_undone {
         "server.refused"
     } else {
         ""

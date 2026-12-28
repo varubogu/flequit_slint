@@ -1,11 +1,11 @@
-# Web preview
+# Flequit in the browser
 
-A browser build of the Flequit UI running on sample data. **It is a layout
-preview, not the application**: nothing is persisted, and every action that
-would reach storage is inert. See `crates/flequit-web/src/lib.rs` for why.
+The same screens as the app, with everything kept on the sync server. The
+browser itself stores nothing. How it works and why:
+`docs/ja/develop/design/data/web-app.md`.
 
-The useful thing it buys today is checking the responsive layout at a real
-phone viewport, in a real browser, without a device.
+**Logging in from a browser does not exist yet**, so the page only runs against
+the throwaway server below.
 
 ## Prerequisites
 
@@ -31,29 +31,26 @@ The `wasm` feature adds the `wasm-bindgen` entry point. It stays off for host
 builds so that `cargo build --workspace` resolves the same dependency features
 as `cargo run -p flequit-app` and `target/` holds one copy of each crate.
 
-## Serve
-
-The module has to be served over HTTP; opening `index.html` from the filesystem
-fails on the WebAssembly MIME type.
+## Run
 
 ```sh
-python3 -m http.server --directory web 8080
-# then open http://localhost:8080/
+cargo run -p flequit-sync-tests --example web_preview
+# then open http://localhost:8080/app/
 ```
+
+This starts a real server with one person and one project, and serves the page
+from it. It takes the place of logging in by handing the access token to anyone
+who asks (`session.json`), so it only listens on this computer. Its data is gone
+when it stops. The token lasts 15 minutes: reload the page to get a new one.
 
 ## Checking it without a wasm toolchain
 
-`flequit-web` is an ordinary workspace member and builds for the host as well,
-so `cargo test -j 4 -p flequit-web` exercises the sample data headlessly and
-`cargo run` is not needed to know it compiles.
+`flequit-web` builds for the host as well, so `cargo test -j 4 -p flequit-web`
+runs the page headless against a server that is only pretended.
 
 ## Not implemented
 
-- Persistence. The browser build is not going to get local storage: the plan is
-  that it talks to a Flequit backend server instead, so what is missing here is
-  an API client, not an IndexedDB or OPFS repository. The server is not designed
-  yet — see `plans/plan.md` section 8.
-- Notifications, the file picker, opening URLs. `WebPlatform` reports no
-  capabilities, so the UI hides those affordances rather than offering dead
-  buttons.
-- Language switching writes nothing back, since there is no settings store.
+- Logging in, and starting on the web without the app.
+- Notifications and the file picker. `WebPlatform` does not report the
+  capabilities, so the UI hides those affordances.
+- Settings are not kept: they last until the page is closed.
