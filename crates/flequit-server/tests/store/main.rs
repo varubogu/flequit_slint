@@ -808,12 +808,32 @@ async fn key_entries_are_taken_together_or_not_at_all(database: &TestDatabase) {
     );
     let mut forged = good.clone();
     forged.sig[0] ^= 1;
-    for bad in [by_stranger, second_root, forged, other.entries[0].clone()] {
+    // サーバへ委ねた鍵は、端末を増やすことも外すこともできない
+    let web = SecretKey::generate();
+    let web_key = KeyEntry::add(user, KeyRole::Server, web.public_key(), &person.device);
+    store
+        .add_key_entries(actor, std::slice::from_ref(&web_key))
+        .await
+        .unwrap();
+    let mut kept = person.entries.clone();
+    kept.push(web_key);
+    let sneaked_in = SecretKey::generate().public_key();
+    let add_by_web = KeyEntry::add(user, KeyRole::Device, sneaked_in, &web);
+    let owner_key = person.device.key_id();
+    let revoke_by_web = KeyEntry::revoke(user, owner_key, BTreeMap::new(), &web);
+    for bad in [
+        by_stranger,
+        second_root,
+        forged,
+        other.entries[0].clone(),
+        add_by_web,
+        revoke_by_web,
+    ] {
         assert!(matches!(
             store.add_key_entries(actor, &[good.clone(), bad]).await,
             Err(StoreError::Invalid(_))
         ));
-        assert_eq!(store.key_entries(actor).await.unwrap(), person.entries);
+        assert_eq!(store.key_entries(actor).await.unwrap(), kept);
     }
     assert_eq!(
         store
@@ -822,9 +842,8 @@ async fn key_entries_are_taken_together_or_not_at_all(database: &TestDatabase) {
             .unwrap(),
         1
     );
-    let mut expected = person.entries.clone();
-    expected.push(good);
-    assert_eq!(store.key_entries(actor).await.unwrap(), expected);
+    kept.push(good);
+    assert_eq!(store.key_entries(actor).await.unwrap(), kept);
     store.close().await.unwrap();
 }
 

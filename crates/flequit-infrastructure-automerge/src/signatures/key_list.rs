@@ -23,7 +23,7 @@ const VERSION: u32 = 1;
 pub enum KeyRole {
     /// 端末鍵。変更に署名する
     Device,
-    /// Web のためにサーバへ委ねた鍵
+    /// Web のためにサーバへ委ねた鍵。変更に署名するだけで、鍵の一覧は変えられない
     Server,
     /// 復旧鍵。②の起点。新しい端末鍵の承認にだけ使う
     Recovery,
@@ -82,7 +82,7 @@ pub struct KeyEntry {
 }
 
 impl KeyEntry {
-    /// 鍵を追加する項目。`approver` は同じ②の有効な鍵か復旧鍵
+    /// 鍵を追加する項目。`approver` は同じ②の有効な端末鍵か復旧鍵
     pub fn add(user: UserId, role: KeyRole, public_key: PublicKey, approver: &SecretKey) -> Self {
         Self::signed(user, KeyEntryOp::Add { role, public_key }, approver)
     }
@@ -306,12 +306,14 @@ impl KeyList {
     /// `root`（②の指紋＝復旧鍵の鍵 ID）を起点に、`entries` から有効な鍵を決める
     ///
     /// - 起点は、復旧鍵が自分自身を追加する項目があるときだけ有効。無ければ鍵は 1 つも無い
-    /// - 追加は、その時点で有効な同じ②の鍵が承認したものだけ。承認の連鎖を、増えなくなるまでたどる
+    /// - どの項目も、署名できるのは同じ②の有効な端末鍵か起点だけ。サーバへ委ねた鍵の署名は認めない。
+    ///   認めると、委ねるのをやめた後も、その鍵で足した端末が残る
+    /// - 追加は、承認の連鎖を、増えなくなるまでたどる
     /// - 復旧鍵として認めるのは起点だけ。ほかの `Recovery` の追加は無視する
-    /// - 失効は有効な鍵が承認したものだけ。起点は失効させられない。同じ鍵の失効が複数あれば、
+    /// - 起点は失効させられない。同じ鍵の失効が複数あれば、
     ///   文書ごとに小さい方の連番を取り、どれかに書かれていない文書は無効とする
     /// - 失効した鍵がそれ以前に承認した鍵は有効なまま（項目の間に順序が無いため。止めたい鍵は個別に失効させる）
-    /// - 受け取り鍵は、有効な端末鍵か起点が自分のものとして公開したものだけ
+    /// - 受け取り鍵は、公開した鍵の持ち主のもの
     /// - 別の②の項目と、署名の正しくない項目は使わない
     pub fn evaluate(user: UserId, root: KeyId, entries: &[KeyEntry]) -> Self {
         let mine: Vec<&KeyEntry> = entries.iter().filter(|entry| entry.user == user).collect();
@@ -353,10 +355,7 @@ impl KeyList {
                 if *role == KeyRole::Recovery || keys.contains_key(&id) {
                     continue;
                 }
-                let Some(approver) = keys.get(&entry.by) else {
-                    continue;
-                };
-                if entry.verify(&approver.public_key) {
+                if is_approved(&keys, entry) {
                     keys.insert(
                         id,
                         ValidKey {
@@ -381,9 +380,7 @@ impl KeyList {
             if *key == root || !keys.contains_key(key) {
                 continue;
             }
-            if let Some(approver) = keys.get(&entry.by)
-                && entry.verify(&approver.public_key)
-            {
+            if is_approved(&keys, entry) {
                 cutoffs.entry(*key).or_default().push(cutoff);
             }
         }
@@ -409,9 +406,7 @@ impl KeyList {
         let mut receive_keys = BTreeMap::new();
         for entry in &mine {
             if let KeyEntryOp::Receive { public_key } = &entry.op
-                && let Some(owner) = keys.get(&entry.by)
-                && owner.role != KeyRole::Server
-                && entry.verify(&owner.public_key)
+                && is_approved(&keys, entry)
             {
                 receive_keys.insert(*public_key, entry.by);
             }
@@ -423,6 +418,18 @@ impl KeyList {
             keys,
             receive_keys,
         }
+    }
+
+    /// この一覧の中で `entry` が効いているか。効かない項目は、預かっても届けても意味がない
+    pub fn is_in_effect(&self, entry: &KeyEntry) -> bool {
+        let has_target = match &entry.op {
+            KeyEntryOp::Add { public_key, role } => self
+                .key(&public_key.key_id())
+                .is_some_and(|key| key.role == *role),
+            KeyEntryOp::Revoke { key, .. } => *key != self.root && self.key(key).is_some(),
+            KeyEntryOp::Receive { .. } => true,
+        };
+        has_target && entry.user == self.user && is_approved(&self.keys, entry)
     }
 
     /// 置き場の鍵を包んで渡してよい受け取り鍵: 失効していない端末のものと、復旧用のもの
@@ -460,6 +467,13 @@ impl KeyList {
             Some(cutoff) => cutoff.get(&doc).is_some_and(|last| seq <= *last),
         }
     }
+}
+
+/// 鍵の一覧を変えてよい鍵（端末鍵か起点）が、`entry` に正しく署名しているか
+fn is_approved(keys: &HashMap<KeyId, ValidKey>, entry: &KeyEntry) -> bool {
+    keys.get(&entry.by).is_some_and(|approver| {
+        approver.role != KeyRole::Server && entry.verify(&approver.public_key)
+    })
 }
 
 #[cfg(test)]
@@ -545,6 +559,63 @@ mod tests {
             &me.device,
         ));
         assert!(!me.list().allows(&sneaky.key_id(), DOC, 0));
+    }
+
+    #[test]
+    fn a_key_entrusted_to_a_server_signs_changes_but_cannot_change_the_key_list() {
+        let mut me = person();
+        let web = SecretKey::generate();
+        let sneaked_in = SecretKey::generate();
+        let next = SecretKey::generate();
+        me.entries.push(KeyEntry::add(
+            me.user,
+            KeyRole::Server,
+            web.public_key(),
+            &me.device,
+        ));
+        let by_web = [
+            KeyEntry::add(me.user, KeyRole::Device, sneaked_in.public_key(), &web),
+            KeyEntry::add(me.user, KeyRole::Server, sneaked_in.public_key(), &web),
+            KeyEntry::revoke(me.user, me.device.key_id(), BTreeMap::new(), &web),
+            KeyEntry::receive(me.user, ReceiveKey([1; 32]), &web),
+        ];
+        // 認められない鍵の先の承認も続かない
+        let by_sneaked_in = KeyEntry::add(me.user, KeyRole::Device, next.public_key(), &sneaked_in);
+        let honest = me.entries.clone();
+
+        // 項目の順序によらない
+        me.entries.splice(0..0, by_web.clone());
+        me.entries.push(by_sneaked_in.clone());
+        for _ in 0..2 {
+            let list = me.list();
+            assert!(list.allows(&web.key_id(), DOC, 0));
+            assert!(list.allows(&me.device.key_id(), DOC, 0));
+            assert!(list.key(&sneaked_in.key_id()).is_none());
+            assert!(list.key(&next.key_id()).is_none());
+            assert_eq!(list.receive_keys().count(), 0);
+            assert!(honest.iter().all(|entry| list.is_in_effect(entry)));
+            assert!(!by_web.iter().any(|entry| list.is_in_effect(entry)));
+            assert!(!list.is_in_effect(&by_sneaked_in));
+            me.entries.reverse();
+        }
+
+        // 端末が委ねるのをやめれば、何も残らない
+        let stop = KeyEntry::revoke(me.user, web.key_id(), BTreeMap::new(), &me.device);
+        me.entries.push(stop);
+        let list = me.list();
+        assert!(!list.allows(&web.key_id(), DOC, 0));
+        assert!(!list.allows(&sneaked_in.key_id(), DOC, 0));
+        // 同じ鍵を端末が承認しても、委ねた鍵の署名した項目は効かないまま
+        let approval = KeyEntry::add(
+            me.user,
+            KeyRole::Device,
+            sneaked_in.public_key(),
+            &me.device,
+        );
+        me.entries.push(approval.clone());
+        let list = me.list();
+        assert!(list.is_in_effect(&approval));
+        assert!(!by_web.iter().any(|entry| list.is_in_effect(entry)));
     }
 
     #[test]

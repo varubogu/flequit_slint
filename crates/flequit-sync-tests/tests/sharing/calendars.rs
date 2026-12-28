@@ -488,7 +488,7 @@ async fn a_calendar_that_cannot_be_made_is_not_empty() {
     assert_eq!(problem(&dan).await, Some(ServerCalendarProblem::NotReady));
 }
 
-async fn principal_of(device: &Device) -> Principal {
+pub async fn principal_of(device: &Device) -> Principal {
     let id = device.user().await;
     let user = device.repositories.users.find_by_id(&id).await.unwrap();
     Principal {
@@ -497,7 +497,7 @@ async fn principal_of(device: &Device) -> Principal {
     }
 }
 
-fn device_key(device: &Device) -> SecretKey {
+pub fn device_key(device: &Device) -> SecretKey {
     let names = device.store.names();
     let name = names
         .iter()
