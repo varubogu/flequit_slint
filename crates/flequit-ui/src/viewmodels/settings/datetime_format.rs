@@ -171,8 +171,8 @@ pub(super) fn bind(window: &AppWindow, queue: &SettingsQueue) {
             minute,
         };
 
-        parse_datetime_input(text.as_str(), reference).map_or_else(
-            || ParsedDateTime {
+        parse_datetime_input(text.as_str(), reference).map_or(
+            ParsedDateTime {
                 valid: false,
                 year,
                 month,
