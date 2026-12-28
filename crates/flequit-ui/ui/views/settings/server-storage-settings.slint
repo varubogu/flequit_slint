@@ -4,6 +4,7 @@ import { SettingsState } from "../../globals/settings.slint";
 import { FieldLabel } from "settings-controls.slint";
 import { Note } from "folder-sync-settings.slint";
 import { Actions } from "../../globals/actions.slint";
+import { WebAccessState } from "../../globals/types.slint";
 import { DialogButton } from "../../components/dialog-button.slint";
 
 // Settings > Data sync where everything is kept on the server (in a browser).
@@ -29,6 +30,22 @@ export component ServerStorageSection inherits VerticalLayout {
         color: AppState.server-connected ? Theme.text : Theme.danger;
         font-size: Theme.font-size-base;
         wrap: word-wrap;
+    }
+    // A conditional layout does not ask for the height its wrapped text needs, so
+    // this one adds it up.
+    if SettingsState.web-access == WebAccessState.only-web: Rectangle {
+        height: reminder.y + reminder.preferred-height;
+        heading := FieldLabel {
+            x: 0;
+            y: Theme.space-sm;
+            text: @tr("Settings" => "Your recovery key");
+        }
+        reminder := Note {
+            x: 0;
+            y: heading.y + heading.preferred-height + Theme.space-sm;
+            width: 100%;
+            text: @tr("Settings" => "You use Flequit only in browsers so far. Check that you still have the recovery key you wrote down when you started: adding the app takes it, and it cannot be shown again.");
+        }
     }
     HorizontalLayout {
         alignment: start;

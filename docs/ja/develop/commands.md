@@ -137,7 +137,8 @@ client_secret_file = "github.secret"
 サーバを動かしたまま行う。仕組みは [`server-content-modes.md`](design/data/server-content-modes.md)。
 
 1. 設定ファイルの `content` を変え、`content apply` を実行する（サーバを起動し直してもよい）
-2. `content status` で進み具合を見る。各置き場の所有者の端末が 1 度同期するまで進まない。`readable` へは所有者の同意も要る
+2. `content status` で進み具合を見る。各置き場の所有者の端末が 1 度同期するまで進まない。`readable` へは所有者の同意も要る。
+   ブラウザだけを使っている人の置き場は、その人がアプリを使い始めるまで進まない（別の理由として数える）
 3. `ready` と出たら `content switch`。待てない置き場を残すときは `--leave-unfinished`（残りは後で自動で切り替わる）
 4. 7 日たったら `content finalize` で古い方式の本体を消す
 

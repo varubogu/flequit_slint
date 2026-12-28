@@ -32,9 +32,9 @@ use super::support::MemoryStore;
 use super::web::{Browser, new_project, task_on};
 use super::*;
 
-struct Direct<'a>(Browser<'a>);
+pub struct Direct<'a>(Browser<'a>);
 
-struct DirectNotices(Notices);
+pub struct DirectNotices(Notices);
 
 impl TransportNotices for DirectNotices {
     async fn changed(&mut self) -> bool {
@@ -117,25 +117,29 @@ impl Transport for Direct<'_> {
 }
 
 /// `person` が開いているページ
-struct Page {
-    repositories: WebRepositories,
+pub struct Page {
+    pub repositories: WebRepositories,
     store: MemoryStore,
     me: UserId,
 }
 
 impl Page {
     async fn open<'a>(server: &'a Server, person: &Device) -> (Self, Link<Direct<'a>>) {
-        let browser = Browser::writing(server, person).await;
+        Self::with(Browser::writing(server, person).await).await
+    }
+
+    pub async fn with(browser: Browser<'_>) -> (Self, Link<Direct<'_>>) {
+        let me = browser.actor.user;
         let identity = WebIdentity {
             user_id: browser.actor.user,
             root: browser.actor.root.to_hex(),
-            server_url: server.url.clone(),
+            server_url: browser.server.url.clone(),
             email: "person@example.com".into(),
         };
         let (repositories, link) = connect(identity, Direct(browser));
         link.load().await.unwrap();
         let page = Self {
-            me: person.user().await,
+            me,
             repositories,
             store: MemoryStore::default(),
         };
@@ -143,14 +147,14 @@ impl Page {
     }
 
     /// 画面と同じ流れの同期
-    async fn sync(&self) -> ServerSyncReport {
+    pub async fn sync(&self) -> ServerSyncReport {
         server_sync::sync_now(&self.repositories, &self.store, &HashSet::new(), false)
             .await
             .unwrap()
             .unwrap()
     }
 
-    async fn sent(&self) {
+    pub async fn sent(&self) {
         let report = self.sync().await;
         assert_eq!(report.refused, None);
         let status = *self.repositories.status().borrow();
@@ -165,7 +169,7 @@ impl Page {
 }
 
 /// `act` の間だけ、通信を動かす
-async fn running(link: Link<Direct<'_>>, act: impl Future<Output = ()>) {
+pub async fn running(link: Link<Direct<'_>>, act: impl Future<Output = ()>) {
     tokio::select! {
         () = link.run() => panic!("the link ended"),
         () = act => {}

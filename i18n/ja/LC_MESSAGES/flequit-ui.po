@@ -3523,3 +3523,13 @@ msgstr "サーバにログイン中"
 msgctxt "Settings"
 msgid "If you do not know one of these, sign it out and change how you log in."
 msgstr "心当たりの無いものがあれば、サインアウトさせて、ログイン方法を変えてください。"
+
+#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+msgctxt "Settings"
+msgid "Your recovery key"
+msgstr "復旧鍵"
+
+#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+msgctxt "Settings"
+msgid "You use Flequit only in browsers so far. Check that you still have the recovery key you wrote down when you started: adding the app takes it, and it cannot be shown again."
+msgstr "まだブラウザだけで使っています。始めたときに書き留めた復旧鍵が、手元にあるか確かめてください。アプリを足すのに要り、もう一度表示することはできません。"

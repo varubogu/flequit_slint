@@ -78,6 +78,9 @@ fn to_key(key: &WebKey) -> DelegatedKey {
 async fn access(State(App(app)): State<App>, Member { actor, .. }: Member) -> Reply<WebAccess> {
     let key = app.store.existing_web_key(&actor).await?;
     reply(WebAccess {
+        is_web_only: key
+            .as_ref()
+            .is_some_and(|key| key.is_approved && !key.has_devices),
         key: key.as_ref().map(to_key),
     })
 }
