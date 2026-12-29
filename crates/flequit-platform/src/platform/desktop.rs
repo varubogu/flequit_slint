@@ -150,20 +150,20 @@ impl Platform for DesktopPlatform {
         match credential_entry(name)?.get_secret() {
             Ok(secret) => Ok(Some(secret)),
             Err(keyring::Error::NoEntry) => Ok(None),
-            Err(error) => Err(credential_error(error)),
+            Err(error) => Err(credential_error(&error)),
         }
     }
 
     fn write_secret(&self, name: &str, secret: &[u8]) -> PlatformResult<()> {
         credential_entry(name)?
             .set_secret(secret)
-            .map_err(credential_error)
+            .map_err(|error| credential_error(&error))
     }
 
     fn delete_secret(&self, name: &str) -> PlatformResult<()> {
         match credential_entry(name)?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(error) => Err(credential_error(error)),
+            Err(error) => Err(credential_error(&error)),
         }
     }
 
@@ -342,10 +342,14 @@ impl From<DesktopPlatform> for Arc<dyn Platform> {
 const CREDENTIAL_SERVICE: &str = "com.varubogu.flequit";
 
 fn credential_entry(name: &str) -> PlatformResult<keyring::Entry> {
-    keyring::Entry::new(CREDENTIAL_SERVICE, name).map_err(credential_error)
+    // `Entry::new` only says that there is no store; the reason is kept here.
+    if let Err(error) = keyring::Entry::store_status() {
+        return Err(credential_error(error));
+    }
+    keyring::Entry::new(CREDENTIAL_SERVICE, name).map_err(|error| credential_error(&error))
 }
 
-fn credential_error(error: keyring::Error) -> PlatformError {
+fn credential_error(error: &keyring::Error) -> PlatformError {
     // The message names the store and the failure, never the secret.
     tracing::warn!(%error, "credential store request failed");
     PlatformError::CredentialStore(error.to_string())
