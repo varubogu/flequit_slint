@@ -33,18 +33,11 @@ jobs:
       # Compiling flequit-ui takes about 8 GB, and once more as much for its unit
       # tests. A runner has 16 GB, so the first is done before the second starts.
       - name: Build all but the UI's own tests
-        run: cargo test -j 4 --workspace --exclude flequit-web --exclude flequit-ui --no-run
+        run: cargo test -j 4 --workspace --exclude flequit-ui --no-run
 
       # -j 4 is mandatory: it bounds SQLite fixture contention and memory use.
       - name: Run tests
-        run: cargo test -j 4 --workspace --exclude flequit-web
-
-      # Compiles the whole UI once more, and again for its tests.
-      - name: Build the browser demo
-        run: cargo build -j 4 -p flequit-web
-
-      - name: Run the browser demo's tests
-        run: cargo test -j 4 -p flequit-web
+        run: cargo test -j 4 --workspace
 
   # The same storage tests as above, on both databases. `cargo test --workspace`
   # skips the PostgreSQL half, because the feature is off by default.
