@@ -10,17 +10,10 @@ component BannerButton inherits Rectangle {
     in property <IconName> icon: IconName.none;
     callback clicked();
     callback escaped();
-    // The button had the focus when it was used, and may be gone by now.
-    callback focus-released();
-
-    function press() {
-        if (key-focus.has-focus) {
-            root.clicked();
-            root.focus-released();
-        } else {
-            root.clicked();
-        }
-    }
+    // Not a property bound to `has-focus`: a button that is removed never
+    // reports losing the focus, which is how its owner notices.
+    callback focus-changed(bool);
+    forward-focus: key-focus;
 
     width: root.icon == IconName.none
         ? max(Layout.touch-target, caption.preferred-width + 2 * Theme.space-sm)
@@ -32,7 +25,7 @@ component BannerButton inherits Rectangle {
     background: touch.has-hover ? Theme.surface-hover.with-alpha(0.3) : transparent;
     accessible-role: button;
     accessible-label: root.label;
-    accessible-action-default => { root.press(); }
+    accessible-action-default => { root.clicked(); }
 
     caption := Text {
         visible: root.icon == IconName.none;
@@ -53,14 +46,15 @@ component BannerButton inherits Rectangle {
     }
 
     key-focus := FocusScope {
+        focus-gained => { root.focus-changed(true); }
+        focus-lost => { root.focus-changed(false); }
         key-pressed(event) => {
             if (event.text == " " || event.text == "\n") {
-                root.press();
+                root.clicked();
                 return accept;
             }
             if (event.text == Key.Escape) {
                 root.escaped();
-                root.focus-released();
                 return accept;
             }
             reject
@@ -68,7 +62,7 @@ component BannerButton inherits Rectangle {
     }
 
     // Leaves the focus where it is: the control that failed keeps the keyboard.
-    touch := TouchArea { clicked => { root.press(); } }
+    touch := TouchArea { clicked => { root.clicked(); } }
 }
 
 // Dismissible error strip shown above the content area.
@@ -78,10 +72,18 @@ export component ErrorBanner inherits Rectangle {
     in property <bool> can-retry: false;
     callback dismissed();
     callback retried();
-    // A button here was used while it had the focus. Using it normally removes
-    // the banner, and with nothing focused no key would reach the window: the
-    // owner has to put the focus somewhere that stays.
-    callback focus-released();
+    // One of the buttons has the focus. Stays set when the banner is removed
+    // together with that button: with nothing focused no key would reach the
+    // window, so the owner has to put the focus somewhere that stays.
+    in-out property <bool> holds-focus: false;
+    private property <bool> retry-focused: false;
+
+    changed can-retry => {
+        if (!root.can-retry && root.retry-focused) {
+            root.retry-focused = false;
+            dismiss.focus();
+        }
+    }
 
     height: self.visible ? content.preferred-height : 0px;
     background: Theme.danger;
@@ -108,15 +110,18 @@ export component ErrorBanner inherits Rectangle {
             label: @tr("ErrorBanner" => "Retry");
             clicked => { root.retried(); }
             escaped => { root.dismissed(); }
-            focus-released => { root.focus-released(); }
+            focus-changed(focused) => {
+                root.retry-focused = focused;
+                root.holds-focus = focused;
+            }
         }
 
-        BannerButton {
+        dismiss := BannerButton {
             label: @tr("ErrorBanner" => "Dismiss the error");
             icon: IconName.close;
             clicked => { root.dismissed(); }
             escaped => { root.dismissed(); }
-            focus-released => { root.focus-released(); }
+            focus-changed(focused) => { root.holds-focus = focused; }
         }
     }
 }

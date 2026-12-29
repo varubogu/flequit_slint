@@ -116,6 +116,20 @@ export component AppWindow inherits Window {
     private property <int> settings-focus-request: 0;
     private property <int> dialog-focus-request: 0;
 
+    // The strip goes when the error is dismissed, retried or cleared from
+    // elsewhere, and changes place when a dialog opens or closes.
+    private property <bool> error-holds-focus: false;
+    private property <bool> error-shown: AppState.has-error;
+    changed error-shown => { root.rescue-focus-from-error(); }
+    changed shell-covered => { root.rescue-focus-from-error(); }
+
+    function rescue-focus-from-error() {
+        if (root.error-holds-focus) {
+            root.error-holds-focus = false;
+            root.focus-below-error();
+        }
+    }
+
     function focus-below-error() {
         if (SettingsState.open) {
             root.settings-focus-request += 1;
@@ -317,7 +331,7 @@ export component AppWindow inherits Window {
                         can-retry: AppState.error-retryable;
                         dismissed => { Actions.dismiss-error(); }
                         retried => { Actions.retry-last-action(); }
-                        focus-released => { root.focus-below-error(); }
+                        holds-focus <=> root.error-holds-focus;
                     }
                 }
             }
@@ -449,7 +463,7 @@ export component AppWindow inherits Window {
             can-retry: AppState.error-retryable;
             dismissed => { Actions.dismiss-error(); }
             retried => { Actions.retry-last-action(); }
-            focus-released => { root.focus-below-error(); }
+            holds-focus <=> root.error-holds-focus;
         }
     }
 

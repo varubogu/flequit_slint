@@ -5569,6 +5569,35 @@ fn an_error_can_be_handled_with_the_keyboard() {
         "the focus is not at the start of the settings"
     );
 
+    // The focused button can also go without being used.
+    for only_retry in [true, false] {
+        let (window, calls) = window_for_errors(1200.0, 800.0);
+        let state = window.global::<AppState>();
+        state.set_tag_manager_open(true);
+        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(1));
+        raise_retryable_error(&window);
+        // Over the start of the dialog and "Dismiss the error" to "Retry".
+        for _ in 0..3 {
+            press_key(&window, back);
+        }
+        if only_retry {
+            state.set_error_retryable(false);
+            settle();
+            // On to "Dismiss the error".
+            press_key(&window, ' ');
+            assert_eq!(*calls.dismissed.borrow(), 1);
+        } else {
+            state.set_error_message("".into());
+        }
+        settle();
+        assert!(state.get_tag_manager_open());
+        press_key(&window, slint::platform::Key::Escape.into());
+        assert!(
+            !state.get_tag_manager_open(),
+            "no key reaches the dialog, only_retry: {only_retry}"
+        );
+    }
+
     // Without a dialog the strip is an ordinary stop, and the shortcuts work
     // after it is gone.
     let (window, calls) = window_for_errors(1200.0, 800.0);
