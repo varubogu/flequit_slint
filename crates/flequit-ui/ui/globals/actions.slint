@@ -180,6 +180,14 @@ export global Actions {
     callback approve-with-recovery(string /* recovery_code */);
     callback revoke-device-key(string /* key_id */);
     callback discard-quarantined();
+    // --- Calendar export ---
+    // Picks a folder and keeps the tasks the current search finds in an `.ics` file there.
+    callback add-calendar-feed(string /* name */);
+    // Makes the calendar follow the current search instead.
+    callback use-search-for-calendar-feed(string /* id */);
+    // Stops writing the file. The file itself stays.
+    callback remove-calendar-feed(string /* id */);
+
     // --- Project sharing ---
     // Picks a shared folder for an own project and shows its invite code.
     callback share-project(string /* project_id */);
@@ -188,6 +196,12 @@ export global Actions {
     callback dismiss-join-fingerprint();
     // Forgets the shared folder of a project on this device.
     callback stop-sharing(string /* project_id */);
+    // Picks the shared folder of a project joined on another device of this user.
+    callback link-shared-folder(string /* project_id */);
+    // Gives up the membership and forgets the shared folder. Not for the owner.
+    callback leave-project(string /* project_id */);
+    // Hands the project to another member; the former owner stays as an editor.
+    callback transfer-ownership(string /* project_id */, string /* user_id */);
     // `role` is "editor", "viewer" or "commenter".
     callback approve-member(string /* project_id */, string /* user_id */, string /* role */);
     callback reject-member(string /* project_id */, string /* user_id */);

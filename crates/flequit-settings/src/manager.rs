@@ -247,5 +247,8 @@ impl SettingsManager {
         if let Some(shared_project_folders) = &partial.shared_project_folders {
             target.shared_project_folders = shared_project_folders.clone();
         }
+        if let Some(calendar_feeds) = &partial.calendar_feeds {
+            target.calendar_feeds = calendar_feeds.clone();
+        }
     }
 }

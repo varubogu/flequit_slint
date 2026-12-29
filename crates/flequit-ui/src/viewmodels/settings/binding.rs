@@ -4,7 +4,7 @@ use slint::ComponentHandle;
 use tokio::runtime::Handle;
 
 use super::font::FontCatalogue;
-use super::model::{NoopSettingsStore, SettingsStore, UserSettings};
+use super::model::{CalendarFeed, NoopSettingsStore, SettingsStore, UserSettings};
 use super::worker::{SettingsQueue, SettingsUpdater};
 use super::{datetime_format, font, mutations, navigation, publisher, reminder, timezone};
 use crate::bindings::{AppWindow, TaskView};
@@ -127,6 +127,39 @@ impl SearchMemory {
                 settings.shared_project_folders.remove(&project_id);
             }
         });
+    }
+
+    /// The searches written to `.ics` files.
+    pub fn calendar_feeds(&self) -> Vec<CalendarFeed> {
+        self.updater.current().calendar_feeds
+    }
+
+    pub fn add_calendar_feed(&self, feed: CalendarFeed) {
+        self.updater
+            .update_silently(move |settings| settings.calendar_feeds.push(feed));
+    }
+
+    /// Makes the calendar `id` follow another query.
+    pub fn set_calendar_feed_query(&self, id: &str, query: String) {
+        self.updater.update_silently(|settings| {
+            if let Some(feed) = settings
+                .calendar_feeds
+                .iter_mut()
+                .find(|feed| feed.id == id)
+            {
+                feed.query = query;
+            }
+        });
+    }
+
+    pub fn remove_calendar_feed(&self, id: &str) {
+        self.updater
+            .update_silently(|settings| settings.calendar_feeds.retain(|feed| feed.id != id));
+    }
+
+    /// The timezone setting as stored (`system` or an IANA name).
+    pub fn timezone(&self) -> String {
+        self.updater.current().timezone
     }
 
     /// Sets whether `project_id` syncs only on "Sync now".

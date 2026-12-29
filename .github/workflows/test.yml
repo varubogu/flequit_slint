@@ -32,4 +32,9 @@ jobs:
 
       # -j 4 is mandatory: it bounds SQLite fixture contention and memory use.
       - name: Run tests
-        run: cargo test -j 4 --workspace
+        run: cargo test -j 4 --workspace --exclude flequit-web
+
+      # Compiles the whole UI once more. Together with flequit-ui and the tests
+      # of both, that takes more memory than a runner has.
+      - name: Run the browser demo's tests
+        run: cargo test -j 4 -p flequit-web

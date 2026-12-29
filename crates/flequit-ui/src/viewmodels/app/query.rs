@@ -32,8 +32,8 @@ use crate::bindings::{
 use crate::viewmodels::ordering;
 use crate::viewmodels::search::{
     DueSpec, EvalContext, Highlight, ItemKey, Lang, ListEntry, NameIndex, Prepared, ProjectEntry,
-    Reference, SearchUnit, Segment, StatusKey, Suggestion, SuggestionKind, UnitStatus, UnitText,
-    tag_key,
+    Reference, SearchSession, SearchUnit, Segment, StatusKey, Suggestion, SuggestionKind,
+    UnitStatus, UnitText, tag_key,
 };
 use crate::viewmodels::settings::RECENT_ADD_TARGETS;
 
@@ -299,7 +299,7 @@ pub(super) fn set_users(
     guard.search_index = build_index(&guard);
 }
 
-fn build_index(state: &SharedState) -> NameIndex {
+pub(super) fn build_index(state: &SharedState) -> NameIndex {
     let projects = state
         .trees
         .iter()
@@ -1227,6 +1227,58 @@ fn for_each_listing<'r, 'a>(
         visit(&listing);
     }
     filtering
+}
+
+/// The tasks a stored query finds, at any depth, each with its parent.
+///
+/// Independent of what the window shows: archived projects never take part and
+/// completed tasks do unless the query says otherwise. `None` when a condition
+/// cannot be read, e.g. it names a deleted project. The search box ignores
+/// such a condition, which here would hand out tasks the user never chose.
+pub(super) fn stored_query_tasks<'a>(
+    state: &'a SharedState,
+    canonical: &str,
+    context: &EvalContext,
+) -> Option<Vec<(&'a TaskTree, Option<&'a TaskTree>)>> {
+    let index = &state.search_index;
+    let mut search = SearchSession::default();
+    search.restore(canonical, index, Lang::En);
+    let view = search.view(index, &[], Lang::En);
+    if !view.unresolved.is_empty() || view.syntax_issue {
+        return None;
+    }
+    let query = search.prepared(index);
+    let mut found = Vec::new();
+    for (project, list, task) in state.live_tasks() {
+        if project.is_archived {
+            continue;
+        }
+        let row = Row::new(state, project, list, task);
+        let matches = row.evaluate(&query, context);
+        found.extend(
+            row.nodes
+                .iter()
+                .zip(matches)
+                .filter(|(_, matched)| *matched)
+                .map(|(node, _)| (node.task, node.ancestors.last().copied())),
+        );
+    }
+    Some(found)
+}
+
+/// The search box's query to keep apart from it. A name still being typed is
+/// settled first, so renaming what it names does not break the copy.
+pub(super) fn settled_query(state: &SharedState) -> String {
+    let mut search = SearchSession::default();
+    search.restore(&state.search.canonical(), &state.search_index, Lang::En);
+    search.canonical()
+}
+
+/// A stored query as the search box would show it.
+pub(super) fn stored_query_text(state: &SharedState, canonical: &str, lang: Lang) -> String {
+    let mut search = SearchSession::default();
+    search.restore(canonical, &state.search_index, lang);
+    search.text()
 }
 
 /// A task at any depth as the detail pane shows it, built from the cached

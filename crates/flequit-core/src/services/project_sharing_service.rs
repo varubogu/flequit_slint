@@ -5,6 +5,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use chrono::Utc;
 use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_model::types::project_types::MemberRole;
 use flequit_repository::repositories::base_repository_trait::Repository;
@@ -14,6 +15,7 @@ use uuid::Uuid;
 use crate::InfrastructureRepositoriesTrait;
 use crate::ports::folder_sync::{FolderSyncReport, FolderSyncRequest, MemberRequest};
 use crate::services::account_service::primary_registration;
+use crate::services::folder_sync_service::{folder_projects, known_people};
 
 const INVITE_PREFIX: &str = "FLQ1-";
 const BASE32: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -42,6 +44,15 @@ pub struct MemberView {
     pub role: MemberRole,
     pub is_owner: bool,
     pub is_me: bool,
+}
+
+/// 共有プロジェクトの概要（画面に出す）
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectSummary {
+    pub name: String,
+    pub is_owner: bool,
+    /// 退出したか、所有者に外された
+    pub has_left: bool,
 }
 
 /// 参加の依頼（画面に出す）
@@ -323,15 +334,8 @@ where
         .find_by_id(&shared.project_id)
         .await?
         .is_some();
-    // 鍵の一覧を知っている②（招待・承認で起点を入れたもの）。取り込み側は起点の無い②を飛ばす
-    let member_profiles: Vec<UserId> = repositories
-        .users()
-        .find_all()
-        .await?
-        .into_iter()
-        .filter(|user| user.id != me && user.signing_root.is_some())
-        .map(|user| user.id)
-        .collect();
+    // 起点を知っている②。まだ知らないメンバーは、所有者がプロジェクトに書いた起点から取り込む側が知る
+    let member_profiles = known_people(repositories, &me).await?;
     let request = FolderSyncRequest {
         folder: shared.folder.clone(),
         device_id,
@@ -520,20 +524,151 @@ where
         .await?)
 }
 
-/// プロジェクトの名前と、自分が所有者か（まだ届いていなければ `None`）
-pub async fn project_summary<R>(
+/// 共有プロジェクトから退出する。退出を共有フォルダへ書き出すところまで行う
+///
+/// 所有者は、先に別のメンバーへ引き継ぐ。手元のプロジェクトは消さない
+pub async fn leave_project<R>(repositories: &R, shared: &SharedFolder) -> Result<(), ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    let (_, me, _, _) = my_identity(repositories).await?;
+    if owner_of(repositories, &shared.project_id).await? == Some(me) {
+        return Err(ServiceError::ValidationError(
+            "Hand the project over to another member before leaving".to_string(),
+        ));
+    }
+    repositories
+        .set_project_member(&shared.project_id, &me, None, &me)
+        .await?;
+    repositories.remove_member_request(&shared.folder, &me)?;
+    sync_shared(repositories, shared).await?;
+    Ok(())
+}
+
+/// 所有者を別のメンバーへ引き継ぐ。自分は編集者として残る
+pub async fn transfer_ownership<R>(
     repositories: &R,
-    project_id: &ProjectId,
-) -> Result<Option<(String, bool)>, ServiceError>
+    shared: &SharedFolder,
+    new_owner: &UserId,
+) -> Result<(), ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    // 届いていないメンバーの変更（退出など）を先に取り込む
+    sync_shared(repositories, shared).await?;
+    let (_, me, _, _) = my_identity(repositories).await?;
+    let mut project = repositories
+        .projects()
+        .find_by_id(&shared.project_id)
+        .await?
+        .ok_or_else(|| ServiceError::NotFound("Project not found".to_string()))?;
+    if project.owner_id != Some(me) || *new_owner == me {
+        return Err(ServiceError::ValidationError(
+            "Only the owner can hand the project over to another member".to_string(),
+        ));
+    }
+    let is_member = repositories
+        .project_members(&shared.project_id)
+        .await?
+        .iter()
+        .any(|member| member.user_id == *new_owner && !member.deleted);
+    if !is_member || !known_people(repositories, &me).await?.contains(new_owner) {
+        return Err(ServiceError::ValidationError(
+            "The new owner has to be a member of the project".to_string(),
+        ));
+    }
+    // 所有者でいるうちに自分をメンバーに足す（引き継いだ後は、自分ではメンバーを変えられない）
+    repositories
+        .set_project_member(&shared.project_id, &me, Some(MemberRole::Editor), &me)
+        .await?;
+    let now = Utc::now();
+    project.owner_id = Some(*new_owner);
+    project.updated_at = now;
+    project.updated_by = me;
+    repositories.projects().save(&project, &me, &now).await?;
+    sync_shared(repositories, shared).await?;
+    Ok(())
+}
+
+/// 自分の他の端末で参加し、この端末ではまだ共有フォルダを選んでいないプロジェクトの ID と名前
+pub async fn unlinked_projects<R>(
+    repositories: &R,
+    linked: &[SharedFolder],
+) -> Result<Vec<(ProjectId, String)>, ServiceError>
 where
     R: InfrastructureRepositoriesTrait + Send + Sync,
 {
     let (_, me) = primary_registration(repositories).await?;
+    let mut unlinked = Vec::new();
+    for (id, name) in folder_projects(repositories).await? {
+        if linked.iter().any(|shared| shared.project_id == id)
+            || owner_of(repositories, &id).await? == Some(me.id)
+            || has_left(repositories, &id, &me.id).await?
+        {
+            continue;
+        }
+        unlinked.push((id, name));
+    }
+    Ok(unlinked)
+}
+
+/// 自分の他の端末で参加したプロジェクトの共有フォルダを、この端末でも使う
+pub async fn link_shared_folder<R>(
+    repositories: &R,
+    project_id: &ProjectId,
+    folder: &Path,
+) -> Result<(), ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    let (device_id, _, _, _) = my_identity(repositories).await?;
+    if !repositories.folder_has_project(folder, &device_id, project_id)? {
+        return Err(ServiceError::ValidationError(
+            "The folder does not hold this project".to_string(),
+        ));
+    }
+    let shared = SharedFolder {
+        project_id: *project_id,
+        folder: folder.to_path_buf(),
+    };
+    sync_shared(repositories, &shared).await?;
+    Ok(())
+}
+
+/// `user` がメンバーだったが、退出したか外された
+async fn has_left<R>(
+    repositories: &R,
+    project_id: &ProjectId,
+    user: &UserId,
+) -> Result<bool, ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
     Ok(repositories
-        .projects()
-        .find_by_id(project_id)
+        .project_members(project_id)
         .await?
-        .map(|project| (project.name, project.owner_id == Some(me.id))))
+        .iter()
+        .any(|member| member.user_id == *user && member.deleted))
+}
+
+/// 共有プロジェクトの概要（まだ届いていなければ `None`）
+pub async fn project_summary<R>(
+    repositories: &R,
+    project_id: &ProjectId,
+) -> Result<Option<ProjectSummary>, ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    let (_, me) = primary_registration(repositories).await?;
+    let Some(project) = repositories.projects().find_by_id(project_id).await? else {
+        return Ok(None);
+    };
+    let is_owner = project.owner_id == Some(me.id);
+    Ok(Some(ProjectSummary {
+        name: project.name,
+        is_owner,
+        has_left: !is_owner && has_left(repositories, project_id, &me.id).await?,
+    }))
 }
 
 #[cfg(test)]

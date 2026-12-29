@@ -12,6 +12,26 @@ use crate::{
     SystemThemeWatcher,
 };
 
+/// Writes beside `path` first and renames over it, which is one step.
+fn replace_file(path: &Path, contents: &[u8]) -> std::io::Result<()> {
+    let name = path
+        .file_name()
+        .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
+    // Short and independent of the name, which may already be as long as allowed.
+    let mut hasher = std::hash::DefaultHasher::new();
+    std::hash::Hash::hash(name, &mut hasher);
+    let temp = path.with_file_name(format!(
+        ".flequit-{:016x}.tmp",
+        std::hash::Hasher::finish(&hasher)
+    ));
+    let written = std::fs::write(&temp, contents).and_then(|()| std::fs::rename(&temp, path));
+    if written.is_err() {
+        // Best effort: the reason the write failed is what matters.
+        let _ = std::fs::remove_file(&temp);
+    }
+    written
+}
+
 struct DesktopThemeWatcher {
     watcher: dark_light::Watcher,
 }
@@ -130,20 +150,20 @@ impl Platform for DesktopPlatform {
         match credential_entry(name)?.get_secret() {
             Ok(secret) => Ok(Some(secret)),
             Err(keyring::Error::NoEntry) => Ok(None),
-            Err(error) => Err(credential_error(error)),
+            Err(error) => Err(credential_error(&error)),
         }
     }
 
     fn write_secret(&self, name: &str, secret: &[u8]) -> PlatformResult<()> {
         credential_entry(name)?
             .set_secret(secret)
-            .map_err(credential_error)
+            .map_err(|error| credential_error(&error))
     }
 
     fn delete_secret(&self, name: &str) -> PlatformResult<()> {
         match credential_entry(name)?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(error) => Err(credential_error(error)),
+            Err(error) => Err(credential_error(&error)),
         }
     }
 
@@ -275,6 +295,20 @@ impl Platform for DesktopPlatform {
         })
     }
 
+    fn path_exists(&self, path: &Path) -> PlatformResult<bool> {
+        path.try_exists().map_err(|source| PlatformError::Io {
+            path: Some(path.to_path_buf()),
+            source,
+        })
+    }
+
+    fn replace_file(&self, path: &Path, contents: &[u8]) -> PlatformResult<()> {
+        replace_file(path, contents).map_err(|source| PlatformError::Io {
+            path: Some(path.to_path_buf()),
+            source,
+        })
+    }
+
     fn open_url(&self, url: &str) -> PlatformResult<()> {
         opener::open_browser(url).map_err(|e| PlatformError::Io {
             path: None,
@@ -308,10 +342,14 @@ impl From<DesktopPlatform> for Arc<dyn Platform> {
 const CREDENTIAL_SERVICE: &str = "com.varubogu.flequit";
 
 fn credential_entry(name: &str) -> PlatformResult<keyring::Entry> {
-    keyring::Entry::new(CREDENTIAL_SERVICE, name).map_err(credential_error)
+    // `Entry::new` only says that there is no store; the reason is kept here.
+    if let Err(error) = keyring::Entry::store_status() {
+        return Err(credential_error(error));
+    }
+    keyring::Entry::new(CREDENTIAL_SERVICE, name).map_err(|error| credential_error(&error))
 }
 
-fn credential_error(error: keyring::Error) -> PlatformError {
+fn credential_error(error: &keyring::Error) -> PlatformError {
     // The message names the store and the failure, never the secret.
     tracing::warn!(%error, "credential store request failed");
     PlatformError::CredentialStore(error.to_string())
@@ -319,8 +357,22 @@ fn credential_error(error: keyring::Error) -> PlatformError {
 
 #[cfg(test)]
 mod tests {
-    use super::system_theme;
+    use super::{replace_file, system_theme};
     use crate::SystemTheme;
+
+    #[test]
+    fn replacing_a_file_leaves_only_the_new_one() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("work.ics");
+        replace_file(&path, b"old").unwrap();
+        replace_file(&path, b"new").unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"new");
+        assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 1);
+
+        let missing = folder.path().join("gone").join("work.ics");
+        assert!(replace_file(&missing, b"new").is_err());
+        assert!(!folder.path().join("gone").exists());
+    }
 
     #[test]
     fn maps_every_detected_theme() {

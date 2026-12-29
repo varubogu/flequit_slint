@@ -16,14 +16,15 @@ use flequit_ui::bindings::BoardColumn;
 use flequit_ui::bindings::DueUnit;
 use flequit_ui::bindings::{
     AccountUserItem, AccountUserKind, Actions, AddTargetItem, AddTargetProjectItem, AncestorItem,
-    AppState, AppWindow, BookmarkedTagItem, CalendarBlock, CalendarChip, Capabilities, ColorOption,
-    DeviceKeyItem, DueButtonSetting, DueFilterItem, EditorKind, FailedSyncChangeItem,
-    FilterHighlight, FilterKind, FolderUserItem, GanttRow, GanttRowKind, GanttSpan, HabitCell,
-    HabitMark, HabitRow, Layout, MemberItem, MemberRequestItem, PendingDeviceItem, ProjectItem,
-    QuarantineItem, QueryEdit, RecurrenceEnd, RecurrenceMonthlyMode, RecurrencePresetSetting,
-    RecurrenceState, RecurrenceUnit, RecurrenceWeekOfMonth, ReminderItem, ReminderPresetSetting,
-    ReminderUnit, ScheduleDay, ScheduleEdge, ScheduleScale, SearchSuggestion, SearchSuggestionKind,
-    SettingsCategory, SettingsState, SharedProjectItem, SubTaskItem, SyncProjectItem, TagItem,
+    AppState, AppWindow, BookmarkedTagItem, CalendarBlock, CalendarChip, CalendarFeedItem,
+    CalendarFeedProblem, Capabilities, ColorOption, DeviceKeyItem, DueButtonSetting, DueFilterItem,
+    EditorKind, FailedSyncChangeItem, FilterHighlight, FilterKind, FolderUserItem, GanttRow,
+    GanttRowKind, GanttSpan, HabitCell, HabitMark, HabitRow, Layout, MemberItem, MemberRequestItem,
+    PendingDeviceItem, ProjectItem, QuarantineItem, QueryEdit, RecurrenceEnd,
+    RecurrenceMonthlyMode, RecurrencePresetSetting, RecurrenceState, RecurrenceUnit,
+    RecurrenceWeekOfMonth, ReminderItem, ReminderPresetSetting, ReminderUnit, ScheduleDay,
+    ScheduleEdge, ScheduleScale, SearchSuggestion, SearchSuggestionKind, SettingsCategory,
+    SettingsState, SharedProjectItem, StatusFilterItem, SubTaskItem, SyncProjectItem, TagItem,
     TagManagerStart, TaskItem, TaskListItem, TaskPriority, TaskSort, TaskStatus, TaskView, Theme,
     ThemeMode,
 };
@@ -483,6 +484,83 @@ fn modifier_clicks_combine_sidebar_items() {
             seen.borrow().last(),
             Some(&(FilterKind::Project, "p1".to_string(), expected)),
             "holding {key:?} while clicking"
+        );
+    }
+}
+
+/// Tab reaches every sidebar item, and Enter works as the click does,
+/// modifiers included.
+fn sidebar_items_work_from_the_keyboard() {
+    use slint::platform::{Key, WindowEvent};
+
+    let window = window_with_content();
+    resize(&window, 1200.0, 800.0);
+    let state = window.global::<AppState>();
+    state.set_status_filters(ModelRc::new(VecModel::from(vec![StatusFilterItem {
+        key: "open".into(),
+        count: 0,
+        highlight: FilterHighlight::None,
+    }])));
+    state.set_bookmarked_tags(ModelRc::new(VecModel::from(vec![bookmarked_tag_item(
+        "g1", "shopping",
+    )])));
+    let seen = record_filters(&window);
+    let toggled = Rc::new(RefCell::new(Vec::<String>::new()));
+    {
+        let toggled = Rc::clone(&toggled);
+        window
+            .global::<Actions>()
+            .on_toggle_project_expansion(move |id| toggled.borrow_mut().push(id.to_string()));
+    }
+
+    // A click leaves the focus on the item, so Tab continues from there.
+    click(&window, "Filter by tag shopping");
+    let tab = |times: usize| {
+        for _ in 0..times {
+            press_key(&window, Key::Tab.into());
+        }
+    };
+    let assert_filtered = |kind, key: &str| {
+        press_key(&window, Key::Return.into());
+        assert_eq!(
+            seen.borrow().last(),
+            Some(&(kind, key.to_string(), QueryEdit::Click))
+        );
+        seen.borrow_mut().clear();
+    };
+    assert_filtered(FilterKind::Tag, "shopping");
+    // Over the "New project" button to the chevron, a stop of its own.
+    tab(2);
+    press_key(&window, ' ');
+    assert_eq!(toggled.borrow().as_slice(), ["p1"]);
+    tab(1);
+    assert_filtered(FilterKind::Project, "p1");
+    // Over the project's edit and add buttons.
+    tab(3);
+    assert_filtered(FilterKind::TaskList, "l1");
+
+    click(&window, "Today");
+    assert_filtered(FilterKind::Due, "today");
+    tab(1);
+    assert_filtered(FilterKind::Status, "open");
+
+    for (modifier, expected) in [
+        (Key::Control, QueryEdit::ToggleAnd),
+        (Key::Alt, QueryEdit::ToggleOr),
+    ] {
+        let adapter = window.window();
+        adapter.dispatch_event(WindowEvent::KeyPressed {
+            text: modifier.into(),
+        });
+        press_key(&window, Key::Return.into());
+        adapter.dispatch_event(WindowEvent::KeyReleased {
+            text: modifier.into(),
+        });
+        settle();
+        assert_eq!(
+            seen.borrow().last(),
+            Some(&(FilterKind::Status, "open".to_string(), expected)),
+            "Enter with {modifier:?}"
         );
     }
 }
@@ -3517,6 +3595,59 @@ fn the_folder_sync_controls_reach_their_handlers() {
     assert!(!activate(&window, "Choose a sync folder"));
 }
 
+/// A calendar cannot be made from a search that cannot be read: the condition
+/// would be left out and tasks the user never chose exported.
+fn the_calendar_export_controls_reach_their_handlers() {
+    let window = window_with_content();
+    let calls = Rc::new(RefCell::new(Vec::<String>::new()));
+    {
+        let actions = window.global::<Actions>();
+        let seen = Rc::clone(&calls);
+        actions.on_add_calendar_feed(move |name| seen.borrow_mut().push(format!("add {name}")));
+        let seen = Rc::clone(&calls);
+        actions.on_use_search_for_calendar_feed(move |id| {
+            seen.borrow_mut().push(format!("search {id}"))
+        });
+        let seen = Rc::clone(&calls);
+        actions.on_remove_calendar_feed(move |id| seen.borrow_mut().push(format!("remove {id}")));
+    }
+    window
+        .global::<Capabilities>()
+        .set_arbitrary_file_path(true);
+    let settings = window.global::<SettingsState>();
+    settings.set_calendar_feeds(ModelRc::new(VecModel::from(vec![CalendarFeedItem {
+        id: "f1".into(),
+        name: "Work".into(),
+        query: "@Work".into(),
+        file: "/cloud/Work.ics".into(),
+        event_count: 3,
+        problem: CalendarFeedProblem::None,
+    }])));
+    settings.set_selected_category(SettingsCategory::DataSync);
+    settings.set_open(true);
+    settle();
+
+    scroll_settings_to(&window, "Stop exporting Work");
+    assert!(activate(&window, "Use the current search for Work"));
+    assert!(activate(&window, "Stop exporting Work"));
+
+    scroll_settings_to(&window, "Choose a folder and export");
+    activate(&window, "Choose a folder and export");
+    assert_eq!(calls.borrow().len(), 2, "a calendar needs a name");
+    set_value(&window, "Calendar name", "Home");
+    window
+        .global::<AppState>()
+        .set_search_unresolved("@Gone".into());
+    settle();
+    activate(&window, "Choose a folder and export");
+    assert_eq!(calls.borrow().len(), 2, "the search cannot be read");
+    window.global::<AppState>().set_search_unresolved("".into());
+    settle();
+    assert!(activate(&window, "Choose a folder and export"));
+
+    assert_eq!(*calls.borrow(), ["search f1", "remove f1", "add Home"]);
+}
+
 fn the_project_sharing_controls_reach_their_handlers() {
     let window = window_with_content();
     let calls = Rc::new(RefCell::new(Vec::<String>::new()));
@@ -3541,6 +3672,15 @@ fn the_project_sharing_controls_reach_their_handlers() {
         });
         let seen = Rc::clone(&calls);
         actions.on_stop_sharing(move |id| seen.borrow_mut().push(format!("stop {id}")));
+        let seen = Rc::clone(&calls);
+        actions.on_transfer_ownership(move |project, user| {
+            seen.borrow_mut()
+                .push(format!("hand over {project} {user}"))
+        });
+        let seen = Rc::clone(&calls);
+        actions.on_leave_project(move |id| seen.borrow_mut().push(format!("leave {id}")));
+        let seen = Rc::clone(&calls);
+        actions.on_link_shared_folder(move |id| seen.borrow_mut().push(format!("link {id}")));
     }
     let capabilities = window.global::<Capabilities>();
     capabilities.set_arbitrary_file_path(true);
@@ -3551,7 +3691,12 @@ fn the_project_sharing_controls_reach_their_handlers() {
         name: "Home".into(),
         manual: false,
     }])));
-    settings.set_shared_projects(ModelRc::new(VecModel::from(vec![SharedProjectItem {
+    settings.set_unlinked_projects(ModelRc::new(VecModel::from(vec![SyncProjectItem {
+        project_id: "p3".into(),
+        name: "Club".into(),
+        manual: false,
+    }])));
+    let own = SharedProjectItem {
         project_id: "p1".into(),
         name: "Work".into(),
         folder: "/cloud/Work".into(),
@@ -3577,7 +3722,21 @@ fn the_project_sharing_controls_reach_their_handlers() {
             display_name: "Carol".into(),
             fingerprint: "abcd 1234".into(),
         }])),
-    }])));
+        has_left: false,
+    };
+    let joined = |id: &str, name: &str, has_left| SharedProjectItem {
+        project_id: id.into(),
+        name: name.into(),
+        folder: "/cloud/Joined".into(),
+        received: true,
+        has_left,
+        ..Default::default()
+    };
+    settings.set_shared_projects(ModelRc::new(VecModel::from(vec![
+        own,
+        joined("p4", "Band", false),
+        joined("p5", "Trip", true),
+    ])));
     settings.set_selected_category(SettingsCategory::DataSync);
     settings.set_open(true);
     settle();
@@ -3591,6 +3750,33 @@ fn the_project_sharing_controls_reach_their_handlers() {
         !activate(&window, "Remove Me"),
         "the owner cannot be removed"
     );
+    // Handing over and leaving ask once more before they act.
+    assert!(!activate(&window, "Hand over to Bob"));
+    assert!(activate(&window, "Make Bob the owner"));
+    settle();
+    scroll_settings_to(&window, "Hand over to Bob");
+    assert!(activate(&window, "Cancel"));
+    settle();
+    assert!(!activate(&window, "Hand over to Bob"));
+    scroll_settings_to(&window, "Make Bob the owner");
+    assert!(activate(&window, "Make Bob the owner"));
+    settle();
+    scroll_settings_to(&window, "Hand over to Bob");
+    assert!(activate(&window, "Hand over to Bob"));
+    settle();
+
+    assert!(!activate(&window, "Leave Work"), "the owner cannot leave");
+    scroll_settings_to(&window, "Leave Band");
+    assert!(activate(&window, "Leave Band"));
+    settle();
+    scroll_settings_to(&window, "Leave now");
+    assert!(activate(&window, "Leave now"));
+    settle();
+    scroll_settings_to(&window, "Stop syncing Trip on this device");
+    assert!(!activate(&window, "Leave Trip"), "already left");
+    scroll_settings_to(&window, "Choose the shared folder of Club");
+    assert!(activate(&window, "Choose the shared folder of Club"));
+
     scroll_settings_to(&window, "Stop syncing Work on this device");
     assert!(activate(&window, "Stop syncing Work on this device"));
     scroll_settings_to(&window, "Share Home");
@@ -3607,6 +3793,9 @@ fn the_project_sharing_controls_reach_their_handlers() {
             "approve p1 u3 editor",
             "reject p1 u3",
             "remove p1 u2",
+            "hand over p1 u2",
+            "leave p4",
+            "link p3",
             "stop p1",
             "share p2",
             "join FLQ1-XYZ",
@@ -4082,6 +4271,7 @@ fn the_shell_responds_to_user_actions() {
     selecting_a_task_list_reaches_its_handler();
     a_due_filter_reaches_its_handler();
     modifier_clicks_combine_sidebar_items();
+    sidebar_items_work_from_the_keyboard();
     a_task_row_can_be_selected_and_completed();
     a_task_row_shows_its_tags();
     tag_management_is_available_without_pinned_tags();
@@ -4135,6 +4325,7 @@ fn the_shell_responds_to_user_actions() {
     the_signing_keys_reach_their_handlers();
     the_folder_sync_controls_reach_their_handlers();
     the_project_sharing_controls_reach_their_handlers();
+    the_calendar_export_controls_reach_their_handlers();
     the_data_sync_settings_reach_their_handlers();
     recurrence_presets_reach_their_handlers();
     the_font_picker_lists_what_the_platform_reported();

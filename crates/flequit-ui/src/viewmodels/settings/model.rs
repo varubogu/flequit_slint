@@ -255,6 +255,18 @@ fn default_reminder_presets() -> Vec<ReminderPreset> {
     ]
 }
 
+/// One search whose tasks are written to an `.ics` file
+/// (`docs/ja/develop/design/data/calendar-export.md`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CalendarFeed {
+    pub id: String,
+    pub name: String,
+    /// Internal query, in the same form as [`UserSettings::search_query`].
+    pub query: String,
+    /// The file written, as an absolute path.
+    pub file: String,
+}
+
 /// Preferences owned by the settings screen.
 ///
 /// This deliberately contains no `flequit-settings` types. The application
@@ -297,6 +309,8 @@ pub struct UserSettings {
     pub manual_sync_projects: Vec<String>,
     /// Shared folders of projects shared with other people, by project id.
     pub shared_project_folders: std::collections::BTreeMap<String, String>,
+    /// Searches written to `.ics` files for other calendar apps.
+    pub calendar_feeds: Vec<CalendarFeed>,
     /// How the task list shows its tasks, restored at startup.
     pub task_view: TaskView,
 }
@@ -343,6 +357,7 @@ impl Default for UserSettings {
             recent_add_targets: Vec::new(),
             manual_sync_projects: Vec::new(),
             shared_project_folders: Default::default(),
+            calendar_feeds: Vec::new(),
             task_view: TaskView::List,
         }
     }

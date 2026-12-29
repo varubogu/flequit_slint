@@ -28,7 +28,8 @@ export component DialogButton inherits Rectangle {
 
     Text {
         text: root.label;
-        color: root.primary ? Theme.text-on-accent
+        // A disabled primary button has no accent behind its label.
+        color: root.primary && root.enabled ? Theme.text-on-accent
             : root.destructive ? Theme.danger
             : Theme.text;
         font-size: Theme.font-size-base;

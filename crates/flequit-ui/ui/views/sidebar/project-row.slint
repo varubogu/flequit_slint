@@ -4,6 +4,7 @@ import { AppState } from "../../globals/app-state.slint";
 import { FilterHighlight, ProjectItem, QueryEdit } from "../../globals/types.slint";
 import { RowButton } from "../../components/row-button.slint";
 import { Icon, IconName } from "../../components/icon.slint";
+import { FocusRing } from "../../components/focus-ring.slint";
 import { FilterStyle, FilterTarget } from "../../components/filter-target.slint";
 
 // The header row of a project in the sidebar.
@@ -78,8 +79,23 @@ export component ProjectRow inherits Rectangle {
                 y: (parent.height - self.height) / 2;
             }
 
+            chevron-focus := FocusScope {
+                key-pressed(event) => {
+                    if (event.text == " " || event.text == "\n") {
+                        root.toggle-expansion();
+                        return accept;
+                    }
+                    reject
+                }
+            }
+
+            if chevron-focus.has-focus: FocusRing { }
+
             chevron-touch := TouchArea {
-                clicked => { root.toggle-expansion(); }
+                clicked => {
+                    chevron-focus.focus();
+                    root.toggle-expansion();
+                }
             }
             accessible-role: button;
             accessible-label: @tr("Sidebar" => "Expand {0}", root.project.name);
