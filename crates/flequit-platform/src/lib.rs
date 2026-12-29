@@ -34,6 +34,7 @@ pub mod logging;
 pub mod notification;
 pub mod paths;
 pub mod platform;
+pub mod runtime;
 pub mod theme;
 
 pub use capability::{Capabilities, Capability, FormFactor};
@@ -94,6 +95,12 @@ pub trait Platform: Send + Sync {
     fn delete_secret(&self, name: &str) -> PlatformResult<()> {
         let _ = name;
         Err(PlatformError::Unsupported("credential store"))
+    }
+
+    /// The IANA name of the system's timezone, such as `Asia/Tokyo`; `None`
+    /// when the system does not tell.
+    fn timezone_name(&self) -> Option<String> {
+        iana_time_zone::get_timezone().ok()
     }
 
     /// Font families installed on the system, sorted and deduplicated.
@@ -176,6 +183,15 @@ pub trait Platform: Send + Sync {
     fn replace_file(&self, path: &std::path::Path, contents: &[u8]) -> PlatformResult<()> {
         let _ = (path, contents);
         Err(PlatformError::Unsupported("arbitrary file paths"))
+    }
+
+    /// Puts `text` on the clipboard.
+    ///
+    /// Only where [`Capability::CopyButton`] is supported. Call it right after
+    /// a click; a browser refuses otherwise ([`PlatformError::PermissionDenied`]).
+    async fn copy_text(&self, text: &str) -> PlatformResult<()> {
+        let _ = text;
+        Err(PlatformError::Unsupported("copying text"))
     }
 
     /// Opens a URL in the default browser.

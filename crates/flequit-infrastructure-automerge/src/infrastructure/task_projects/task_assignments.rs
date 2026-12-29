@@ -313,7 +313,7 @@ impl ProjectRelationRepository<TaskAssignment, TaskId, UserId>
     }
 }
 
-fn to_task_assignment(relation: TaskAssignmentRelation) -> TaskAssignment {
+pub(crate) fn to_task_assignment(relation: TaskAssignmentRelation) -> TaskAssignment {
     TaskAssignment {
         task_id: TaskId::from(relation.task_id),
         user_id: UserId::from(relation.user_id),

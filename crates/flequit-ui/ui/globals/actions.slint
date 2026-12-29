@@ -180,6 +180,30 @@ export global Actions {
     callback approve-with-recovery(string /* recovery_code */);
     callback revoke-device-key(string /* key_id */);
     callback discard-quarantined();
+    // --- Sync server ---
+    // Lets the recovery key bring back what the server cannot read.
+    callback prepare-server-recovery(string /* recovery_code */);
+    // Lets the people who run the server read what is on it, after they asked.
+    callback let-server-read();
+    // Opens the server's login page in the browser and waits for it to come back.
+    callback connect-server(string /* url */);
+    callback cancel-server-login();
+    // Logs out. What is on the server and on this device stays. In a browser this
+    // leaves the page.
+    callback disconnect-server();
+    // Opens the page of the logged-in account in the browser.
+    callback open-server-account();
+    // Off deletes the project from the server, not from the devices.
+    callback set-project-on-server(string /* project_id */, bool /* on_server */);
+    // `code` is the one shown, so that a key swapped meanwhile is not approved.
+    callback approve-server-device(string /* request_id */, string /* code */);
+    callback reject-server-device(string /* request_id */);
+    // --- Use on the web ---
+    // Lets the server sign what the user changes in a browser.
+    callback turn-on-web-access();
+    // Takes that back and signs out every browser.
+    callback turn-off-web-access();
+    callback end-server-login(string /* id */);
     // --- Calendar export ---
     // Picks a folder and keeps the tasks the current search finds in an `.ics` file there.
     callback add-calendar-feed(string /* name */);
@@ -188,16 +212,30 @@ export global Actions {
     // Stops writing the file. The file itself stays.
     callback remove-calendar-feed(string /* id */);
 
+    // --- Calendar links ---
+    // Has the sync server hand out the tasks of the current search.
+    callback add-server-calendar(string /* name */);
+    callback use-search-for-server-calendar(string /* id */);
+    // Makes a new link; the old one stops working.
+    callback rotate-server-calendar(string /* id */, string /* name */);
+    callback remove-server-calendar(string /* id */);
+    callback dismiss-server-calendar-link();
+
     // --- Project sharing ---
     // Picks a shared folder for an own project and shows its invite code.
     callback share-project(string /* project_id */);
-    // Picks the shared folder handed over with an invite code and joins.
+    // Asks to join with an invite code. For a folder's code it first picks the
+    // shared folder that was handed over with it.
     callback join-shared-project(string /* invite_code */);
     callback dismiss-join-fingerprint();
+    // Only where `Capabilities.copy-button`.
+    callback copy-invite-code(string /* invite_code */);
     // Forgets the shared folder of a project on this device.
     callback stop-sharing(string /* project_id */);
     // Picks the shared folder of a project joined on another device of this user.
     callback link-shared-folder(string /* project_id */);
+    // Takes back a request made through the server.
+    callback withdraw-join(string /* project_id */);
     // Gives up the membership and forgets the shared folder. Not for the owner.
     callback leave-project(string /* project_id */);
     // Hands the project to another member; the former owner stays as an editor.
@@ -205,6 +243,10 @@ export global Actions {
     // `role` is "editor", "viewer" or "commenter".
     callback approve-member(string /* project_id */, string /* user_id */, string /* role */);
     callback reject-member(string /* project_id */, string /* user_id */);
+    // The same for requests made through the server. `fingerprint` is the one
+    // shown, so that keys swapped meanwhile are not approved.
+    callback approve-server-member(string /* project_id */, string /* user_id */, string /* fingerprint */, string /* role */);
+    callback reject-server-member(string /* project_id */, string /* user_id */, string /* fingerprint */);
     callback set-member-role(string /* project_id */, string /* user_id */, string /* role */);
     callback remove-member(string /* project_id */, string /* user_id */);
     // Re-reads the Automerge sync queue into the data sync settings.
@@ -260,5 +302,6 @@ export global Actions {
     callback update-font-color(string /* color */);
     callback update-background-color(string /* color */);
     callback dismiss-error();
+    // Only while `AppState.error-retryable`.
     callback retry-last-action();
 }

@@ -35,13 +35,14 @@ use flequit_model::types::id_types::{
     ProjectId, RecurrenceRuleId, TagId, TaskId, TaskListId, UserId,
 };
 use flequit_model::types::task_types::TaskStatus as DomainStatus;
+use flequit_platform::runtime::Handle;
 use flequit_platform::{
     Capability, LifecycleEvent, LifecycleObserver, NotificationId, NotificationRequest,
     PermissionState, Platform, PlatformError, SystemTheme,
 };
+use flequit_query::tasks::{live_tasks, tag_names_of};
 use flequit_types::errors::service_error::ServiceError;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
-use tokio::runtime::Handle;
 
 use crate::UiError;
 use crate::adapters::color::{PROJECT_COLORS, parse_hex};
@@ -73,9 +74,12 @@ mod deletion;
 mod folder_sync;
 mod habit;
 mod query;
+mod retry;
 mod schedule;
+mod server_calendar;
 mod sidebar;
 mod sync_diagnostics;
+mod web_access;
 use crate::viewmodels::tag_editor;
 use crate::viewmodels::tag_suggestion;
 use query::{publish_search, refresh_tasks};
@@ -231,6 +235,8 @@ struct SharedState {
     pending_deletion: Option<deletion::PendingDeletion>,
     /// Numbers deletions, so a timer can tell whether its own is still pending.
     deletion_token: u64,
+    /// What "Retry" on the error strip runs, while it is offered.
+    retry: retry::RetrySlot,
     /// The scales of the calendar and the Gantt chart, and the date they and
     /// the habits are shown around. Session state, like `task_sort`.
     schedule: schedule::ScheduleView,
@@ -247,6 +253,7 @@ struct Successor {
 }
 
 /// What a status change does to a repeating task's series.
+#[derive(Clone)]
 enum SeriesStep {
     /// Completing the task creates the next one.
     HandOver(Successor),
@@ -303,18 +310,7 @@ impl SharedState {
     /// take part only while they are shown in the sidebar.
     fn live_tasks(&self) -> impl Iterator<Item = (&ProjectTree, Option<&TaskListTree>, &TaskTree)> {
         self.live_projects()
-            .flat_map(|tree| {
-                let in_lists = tree
-                    .task_lists
-                    .iter()
-                    .filter(|list| !list.deleted && !list.is_archived)
-                    .flat_map(move |list| {
-                        list.tasks.iter().map(move |task| (tree, Some(list), task))
-                    });
-                let own = tree.tasks.iter().map(move |task| (tree, None, task));
-                in_lists.chain(own)
-            })
-            .filter(|(_, _, task)| !task.deleted && !task.is_archived)
+            .flat_map(|tree| live_tasks(tree).map(move |(list, task)| (tree, list, task)))
     }
 
     /// Every project shown in the sidebar.
@@ -333,10 +329,7 @@ impl SharedState {
 
     /// Resolves a task's tag ids to names, dropping ids the cache does not know.
     fn tag_names_of(&self, task: &TaskTree) -> Vec<&str> {
-        task.tag_ids
-            .iter()
-            .filter_map(|id| self.tag_names.get(id).map(String::as_str))
-            .collect()
+        tag_names_of(&self.tag_names, task)
     }
 
     /// The project that owns `list_id`.
@@ -546,6 +539,9 @@ where
         ui.set_self_update(caps.has(Capability::SelfUpdate));
         ui.set_font_enumeration(caps.has(Capability::FontEnumeration));
         ui.set_credential_store(caps.has(Capability::CredentialStore));
+        ui.set_browser_login(caps.has(Capability::BrowserLogin));
+        ui.set_server_storage(caps.has(Capability::ServerStorage));
+        ui.set_copy_button(caps.has(Capability::CopyButton));
     }
 
     /// Publishes the settings-backed due-date filter buttons.
@@ -631,6 +627,23 @@ where
         calendar_feed::bind(
             window,
             &self.state,
+            &self.platform,
+            &self.runtime,
+            self.settings.search_memory(window),
+            self.timezone,
+        );
+        server_calendar::bind(
+            window,
+            &self.state,
+            &self.repositories,
+            &self.platform,
+            &self.runtime,
+            self.settings.search_memory(window),
+            self.timezone,
+        );
+        web_access::bind(
+            window,
+            &self.repositories,
             &self.platform,
             &self.runtime,
             self.settings.search_memory(window),
@@ -790,30 +803,29 @@ where
                 }
                 let target = target.to_string();
 
-                let weak = weak.clone();
-                let state = Arc::clone(&state);
-                let repositories = Arc::clone(&repositories);
-                runtime.spawn(async move {
-                    let result = task_facades::create_task(
-                        repositories.as_ref(),
-                        &task.project_id,
-                        &task,
-                        &user_id,
-                    )
-                    .await;
-
-                    match result {
-                        Ok(_) => {
-                            query::note_task_added(&state, &target, task.id.as_str());
-                            reload_projects(&weak, &state, &repositories, timezone).await;
-                        }
-                        Err(error) => {
-                            let ui_error = UiError::from(error);
-                            tracing::error!(%ui_error, "failed to create task");
-                            report_error(&weak, ui_error.code());
-                        }
+                let operation = {
+                    let state = Arc::clone(&state);
+                    let repositories = Arc::clone(&repositories);
+                    move || async move {
+                        task_facades::create_task(
+                            repositories.as_ref(),
+                            &task.project_id,
+                            &task,
+                            &user_id,
+                        )
+                        .await?;
+                        query::note_task_added(&state, &target, task.id.as_str());
+                        Ok(())
                     }
-                });
+                };
+                runtime.spawn(write_and_reload(
+                    weak.clone(),
+                    Arc::clone(&state),
+                    Arc::clone(&repositories),
+                    timezone,
+                    None,
+                    operation,
+                ));
             });
         }
 
@@ -859,34 +871,33 @@ where
                     user_id,
                 );
 
-                let weak = weak.clone();
-                let state = Arc::clone(&state);
-                let repositories = Arc::clone(&repositories);
-                runtime.spawn(async move {
-                    let result = task_facades::create_task(
-                        repositories.as_ref(),
-                        &project_id,
-                        &subtask,
-                        &user_id,
-                    )
-                    .await;
-
-                    match result {
-                        Ok(_) => {
-                            state
-                                .lock()
-                                .expect("shared state poisoned")
-                                .task_ui
-                                .expand(&parent_id);
-                            reload_projects(&weak, &state, &repositories, timezone).await;
-                        }
-                        Err(error) => {
-                            let ui_error = UiError::from(error);
-                            tracing::error!(%ui_error, %parent_id, "failed to create subtask");
-                            report_error(&weak, ui_error.code());
-                        }
+                let operation = {
+                    let state = Arc::clone(&state);
+                    let repositories = Arc::clone(&repositories);
+                    move || async move {
+                        task_facades::create_task(
+                            repositories.as_ref(),
+                            &project_id,
+                            &subtask,
+                            &user_id,
+                        )
+                        .await?;
+                        state
+                            .lock()
+                            .expect("shared state poisoned")
+                            .task_ui
+                            .expand(&parent_id);
+                        Ok(())
                     }
-                });
+                };
+                runtime.spawn(write_and_reload(
+                    weak.clone(),
+                    Arc::clone(&state),
+                    Arc::clone(&repositories),
+                    timezone,
+                    None,
+                    operation,
+                ));
             });
         }
 
@@ -1659,46 +1670,46 @@ where
                 let associate = existing.is_none();
                 let existing_id = existing.map(|rule| rule.id);
 
-                let weak = weak.clone();
-                let state = Arc::clone(&state);
-                let repositories = Arc::clone(&repositories);
-                runtime.spawn(async move {
-                    let (result, code) = match rule {
-                        Some(rule) => (
-                            write_recurrence(
-                                repositories.as_ref(),
-                                &project_id,
-                                &parsed_task_id,
-                                rule,
-                                associate,
-                                &user_id,
-                            )
-                            .await,
-                            "recurrence.save-failed",
-                        ),
-                        None => (
-                            erase_recurrence(
-                                repositories.as_ref(),
-                                &project_id,
-                                &parsed_task_id,
-                                existing_id,
-                            )
-                            .await,
-                            "recurrence.delete-failed",
-                        ),
-                    };
+                let code = match rule {
+                    Some(_) => "recurrence.save-failed",
+                    None => "recurrence.delete-failed",
+                };
 
-                    match result {
-                        Ok(()) => {
-                            reload_projects(&weak, &state, &repositories, timezone).await;
-                        }
-                        Err(error) => {
-                            let ui_error = UiError::from(error);
-                            tracing::error!(%ui_error, %task_id, "failed to save the repeat schedule");
-                            report_error(&weak, code);
+                let operation = {
+                    let repositories = Arc::clone(&repositories);
+                    move || async move {
+                        match rule {
+                            Some(rule) => {
+                                write_recurrence(
+                                    repositories.as_ref(),
+                                    &project_id,
+                                    &parsed_task_id,
+                                    rule,
+                                    associate,
+                                    &user_id,
+                                )
+                                .await
+                            }
+                            None => {
+                                erase_recurrence(
+                                    repositories.as_ref(),
+                                    &project_id,
+                                    &parsed_task_id,
+                                    existing_id,
+                                )
+                                .await
+                            }
                         }
                     }
-                });
+                };
+                runtime.spawn(write_and_reload(
+                    weak.clone(),
+                    Arc::clone(&state),
+                    Arc::clone(&repositories),
+                    timezone,
+                    Some(code),
+                    operation,
+                ));
             });
         }
 
@@ -1712,11 +1723,12 @@ where
                 let task_id = task_id.to_string();
                 let found = {
                     let guard = state.lock().expect("shared state poisoned");
-                    guard
-                        .task_with_project(&task_id)
-                        .map(|(project, task)| {
-                            (project.id, task.recurrence_rule.as_ref().map(|rule| rule.id))
-                        })
+                    guard.task_with_project(&task_id).map(|(project, task)| {
+                        (
+                            project.id,
+                            task.recurrence_rule.as_ref().map(|rule| rule.id),
+                        )
+                    })
                 };
                 let Some((project_id, rule_id)) = found else {
                     tracing::warn!(%task_id, "cannot clear a repeat schedule: unknown task");
@@ -1727,29 +1739,26 @@ where
                     return;
                 };
 
-                let weak = weak.clone();
-                let state = Arc::clone(&state);
-                let repositories = Arc::clone(&repositories);
-                runtime.spawn(async move {
-                    let result = erase_recurrence(
-                        repositories.as_ref(),
-                        &project_id,
-                        &parsed_task_id,
-                        rule_id,
-                    )
-                    .await;
-
-                    match result {
-                        Ok(()) => {
-                            reload_projects(&weak, &state, &repositories, timezone).await;
-                        }
-                        Err(error) => {
-                            let ui_error = UiError::from(error);
-                            tracing::error!(%ui_error, %task_id, "failed to clear the repeat schedule");
-                            report_error(&weak, "recurrence.delete-failed");
-                        }
+                let operation = {
+                    let repositories = Arc::clone(&repositories);
+                    move || async move {
+                        erase_recurrence(
+                            repositories.as_ref(),
+                            &project_id,
+                            &parsed_task_id,
+                            rule_id,
+                        )
+                        .await
                     }
-                });
+                };
+                runtime.spawn(write_and_reload(
+                    weak.clone(),
+                    Arc::clone(&state),
+                    Arc::clone(&repositories),
+                    timezone,
+                    Some("recurrence.delete-failed"),
+                    operation,
+                ));
             });
         }
     }
@@ -1922,16 +1931,18 @@ where
                         reminders: Some(reminders),
                         ..Default::default()
                     };
-                    match task_facades::update_task(
-                        repositories.as_ref(),
-                        &project_id,
-                        &parsed_task_id,
-                        &patch,
-                        &user_id,
-                    )
-                    .await
-                    {
-                        Ok(_) => {
+                    let operation = {
+                        let weak = weak.clone();
+                        let repositories = Arc::clone(&repositories);
+                        move || async move {
+                            task_facades::update_task(
+                                repositories.as_ref(),
+                                &project_id,
+                                &parsed_task_id,
+                                &patch,
+                                &user_id,
+                            )
+                            .await?;
                             if let Err(error) =
                                 schedule_reminder(platform.as_ref(), &task_id, &title, reminder)
                                     .await
@@ -1939,14 +1950,18 @@ where
                                 tracing::error!(%error, %task_id, "failed to schedule reminder");
                                 report_error(&weak, "notification.schedule-failed");
                             }
-                            reload_projects(&weak, &state, &repositories, timezone).await;
+                            Ok(())
                         }
-                        Err(error) => {
-                            let ui_error = UiError::from(error);
-                            tracing::error!(%ui_error, %task_id, "failed to save reminder");
-                            report_error(&weak, "reminder.save-failed");
-                        }
-                    }
+                    };
+                    write_and_reload(
+                        weak,
+                        state,
+                        repositories,
+                        timezone,
+                        Some("reminder.save-failed"),
+                        operation,
+                    )
+                    .await;
                 });
             });
         }
@@ -1985,38 +2000,37 @@ where
                     return;
                 };
 
-                let weak = weak.clone();
-                let state = Arc::clone(&state);
-                let repositories = Arc::clone(&repositories);
-                let platform = Arc::clone(&platform);
-                runtime.spawn(async move {
-                    let patch = PartialTask {
-                        reminders: Some(reminders),
-                        ..Default::default()
-                    };
-                    match task_facades::update_task(
-                        repositories.as_ref(),
-                        &project_id,
-                        &parsed_task_id,
-                        &patch,
-                        &user_id,
-                    )
-                    .await
-                    {
-                        Ok(_) => {
-                            let id = NotificationId::scheduled(&task_id, &reminder);
-                            if let Err(error) = platform.cancel_notification(&id).await {
-                                tracing::warn!(%error, %task_id, "failed to cancel reminder");
-                            }
-                            reload_projects(&weak, &state, &repositories, timezone).await;
+                let patch = PartialTask {
+                    reminders: Some(reminders),
+                    ..Default::default()
+                };
+                let operation = {
+                    let repositories = Arc::clone(&repositories);
+                    let platform = Arc::clone(&platform);
+                    move || async move {
+                        task_facades::update_task(
+                            repositories.as_ref(),
+                            &project_id,
+                            &parsed_task_id,
+                            &patch,
+                            &user_id,
+                        )
+                        .await?;
+                        let id = NotificationId::scheduled(&task_id, &reminder);
+                        if let Err(error) = platform.cancel_notification(&id).await {
+                            tracing::warn!(%error, %task_id, "failed to cancel reminder");
                         }
-                        Err(error) => {
-                            let ui_error = UiError::from(error);
-                            tracing::error!(%ui_error, %task_id, "failed to remove reminder");
-                            report_error(&weak, "reminder.save-failed");
-                        }
+                        Ok(())
                     }
-                });
+                };
+                runtime.spawn(write_and_reload(
+                    weak.clone(),
+                    Arc::clone(&state),
+                    Arc::clone(&repositories),
+                    timezone,
+                    Some("reminder.save-failed"),
+                    operation,
+                ));
             });
         }
     }
@@ -2607,11 +2621,11 @@ where
 
         {
             let weak = window.as_weak();
+            let state = Arc::clone(&self.state);
             actions.on_dismiss_error(move || {
+                state.lock().expect("shared state poisoned").retry.take();
                 if let Some(window) = weak.upgrade() {
-                    window
-                        .global::<AppState>()
-                        .set_error_message(SharedString::default());
+                    clear_error(&window);
                 }
             });
         }
@@ -2623,17 +2637,27 @@ where
             let runtime = self.runtime.clone();
             let timezone = self.timezone;
             actions.on_retry_last_action(move || {
-                if let Some(window) = weak.upgrade() {
-                    let app_state = window.global::<AppState>();
-                    app_state.set_error_message(SharedString::default());
-                    app_state.set_loading(true);
+                let Some(window) = weak.upgrade() else { return };
+                clear_error(&window);
+                let offer = state.lock().expect("shared state poisoned").retry.take();
+                match offer {
+                    Some(retry::Offer::Write(again)) => again(&retry::Context {
+                        weak: &weak,
+                        state: &state,
+                        runtime: &runtime,
+                        timezone,
+                    }),
+                    Some(retry::Offer::Reload) => {
+                        window.global::<AppState>().set_loading(true);
+                        let weak = weak.clone();
+                        let state = Arc::clone(&state);
+                        let repositories = Arc::clone(&repositories);
+                        runtime.spawn(async move {
+                            reload_projects(&weak, &state, &repositories, timezone).await;
+                        });
+                    }
+                    None => {}
                 }
-                let weak = weak.clone();
-                let state = Arc::clone(&state);
-                let repositories = Arc::clone(&repositories);
-                runtime.spawn(async move {
-                    reload_projects(&weak, &state, &repositories, timezone).await;
-                });
             });
         }
 
@@ -2739,6 +2763,9 @@ where
 
         let thread = match thread {
             Ok(thread) => thread,
+            // A browser has no threads; its colour scheme arrives as an event of
+            // the window.
+            Err(error) if error.kind() == std::io::ErrorKind::Unsupported => return,
             Err(error) => {
                 tracing::warn!(%error, "failed to start system theme monitor");
                 return;
@@ -2788,6 +2815,22 @@ where
     /// and the task must not survive the session it was deleted in.
     pub fn flush_pending_deletion(&self) -> impl Future<Output = ()> + Send + 'static {
         deletion::flush(&self.state, &self.repositories, &self.platform)
+    }
+
+    /// Deletes the task whose deletion is still offering undo, and withdraws the
+    /// offer. Returns whether there was one, before the deletion is through.
+    ///
+    /// For a page that may be closed any moment, where nothing runs afterwards.
+    pub fn settle_pending_deletion(&self, window: &AppWindow) -> bool {
+        let is_pending = self
+            .state
+            .lock()
+            .expect("shared state poisoned")
+            .pending_deletion
+            .is_some();
+        window.global::<AppState>().set_undo_delete_visible(false);
+        self.runtime.spawn(self.flush_pending_deletion());
+        is_pending
     }
 
     /// Loads projects and tasks, then publishes them to the UI.
@@ -2877,7 +2920,16 @@ where
     }
 }
 
-fn apply_system_theme(window: &AppWindow, theme: SystemTheme) {
+/// Shows whether the server that keeps the data can be reached, and whether
+/// changes are still on their way to it.
+pub fn show_connection(window: &AppWindow, is_connected: bool, has_unsent: bool) {
+    let state = window.global::<AppState>();
+    state.set_server_connected(is_connected);
+    state.set_has_unsent_changes(has_unsent);
+}
+
+/// Publishes the colour scheme the system asks for.
+pub fn apply_system_theme(window: &AppWindow, theme: SystemTheme) {
     match theme {
         SystemTheme::Light => window.global::<Theme>().set_system_dark(false),
         SystemTheme::Dark => window.global::<Theme>().set_system_dark(true),
@@ -3115,8 +3167,12 @@ where
                 refresh_tags(&window, &state);
             }
             Err(code) => {
-                let message = window.global::<I18n>().invoke_error_message(code.into());
-                app_state.set_error_message(message);
+                state
+                    .lock()
+                    .expect("shared state poisoned")
+                    .retry
+                    .offer_reload();
+                show_error(&window, code, true);
             }
         }
     });
@@ -3386,32 +3442,102 @@ fn spawn_reloading<R, Operation, OperationFuture>(
     operation: Operation,
 ) where
     R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
-    Operation: FnOnce() -> OperationFuture + Send + 'static,
+    Operation: FnOnce() -> OperationFuture + Clone + Send + 'static,
     OperationFuture: Future<Output = Result<(), ServiceError>> + Send + 'static,
 {
     let Some(window) = weak.upgrade() else {
         return;
     };
-    let app_state = window.global::<AppState>();
-    app_state.set_error_message(SharedString::default());
-    app_state.set_loading(true);
+    clear_error(&window);
+    window.global::<AppState>().set_loading(true);
     drop(window);
 
-    let weak = weak.clone();
-    let state = Arc::clone(state);
-    let repositories = Arc::clone(repositories);
-    runtime.spawn(async move {
-        match operation().await {
-            Ok(()) => {
-                reload_projects(&weak, &state, &repositories, timezone).await;
-            }
-            Err(error) => {
-                let ui_error = UiError::from(error);
-                tracing::error!(%ui_error, "failed to update the project tree");
-                report_error(&weak, ui_error.code());
-            }
-        }
+    runtime.spawn(write_and_reload(
+        weak.clone(),
+        Arc::clone(state),
+        Arc::clone(repositories),
+        timezone,
+        None,
+        operation,
+    ));
+}
+
+/// Runs a write, then reloads. A failure offers to run it again; it shows as
+/// `code`, or as what went wrong if that is `None`.
+async fn write_and_reload<R, Operation, OperationFuture>(
+    weak: Weak<AppWindow>,
+    state: Arc<Mutex<SharedState>>,
+    repositories: Arc<R>,
+    timezone: DisplayTimezone,
+    code: Option<&'static str>,
+    operation: Operation,
+) where
+    R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
+    Operation: FnOnce() -> OperationFuture + Clone + Send + 'static,
+    OperationFuture: Future<Output = Result<(), ServiceError>> + Send + 'static,
+{
+    let ticket = retry::begin(&weak, &state);
+    let again = operation.clone();
+    let Err(error) = operation().await else {
+        reload_projects(&weak, &state, &repositories, timezone).await;
+        return;
+    };
+    let ui_error = UiError::from(error);
+    tracing::error!(%ui_error, "failed to save a change");
+    let shown = code.unwrap_or(ui_error.code());
+    retry::report_failed_write(&weak, &state, ticket, &ui_error, shown, move |context| {
+        write_again(context, &repositories, code, again);
     });
+}
+
+/// What [`write_and_reload`] offers: the same write, with the window waiting.
+///
+/// What the failed attempt showed ahead of time is gone, so nothing but the
+/// reload can show the result.
+fn write_again<R, Operation, OperationFuture>(
+    context: &retry::Context,
+    repositories: &Arc<R>,
+    code: Option<&'static str>,
+    operation: Operation,
+) where
+    R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
+    Operation: FnOnce() -> OperationFuture + Clone + Send + 'static,
+    OperationFuture: Future<Output = Result<(), ServiceError>> + Send + 'static,
+{
+    if let Some(window) = context.weak.upgrade() {
+        window.global::<AppState>().set_loading(true);
+    }
+    context.runtime.spawn(write_and_reload(
+        context.weak.clone(),
+        Arc::clone(context.state),
+        Arc::clone(repositories),
+        context.timezone,
+        code,
+        operation,
+    ));
+}
+
+/// Saves patches one after the other, up to the first that fails.
+async fn update_tasks<R>(
+    repositories: Arc<R>,
+    project_id: ProjectId,
+    updates: Vec<(TaskId, PartialTask)>,
+    user_id: UserId,
+) -> Result<(), ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    for (task_id, patch) in updates {
+        task_facades::update_task(
+            repositories.as_ref(),
+            &project_id,
+            &task_id,
+            &patch,
+            &user_id,
+        )
+        .await?;
+    }
+    Ok(())
 }
 
 /// How the user's dates are rendered right now.
@@ -3586,7 +3712,7 @@ fn spawn_debounced_task_patch<R>(
     let debouncer = Arc::clone(debouncer);
     let task_runtime = runtime.clone();
     runtime.spawn(async move {
-        tokio::time::sleep(TEXT_SAVE_DEBOUNCE).await;
+        flequit_platform::runtime::sleep(TEXT_SAVE_DEBOUNCE).await;
         let Some(snapshot) = debouncer.take_if_latest(&task_id, revision) else {
             return;
         };
@@ -3639,6 +3765,7 @@ fn spawn_task_patch<R>(
     );
     schedule::refresh_later(weak, state);
 
+    let ticket = retry::begin(weak, state);
     let weak = weak.clone();
     let state = Arc::clone(state);
     let repositories = Arc::clone(repositories);
@@ -3660,7 +3787,15 @@ fn spawn_task_patch<R>(
                 schedule::refresh_later(&weak, &state);
             }
             rollback_task_row(&weak, snapshot);
-            report_error(&weak, ui_error.code());
+            let code = ui_error.code();
+            retry::report_failed_write(&weak, &state, ticket, &ui_error, code, move |context| {
+                write_again(context, &repositories, None, {
+                    let repositories = Arc::clone(&repositories);
+                    move || {
+                        update_tasks(repositories, project_id, vec![(parsed_id, patch)], user_id)
+                    }
+                });
+            });
         }
     });
 }
@@ -3822,6 +3957,7 @@ fn spawn_completion_patch<R>(
         return;
     };
 
+    let ticket = retry::begin(weak, state);
     let weak = weak.clone();
     let state = Arc::clone(state);
     let repositories = Arc::clone(repositories);
@@ -3838,11 +3974,25 @@ fn spawn_completion_patch<R>(
         if let Err(error) = result {
             let ui_error = UiError::from(error);
             tracing::error!(%ui_error, %task_id, "failed to update task");
-            rollback_task_row(&weak, snapshot);
+            rollback_task_row(&weak, snapshot.clone());
             // The habit view ticks the day ahead of the save; redrawing it
             // from the cached tree takes that back.
             schedule::refresh_later(&weak, &state);
-            report_error(&weak, ui_error.code());
+            let code = ui_error.code();
+            retry::report_failed_write(&weak, &state, ticket, &ui_error, code, move |context| {
+                spawn_completion_patch(
+                    context.weak,
+                    context.state,
+                    &repositories,
+                    &platform,
+                    context.runtime,
+                    context.timezone,
+                    task_id,
+                    patch,
+                    snapshot,
+                    Some(step),
+                );
+            });
             return;
         }
 
@@ -4011,27 +4161,25 @@ fn spawn_order_updates<R>(
         return;
     };
 
+    let ticket = retry::begin(weak, state);
     let weak = weak.clone();
     let state = Arc::clone(state);
     let repositories = Arc::clone(repositories);
     runtime.spawn(async move {
-        for (task_id, patch) in updates {
-            let result = task_facades::update_task(
-                repositories.as_ref(),
-                &project_id,
-                &task_id,
-                &patch,
-                &user_id,
-            )
-            .await;
-
-            if let Err(error) = result {
-                let ui_error = UiError::from(error);
-                tracing::error!(%ui_error, %task_id, "failed to save the task order");
-                report_error(&weak, ui_error.code());
-                reload_projects(&weak, &state, &repositories, timezone).await;
-                return;
-            }
+        let save = {
+            let repositories = Arc::clone(&repositories);
+            move || update_tasks(repositories, project_id, updates, user_id)
+        };
+        let again = save.clone();
+        if let Err(error) = save().await {
+            let ui_error = UiError::from(error);
+            tracing::error!(%ui_error, "failed to save the task order");
+            let code = ui_error.code();
+            let storage = Arc::clone(&repositories);
+            retry::report_failed_write(&weak, &state, ticket, &ui_error, code, move |context| {
+                write_again(context, &storage, None, again);
+            });
+            reload_projects(&weak, &state, &repositories, timezone).await;
         }
     });
 }
@@ -4091,6 +4239,7 @@ fn toggle_subtask_in_pane<R>(
     };
 
     let weak = window.as_weak();
+    let ticket = retry::begin(&weak, state);
     let state = Arc::clone(state);
     let repositories = Arc::clone(repositories);
     runtime.spawn(async move {
@@ -4105,7 +4254,16 @@ fn toggle_subtask_in_pane<R>(
         if let Err(error) = result {
             let ui_error = UiError::from(error);
             tracing::error!(%ui_error, %parsed_id, "failed to update subtask");
-            report_error(&weak, ui_error.code());
+            let code = ui_error.code();
+            let storage = Arc::clone(&repositories);
+            retry::report_failed_write(&weak, &state, ticket, &ui_error, code, move |context| {
+                write_again(context, &storage, None, {
+                    let repositories = Arc::clone(&storage);
+                    move || {
+                        update_tasks(repositories, project_id, vec![(parsed_id, patch)], user_id)
+                    }
+                });
+            });
         }
         reload_projects(&weak, &state, &repositories, timezone).await;
     });
@@ -4198,17 +4356,29 @@ fn rollback_task_row(weak: &Weak<AppWindow>, snapshot: TaskRowSnapshot) {
     }
 }
 
-/// Shows an error, resolving the message through the translation catalogue.
+/// Shows an error that trying again would not help with, or that the user can
+/// act on where they are.
 fn report_error(weak: &Weak<AppWindow>, code: &'static str) {
-    let posted = weak.upgrade_in_event_loop(move |window| {
-        let message = window.global::<I18n>().invoke_error_message(code.into());
-        let app_state = window.global::<AppState>();
-        app_state.set_loading(false);
-        app_state.set_error_message(message);
-    });
+    let posted = weak.upgrade_in_event_loop(move |window| show_error(&window, code, false));
     if let Err(error) = posted {
         tracing::error!(%error, code, "could not deliver an error to the UI thread");
     }
+}
+
+/// Puts an error on the strip, resolving the message through the translation
+/// catalogue. `is_retryable` says whether a [`retry::Offer`] stands.
+fn show_error(window: &AppWindow, code: &'static str, is_retryable: bool) {
+    let message = window.global::<I18n>().invoke_error_message(code.into());
+    let app_state = window.global::<AppState>();
+    app_state.set_loading(false);
+    app_state.set_error_retryable(is_retryable);
+    app_state.set_error_message(message);
+}
+
+fn clear_error(window: &AppWindow) {
+    let app_state = window.global::<AppState>();
+    app_state.set_error_message(SharedString::default());
+    app_state.set_error_retryable(false);
 }
 
 /// Reads the current UI row and its visible index for a task.

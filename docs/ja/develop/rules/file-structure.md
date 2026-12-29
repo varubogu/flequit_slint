@@ -20,6 +20,7 @@
 │   │       ├── error.rs
 │   │       └── platform/            # desktop / android / ios（cfg はここだけ）
 │   ├── flequit-model/               # ドメインモデル構造体
+│   ├── flequit-query/               # 検索・繰り返し・予定表の純粋な計算（アプリと同期サーバの共通部分）
 │   ├── flequit-repository/          # Repository トレイト（契約）
 │   │   ├── src/repositories/
 │   │   └── tests/
@@ -44,9 +45,16 @@
 │   │   │   ├── infrastructure/      # DocumentManager、FileStorage、.deleted/ 管理
 │   │   │   └── core_ports_impls.rs
 │   │   └── tests/
+│   ├── flequit-infrastructure-remote/ # 同期サーバの HTTP クライアントとブラウザでのログイン
 │   ├── flequit-infrastructure/      # 複数インフラを合成する統合 Facade
 │   ├── flequit-settings/            # 設定ファイルの読み書き
 │   │   └── tests/
+│   ├── flequit-sync/                # アプリと同期サーバの共通部分（荷、アクセスの一覧、封）
+│   ├── flequit-server/              # 同期サーバ
+│   │   ├── src/store/               # 保存と読み書きの判定（SQLite / PostgreSQL）
+│   │   ├── src/http/                # API、ログインとアカウントの画面
+│   │   └── tests/{store,http,content}/  # 両方のデータベースで走る同じテスト
+│   ├── flequit-sync-tests/          # サーバを挟んだ 2 台の同期と 3 人の共有のテスト
 │   ├── flequit-testing/             # テスト用ヘルパ（データビルダー）
 │   ├── flequit-ui/                  # Slint UI + ViewModel
 │   │   ├── build.rs                 # slint-build（コンパイル + 翻訳バンドル）
@@ -75,9 +83,12 @@
 │   │   │       └── project_editor.rs, tag_editor.rs
 │   │   └── tests/
 │   │       └── interaction.rs       # 操作の結合テスト（UI シェル）
-│   ├── flequit-web/                 # wasm32 向け UI プレビュー（永続化なし）
-│   │   ├── build.rs                 # .po を flequit-web ドメインへステージング
-│   │   └── src/lib.rs
+│   ├── flequit-web/                 # ブラウザの入口（wasm32）
+│   │   └── src/
+│   │       ├── browser.rs           # JavaScript から呼ぶ関数（feature `wasm`）
+│   │       └── page.rs              # 画面と、サーバとのつながりの表示
+│   ├── flequit-infrastructure-web/  # ブラウザの保存（メモリと同期サーバへの要求）
+│   ├── flequit-web-api/             # ブラウザと同期サーバの間の型
 │   └── flequit-app/                 # 実行バイナリ
 │       └── src/
 │           ├── main.rs              # デスクトップのエントリポイント
@@ -93,7 +104,9 @@
 │   └── ios/                         # XcodeGen 設定・Info.plist
 ├── web/                             # wasm の配信ディレクトリ（index.html + pkg/）
 ├── scripts/
-│   ├── check-crate-deps.sh          # 依存方向・cfg 隔離の検証
+│   ├── check-crate-deps.sh          # 依存方向・cfg 隔離・依存ツリーが 1 つであることの検証
+│   ├── test-server-postgres.sh      # 同期サーバのテスト（PostgreSQL 込み）
+│   ├── test-server-browser.cjs      # 同期サーバのログインを本物のブラウザで確かめる
 │   ├── test-prepare.sh              # テスト用 SQLite DB / ディレクトリ準備
 │   └── sync-agent-skills.sh         # エージェント設定の同期
 ├── plans/                           # 移植計画・設計判断の記録

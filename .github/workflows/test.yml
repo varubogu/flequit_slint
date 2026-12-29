@@ -30,11 +30,37 @@ jobs:
         shell: bash
         run: ./scripts/test-prepare.sh
 
+      # Compiling flequit-ui takes about 8 GB, and once more as much for its unit
+      # tests. A runner has 16 GB, so the first is done before the second starts.
+      - name: Build all but the UI's own tests
+        run: cargo test -j 4 --workspace --exclude flequit-ui --no-run
+
       # -j 4 is mandatory: it bounds SQLite fixture contention and memory use.
       - name: Run tests
-        run: cargo test -j 4 --workspace --exclude flequit-web
+        run: cargo test -j 4 --workspace
 
-      # Compiles the whole UI once more. Together with flequit-ui and the tests
-      # of both, that takes more memory than a runner has.
-      - name: Run the browser demo's tests
-        run: cargo test -j 4 -p flequit-web
+  # The same storage tests as above, on both databases. `cargo test --workspace`
+  # skips the PostgreSQL half, because the feature is off by default.
+  server:
+    name: Sync server (PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      FLEQUIT_TEST_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy -p flequit-server --all-targets --features postgres -- -D warnings
+      - run: ./scripts/test-server-postgres.sh

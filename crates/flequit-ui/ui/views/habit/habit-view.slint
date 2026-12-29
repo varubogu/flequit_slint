@@ -254,6 +254,7 @@ export component HabitView inherits Rectangle {
         }
 
         ListView {
+            mouse-drag-pan-enabled: Layout.touch-input;
             vertical-stretch: 1;
 
             for habit in AppState.habit-rows: HabitLine {

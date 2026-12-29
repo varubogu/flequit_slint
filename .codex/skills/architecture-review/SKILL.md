@@ -14,16 +14,24 @@ Expected order:
 ```
 flequit-types
   ├→ flequit-platform                     (leaf; depends on flequit-types only)
-  └→ flequit-model → flequit-repository → flequit-core
+  └→ flequit-model → flequit-query → flequit-repository → flequit-core
        → flequit-infrastructure-* → flequit-infrastructure
          → flequit-ui → flequit-app
 ```
 
 Checks:
 
-- `flequit-ui` must not depend on `flequit-infrastructure-sqlite`,
-  `flequit-infrastructure-automerge`, or `flequit-repository`.
+- `flequit-ui` must not depend on `flequit-infrastructure`, `flequit-infrastructure-*`,
+  or `flequit-repository`.
+- `flequit-ui` and `flequit-core` must not use the Tokio runtime or timers
+  directly; `flequit_platform::runtime` works in the browser too.
 - `flequit-core` must not depend on any infrastructure crate.
+- `flequit-web-api` (types shared by the browser and the server) depends only on
+  `flequit-model`.
+- `flequit-infrastructure-web` (the browser's storage) uses no database, Automerge or
+  other `flequit-infrastructure*`; core, UI and the app never depend on it.
+- `flequit-web` (the browser's entry point) only joins `flequit-ui` and
+  `flequit-infrastructure-web`; it calls no core facade.
 - No crate depends on something later in the chain.
 - Run `./scripts/check-crate-deps.sh` and `cargo tree -p <crate>` to confirm.
 
@@ -55,7 +63,7 @@ Checks:
 
 - No blocking I/O on the UI thread.
 - Background→UI updates go through `slint::Weak::upgrade_in_event_loop()`.
-- Closures passed to `tokio::spawn` capture `Weak`, not strong references.
+- Closures passed to `Handle::spawn` capture `Weak`, not strong references.
 - No Tokio runtime construction outside `flequit-app`.
 - No save-on-exit logic (mobile processes are killed without notice).
 

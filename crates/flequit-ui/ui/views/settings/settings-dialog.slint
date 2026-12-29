@@ -14,9 +14,28 @@ import { DateTimeSettings } from "datetime-settings.slint";
 import { SettingsCategories } from "settings-categories.slint";
 import { FocusSentinel } from "../../components/focus-sentinel.slint";
 
+// Keeps its content where it is on the screen when the dialog is pushed down.
+//
+// Otherwise the control just used would slide out of view, and Slint drops the
+// focus of a control that is out of view: no key would reach the window, not
+// even the Escape that dismisses the error which pushed the dialog down.
+component SettingsScroll inherits ScrollView {
+    mouse-drag-pan-enabled: Layout.touch-input;
+    in property <length> pushed-down;
+    private property <length> settled-at: 0px;
+
+    init => { root.settled-at = root.pushed-down; }
+    changed pushed-down => {
+        self.viewport-y = min(0px, self.viewport-y - (root.pushed-down - root.settled-at));
+        root.settled-at = root.pushed-down;
+    }
+}
+
 component SelectedSettings inherits Rectangle {
+    in property <length> pushed-down;
     background: Theme.background;
-    ScrollView {
+    SettingsScroll {
+        pushed-down: root.pushed-down;
         if SettingsState.selected-category == SettingsCategory.basic: BasicSettings { }
         if SettingsState.selected-category == SettingsCategory.date-time: DateTimeSettings { }
         if SettingsState.selected-category == SettingsCategory.appearance: AppearanceSettings { }
@@ -25,7 +44,7 @@ component SelectedSettings inherits Rectangle {
     }
 }
 
-component AllSettings inherits ScrollView {
+component AllSettings inherits SettingsScroll {
     in property <SettingsCategory> category: SettingsState.selected-category;
 
     changed category => {
@@ -52,6 +71,8 @@ component AllSettings inherits ScrollView {
 }
 
 export component SettingsDialog inherits Rectangle {
+    // How far something above the dialog has moved it from the top.
+    in property <length> pushed-down;
     background: #00000080;
     TouchArea { }
 
@@ -126,13 +147,18 @@ export component SettingsDialog inherits Rectangle {
             Rectangle { height: 1px; background: Theme.border; }
 
             if Layout.is-compact && !SettingsState.compact-detail-open: SettingsCategories { }
-            if Layout.is-compact && SettingsState.compact-detail-open: SelectedSettings { }
+            if Layout.is-compact && SettingsState.compact-detail-open: SelectedSettings {
+                pushed-down: root.pushed-down;
+            }
 
             if !Layout.is-compact: HorizontalLayout {
                 spacing: 0px;
                 SettingsCategories { width: Layout.sidebar-overlay-width; }
                 Rectangle { width: 1px; background: Theme.border; }
-                AllSettings { horizontal-stretch: 1; }
+                AllSettings {
+                    horizontal-stretch: 1;
+                    pushed-down: root.pushed-down;
+                }
             }
         }
 

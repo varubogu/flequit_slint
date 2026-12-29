@@ -17,9 +17,19 @@ Targets: desktop, then Android / iOS, plus Web (UI only; stores nothing in the b
 Checked by `./scripts/check-crate-deps.sh`:
 
 - Crate dependency direction:
-  `flequit-types → flequit-model → flequit-repository → flequit-core →
+  `flequit-types → flequit-model → flequit-query → flequit-repository → flequit-core →
   flequit-infrastructure-* → flequit-infrastructure → flequit-ui → flequit-app`
-  (`flequit-platform` depends only on `flequit-types`; `flequit-web` only on `slint`)
+  (`flequit-platform` depends only on `flequit-types`; `flequit-web`, the browser's entry point, only on
+  `flequit-ui`, `flequit-infrastructure-web`, `flequit-model` and `flequit-platform`)
+- `flequit-sync` (shared by app and sync server) sits on `flequit-infrastructure-automerge`;
+  `flequit-server` and `flequit-infrastructure-remote` sit on `flequit-sync`. None touches UI, core or app storage, and the
+  app never depends on `flequit-server`.
+- `flequit-query` (search, recurrence, calendar; shared by app and sync server) is pure: no Slint, Tokio or database.
+- `flequit-web-api` (types shared by the browser and the sync server) depends only on `flequit-model`.
+- `flequit-infrastructure-web` (the browser's storage: memory plus requests to the sync server) sits on `flequit-core` and
+  `flequit-web-api`; no database, Automerge or other `flequit-infrastructure*`. Core, UI and the app never depend on it.
+- `flequit-ui`, `flequit-core` and `flequit-repository` also build for the browser: no database, no
+  `flequit-infrastructure*`, no Tokio runtime or timers (use `flequit_platform::runtime`; `tokio::sync` is fine).
 - `#[cfg(target_os / target_arch)]` lives **only inside `flequit-platform`**.
   Platform entry points select by Cargo feature instead.
 

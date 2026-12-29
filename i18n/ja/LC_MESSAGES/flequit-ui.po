@@ -2005,10 +2005,6 @@ msgid "Showing the oldest {0} of {1}."
 msgstr "{1} 件のうち古い {0} 件を表示しています。"
 
 msgctxt "Settings"
-msgid "Data sync Sync history Failed changes Retry Diagnostics Calendar export"
-msgstr "データ同期 同期履歴 失敗した変更 再試行 診断 カレンダー 書き出し"
-
-msgctxt "Settings"
 msgid "Sync history status and failed changes"
 msgstr "同期履歴の状態と失敗した変更"
 
@@ -2689,13 +2685,13 @@ msgstr "復旧鍵で承認"
 
 #: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
-msgid "Devices waiting for approval"
-msgstr "承認待ちの端末"
+msgid "Waiting for your approval"
+msgstr "承認待ち"
 
 #: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
-msgid "Approve only if the code matches the one on the new device."
-msgstr "新しい端末と同じコードのときだけ承認してください。"
+msgid "Approve only what you logged in yourself, if it shows the same code."
+msgstr "自分でログインしたもので、同じコードが出ているときだけ承認してください。"
 
 #: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
@@ -2857,18 +2853,6 @@ msgstr "他の人との共有"
 
 #: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
-msgid ""
-"Each shared project uses its own folder, separate from your sync folder. The "
-"people you invite need the folder and an invite code."
-msgstr "共有するプロジェクトごとに、同期フォルダとは別のフォルダを使います。招待する人には、そのフォルダと招待コードが必要です。"
-
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
-msgctxt "Settings"
-msgid "Share a project"
-msgstr "プロジェクトを共有する"
-
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
-msgctxt "Settings"
 msgid "Share {0}"
 msgstr "{0} を共有する"
 
@@ -2881,11 +2865,6 @@ msgstr "共有されたプロジェクトに参加する"
 msgctxt "Settings"
 msgid "Invite code to join a project"
 msgstr "プロジェクトに参加するための招待コード"
-
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
-msgctxt "Settings"
-msgid "Choose the shared folder and join"
-msgstr "共有フォルダを選んで参加"
 
 #: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
@@ -2988,3 +2967,594 @@ msgstr "カレンダーの名前"
 msgctxt "Settings"
 msgid "Choose a folder and export"
 msgstr "フォルダを選んで書き出す"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "No calendar app has fetched it yet"
+msgstr "まだどのカレンダーアプリも取りに来ていません"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Last fetched: {0}"
+msgstr "最後に取りに来た日時: {0}"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Not handed out: the search names something that no longer exists. Use another search for this calendar."
+msgstr "配信を止めています。検索条件が、もう無いものを指しています。別の検索をこのカレンダーに使ってください。"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "The server is still preparing it"
+msgstr "サーバが準備しています"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Not handed out: none of your projects is on the server."
+msgstr "配信を止めています。サーバに載っているプロジェクトがありません。"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Not handed out: the server cannot read your projects."
+msgstr "配信を止めています。サーバがプロジェクトの中身を読めません。"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Some projects are missing: the server cannot read them."
+msgstr "サーバが中身を読めないプロジェクトの分が欠けています。"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Not handed out. Update the app to see why."
+msgstr "配信を止めています。理由を見るにはアプリを更新してください。"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Make a new link for {0}"
+msgstr "{0} のリンクを作り直す"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Calendar apps using the old link stop getting this calendar."
+msgstr "前のリンクを使っているカレンダーアプリには、このカレンダーが届かなくなります。"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Replace the link"
+msgstr "リンクを作り直す"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Delete the link of {0}"
+msgstr "{0} のリンクを削除"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Calendar links"
+msgstr "カレンダーのリンク"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "The sync server hands out the tasks a search finds at a secret link. Calendar apps, Google Calendar included, can subscribe to it, even while Flequit is not running."
+msgstr "検索で見つかるタスクを、同期サーバが秘密のリンクで配信します。Google カレンダーなどのカレンダーアプリで購読でき、Flequit を起動していない間も届きます。"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Not available here: this server cannot read your tasks. Use the calendar export instead."
+msgstr "このサーバはタスクの中身を読めないため、使えません。代わりにカレンダーの書き出しを使ってください。"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "These links stop working soon: the people who run the server are changing it so that it cannot read your tasks."
+msgstr "これらのリンクはまもなく使えなくなります。サーバの運営者が、サーバがタスクの中身を読めない方式に変えています。"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Link for {0}"
+msgstr "{0} のリンク"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Copy the link into your calendar app now. It is not shown again."
+msgstr "今、カレンダーアプリにコピーしてください。もう一度は表示されません。"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Calendar link"
+msgstr "カレンダーのリンク"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "I copied the link"
+msgstr "リンクをコピーした"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Anyone who has the link can read the titles and dates of these tasks, without logging in. Notes are not included."
+msgstr "リンクを知っている人はだれでも、ログインせずにこれらのタスクのタイトルと日時を読めます。メモは含みません。"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "The search box is empty, so a new link gets all tasks on the server. To choose tasks, search for them first."
+msgstr "検索欄が空なので、新しいリンクはサーバにあるすべてのタスクを配信します。タスクを選ぶには、先に検索してください。"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "A new link gets the tasks of the current search: {0}"
+msgstr "新しいリンクは今の検索のタスクを配信します: {0}"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "There are as many links as the server allows. Delete one to make another."
+msgstr "リンクの数がサーバの上限に達しています。新しく作るには、どれかを削除してください。"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Name of the calendar link"
+msgstr "カレンダーのリンクの名前"
+
+#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+msgctxt "Settings"
+msgid "Make a calendar link"
+msgstr "カレンダーのリンクを作る"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "This server address cannot be used. It has to start with https://."
+msgstr "このサーバのアドレスは使えません。https:// で始まるアドレスを入力してください。"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "Could not reach the server. Flequit tries again by itself."
+msgstr "サーバに接続できませんでした。自動でもう一度試します。"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "The login is no longer valid. Log in again."
+msgstr "ログインの有効期限が切れました。もう一度ログインしてください。"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "This device is not approved for the server, or its key was revoked."
+msgstr "この端末はサーバで承認されていないか、鍵が失効しています。"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "This account belongs to another user registered on this device."
+msgstr "このアカウントは、この端末に登録された別のユーザーのものです。"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "The server did not accept the request."
+msgstr "サーバが要求を受け付けませんでした。"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "The timezone of this device is unknown. Choose one in the date and time settings first."
+msgstr "この端末のタイムゾーンが分かりません。先に日付と時刻の設定で選んでください。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Sync server"
+msgstr "同期サーバ"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Sync servers are not available on this device yet."
+msgstr "この端末ではまだ同期サーバを使えません。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Server address"
+msgstr "サーバのアドレス"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Log in to a server"
+msgstr "サーバにログイン"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Continue in your browser. Create an account there if you have none."
+msgstr "ブラウザで続けてください。アカウントが無ければ、そこで作れます。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Cancel login"
+msgstr "ログインをやめる"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Logged in as {0}"
+msgstr "{0} でログイン中"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid ""
+"This device joins the account's user once it is approved. The code is in "
+"Settings > Account."
+msgstr "承認されると、この端末はアカウントのユーザーとして参加します。確認コードは「設定 > アカウント」にあります。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Log in again"
+msgstr "もう一度ログイン"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Sync with the server now"
+msgstr "サーバと今すぐ同期"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Stop joining"
+msgstr "参加をやめる"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Log out of the server"
+msgstr "サーバからログアウト"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Change how you log in"
+msgstr "ログイン方法を変える"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Last sync: {0} changes added, {1} held back, {2} records sent."
+msgstr "前回の同期: {0} 件を取り込み、{1} 件を保留し、{2} 件を送りました。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Projects on the server"
+msgstr "サーバに載せるプロジェクト"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid ""
+"Turning a project off deletes it from the server. Your devices keep their "
+"copies."
+msgstr "オフにすると、サーバからプロジェクトを削除します。端末にある分は残ります。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Keep {0} on the server"
+msgstr "{0} をサーバに載せる"
+
+#: crates/flequit-ui/ui/views/settings/settings-categories.slint
+msgctxt "Settings"
+msgid ""
+"Data sync Sync history Failed changes Retry Diagnostics Calendar export Sync "
+"server"
+msgstr "データ同期 同期履歴 失敗した変更 再試行 診断 カレンダー 書き出し 同期サーバ"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "This invite code cannot be used. Ask the owner for a new one."
+msgstr "この招待コードは使えません。所有者に新しいコードをもらってください。"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "This invite code is for a server you are not logged in to."
+msgstr "この招待コードは、ログインしていないサーバのものです。"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "On the sync server"
+msgstr "同期サーバに載っています"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Asked to join. The project arrives once the owner approves you."
+msgstr "参加を依頼しました。所有者が承認するとプロジェクトが届きます。"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Invite people to {0}"
+msgstr "{0} に招待"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Invite code for the server"
+msgstr "サーバの招待コード"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Send this code to the people you invite. They need an account on the same server."
+msgstr "招待する人にこのコードを送ってください。相手にも同じサーバのアカウントが必要です。"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Server invite code for {0}"
+msgstr "{0} のサーバの招待コード"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Stop asking to join {0}"
+msgstr "{0} への参加の依頼を取り下げる"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Stop asking to join"
+msgstr "参加の依頼を取り下げる"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Put a project on the sync server and send people its invite code, or share it through a folder of its own, separate from your sync folder."
+msgstr "プロジェクトを同期サーバに載せて招待コードを送るか、同期フォルダとは別の専用のフォルダで共有します。"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Sharing is not available on this device yet."
+msgstr "この端末ではまだ共有を使えません。"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Share a project through a folder"
+msgstr "フォルダでプロジェクトを共有"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Ask to join"
+msgstr "参加を依頼"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "If the code is for a shared folder, you choose that folder next."
+msgstr "共有フォルダのコードのときは、続けてそのフォルダを選びます。"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "This invite is for {0}. Log in to that server first."
+msgstr "この招待は {0} のものです。先にそのサーバへログインしてください。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "The members stop receiving {0} through the server. They keep their copies."
+msgstr "メンバーにはサーバから {0} が届かなくなります。メンバーの手元にある分は残ります。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Delete {0} from the server"
+msgstr "{0} をサーバから削除"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Sync your devices through a Flequit server. Depending on the server, the people who run it can read what is on it. You see which before you finish logging in."
+msgstr "Flequit のサーバを通して端末どうしを同期します。運営者が載せた内容を読めるかどうかはサーバによって違い、ログインを終える前に表示します。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "The people who run this server cannot read what is on it. If you lose all your devices, only the recovery key brings it back."
+msgstr "このサーバの運営者は、載せた内容を読めません。端末をすべて失ったとき、取り戻せるのは復旧鍵だけです。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "The people who run this server can read what is on it."
+msgstr "このサーバの運営者は、載せた内容を読めます。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Some projects cannot be opened yet. They appear once one of your devices, or the owner's, has synced."
+msgstr "まだ開けないプロジェクトがあります。自分のほかの端末か、所有者の端末が同期すると表示されます。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "The recovery key cannot bring back what is on this server yet. Enter it once to change that."
+msgstr "このサーバの内容は、まだ復旧鍵では取り戻せません。復旧鍵を 1 度入力すると、取り戻せるようになります。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Recovery key for the server"
+msgstr "サーバ用に入力する復旧鍵"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Use the recovery key for the server"
+msgstr "復旧鍵で取り戻せるようにする"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "The server changed who can read what is on it. Sync with it once, answer what it asks, and try again."
+msgstr "サーバの中身を読める人の範囲が変わりました。1 度同期し、表示される確認に答えてから、もう一度行ってください。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "The people who run this server are changing it so that they can no longer read what is on it. Your devices do their part when they sync."
+msgstr "このサーバの運営者は、載せた内容を自分たちが読めない方式に変えています。必要な作業は、端末が同期のときに行います。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "The people who run this server want to be able to read what is on it. Your own projects stay hidden from them until you allow it. In projects shared with you, the owner decides for everything in them. You can leave those projects."
+msgstr "このサーバの運営者は、載せた内容を自分たちが読める方式に変えようとしています。あなたのプロジェクトは、許可するまで読まれません。共有されているプロジェクトでは、所有者が全体について決めます。同意できないプロジェクトからは退出できます。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Let them read it"
+msgstr "読めるようにする"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "They can then read everything your projects have on the server, including what you and the members wrote before. This cannot be taken back."
+msgstr "あなたのプロジェクトのうちサーバにあるものを、自分やメンバーがこれまでに書いた分も含めて、すべて読めるようになります。この許可は取り消せません。"
+
+#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+msgctxt "Settings"
+msgid "Allow reading"
+msgstr "読むことを許可"
+
+#: crates/flequit-ui/ui/components/offline-notice.slint
+msgctxt "Connection"
+msgid "No connection to the server. Some of your changes have not reached it yet: keep this page open."
+msgstr "サーバにつながりません。まだ届いていない変更があるので、このページを開いたままにしてください。"
+
+#: crates/flequit-ui/ui/components/offline-notice.slint
+msgctxt "Connection"
+msgid "No connection to the server. You can look at everything, but not change it."
+msgstr "サーバにつながりません。見ることはできますが、変更はできません。"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "There is no connection to the server, so nothing was changed. Try again once it is back."
+msgstr "サーバにつながらないため、変更していません。つながってからもう一度お試しください。"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "The server did not accept a change, so it was taken back."
+msgstr "サーバが変更を受け付けなかったため、元に戻しました。"
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Your profile"
+msgstr "プロフィール"
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Other people see this name on projects you share and tasks assigned to you."
+msgstr "共有したプロジェクトと、あなたが担当のタスクで、この名前がほかの人に見えます。"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Send people the invite code of a project, or join with a code you were given. Handing a project over is done in the app."
+msgstr "招待コードを送って人を招くか、受け取ったコードで参加します。所有者の交代は、アプリで行います。"
+
+#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+msgctxt "Settings"
+msgid "Your data is on this server. This browser keeps none of it once you close the page."
+msgstr "データはこのサーバにあります。ページを閉じると、ブラウザには何も残りません。"
+
+#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+msgctxt "Settings"
+msgid "No connection"
+msgstr "つながっていません"
+
+#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+msgctxt "Settings"
+msgid "Sending your changes…"
+msgstr "変更を送っています…"
+
+#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+msgctxt "Settings"
+msgid "Everything has reached the server."
+msgstr "すべてサーバに届いています。"
+
+#: crates/flequit-ui/ui/views/settings/settings-categories.slint
+msgctxt "Settings"
+msgid "Display and input settings last until you close this page."
+msgstr "表示と入力の設定は、このページを閉じるまで有効です。"
+
+#: crates/flequit-ui/ui/components/offline-notice.slint
+msgctxt "Connection"
+msgid "Connect now"
+msgstr "今すぐつなぐ"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "A browser. The server signs the changes you make in it for you."
+msgstr "ブラウザです。そこでの変更には、サーバがあなたの代わりに署名します。"
+
+#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+msgctxt "Settings"
+msgid "Sign out"
+msgstr "サインアウト"
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "This browser"
+msgstr "このブラウザ"
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "Browser · last used {0}"
+msgstr "ブラウザ · 最後に使った日時 {0}"
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "App · last used {0}"
+msgstr "アプリ · 最後に使った日時 {0}"
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "Sign out {0}"
+msgstr "{0} をサインアウト"
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "Use on the web"
+msgstr "Web で使う"
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "Open your projects in a browser, without the app. The server then signs the changes you make there for you, so its operator could make changes in your name."
+msgstr "アプリの無い端末でも、ブラウザでプロジェクトを開けます。ブラウザでの変更にはサーバがあなたの代わりに署名するので、運営者はあなたの名前で変更することもできるようになります。"
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "Allow use on the web"
+msgstr "Web で使えるようにする"
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "Open {0} in a browser and log in. You approve each new browser once, in Settings > Account."
+msgstr "ブラウザで {0} を開いてログインしてください。新しいブラウザは、最初に 1 度「設定 > アカウント」で承認します。"
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "Stop use on the web"
+msgstr "Web で使うのをやめる"
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "All your browsers are signed out. What you changed in them stays."
+msgstr "すべてのブラウザがサインアウトされます。ブラウザで変更した内容は残ります。"
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "Stop and sign out the browsers"
+msgstr "やめてブラウザをサインアウトする"
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "Logged in to the server"
+msgstr "サーバにログイン中"
+
+#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+msgctxt "Settings"
+msgid "If you do not know one of these, sign it out and change how you log in."
+msgstr "心当たりの無いものがあれば、サインアウトさせて、ログイン方法を変えてください。"
+
+#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+msgctxt "Settings"
+msgid "Your recovery key"
+msgstr "復旧鍵"
+
+#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+msgctxt "Settings"
+msgid "You use Flequit only in browsers so far. Check that you still have the recovery key you wrote down when you started: adding the app takes it, and it cannot be shown again."
+msgstr "まだブラウザだけで使っています。始めたときに書き留めた復旧鍵が、手元にあるか確かめてください。アプリを足すのに要り、もう一度表示することはできません。"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "The project is no longer shown here. To come back, the owner has to approve you again."
+msgstr "プロジェクトはここに表示されなくなります。戻るには、所有者にもう一度承認してもらう必要があります。"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Copied"
+msgstr "コピーしました"
+
+#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+msgctxt "Settings"
+msgid "Copy the code"
+msgstr "コードをコピー"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "The browser did not allow copying."
+msgstr "ブラウザがコピーを許可しませんでした。"
+
+#: crates/flequit-ui/ui/components/error-banner.slint
+msgctxt "ErrorBanner"
+msgid "Dismiss the error"
+msgstr "エラーを閉じる"

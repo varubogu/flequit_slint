@@ -15,17 +15,16 @@ use flequit_model::models::task_projects::task::{PartialTask, Task, TaskTree};
 use flequit_model::types::id_types::TaskId;
 use flequit_model::types::task_types::TaskStatus as DomainStatus;
 use flequit_platform::Platform;
+use flequit_platform::runtime::Handle;
 use flequit_types::errors::service_error::ServiceError;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
-use tokio::runtime::Handle;
 
 use super::schedule::{self, Marks};
 use super::{
-    SharedState, TaskRowSnapshot, display_settings, next_sibling_index, query, reload_projects,
-    report_error, set_task_completed, spawn_task_patch, successor_is_untouched, sync_selected_task,
-    task_row, update_task_row,
+    SharedState, TaskRowSnapshot, display_settings, next_sibling_index, query, set_task_completed,
+    spawn_task_patch, successor_is_untouched, sync_selected_task, task_row, update_task_row,
+    write_and_reload,
 };
-use crate::UiError;
 use crate::adapters::datetime::DisplayTimezone;
 use crate::bindings::{Actions, AppState, AppWindow, HabitCell, HabitMark, HabitRow, TaskView};
 use crate::viewmodels::habit::{HabitDays, Mark, is_tracked, past_record};
@@ -216,22 +215,26 @@ fn spawn_add<R>(
 ) where
     R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
 {
-    let weak = weak.clone();
-    let state = Arc::clone(state);
-    let repositories = Arc::clone(repositories);
-    runtime.spawn(async move {
-        match add(repositories.as_ref(), &record).await {
-            Ok(()) => {
-                reload_projects(&weak, &state, &repositories, timezone).await;
-            }
-            Err(error) => {
-                let ui_error = UiError::from(error);
-                tracing::error!(%ui_error, "failed to record a habit's day");
+    let operation = {
+        let weak = weak.clone();
+        let state = Arc::clone(state);
+        let repositories = Arc::clone(repositories);
+        move || async move {
+            let added = add(repositories.as_ref(), &record).await;
+            if added.is_err() {
                 schedule::refresh_later(&weak, &state);
-                report_error(&weak, ui_error.code());
             }
+            added
         }
-    });
+    };
+    runtime.spawn(write_and_reload(
+        weak.clone(),
+        Arc::clone(state),
+        Arc::clone(repositories),
+        timezone,
+        None,
+        operation,
+    ));
 }
 
 async fn add<R>(repositories: &R, record: &Task) -> Result<(), ServiceError>

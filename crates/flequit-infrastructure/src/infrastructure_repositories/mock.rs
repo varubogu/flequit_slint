@@ -11,7 +11,6 @@ use flequit_core::ports::infrastructure_repositories::{
     SyncRequeueReport, TransactionalDeletionPort, TransactionalRestorePort,
 };
 use flequit_infrastructure_sqlite::infrastructure::database_manager::DatabaseManager;
-use flequit_infrastructure_sqlite::infrastructure::local_sqlite_repositories::LocalSqliteRepositories;
 use flequit_infrastructure_sqlite::infrastructure::user_preferences::tag_bookmark::TagBookmarkLocalSqliteRepository;
 use flequit_model::types::id_types::{ProjectId, TagId, TaskId, TaskListId, UserId};
 use flequit_types::errors::repository_error::RepositoryError;
@@ -218,11 +217,6 @@ impl InfrastructureRepositoriesTrait for MockInfrastructureRepositories {
     type TaskTagsRepository = TaskTagUnifiedRepository;
     type TaskRecurrencesRepository = TaskRecurrenceUnifiedRepository;
     type TagBookmarksRepository = TagBookmarkLocalSqliteRepository;
-    type SqliteRepositories = LocalSqliteRepositories;
-
-    fn sqlite_repositories(&self) -> Option<&std::sync::Arc<RwLock<Self::SqliteRepositories>>> {
-        None
-    }
 
     fn accounts(&self) -> &Self::AccountsRepository {
         self.log_call("accounts");

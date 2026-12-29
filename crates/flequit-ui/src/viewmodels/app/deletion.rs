@@ -19,13 +19,13 @@ use flequit_core::InfrastructureRepositoriesTrait;
 use flequit_core::facades::task_facades;
 use flequit_model::models::task_projects::project::ProjectTree;
 use flequit_model::types::id_types::{ProjectId, TaskId, UserId};
+use flequit_platform::runtime::Handle;
 use flequit_platform::{NotificationId, Platform};
 use slint::{ComponentHandle, Model, SharedString, Weak};
-use tokio::runtime::Handle;
 
 use super::{
     SharedState, clear_selection, indexed_task_row, open_task, refresh_projects, refresh_tasks,
-    reload_projects, report_error, select_task,
+    reload_projects, report_error, retry, select_task,
 };
 use crate::UiError;
 use crate::adapters::datetime::DisplayTimezone;
@@ -232,7 +232,7 @@ where
 
     let deps = deps.clone();
     deps.runtime.clone().spawn(async move {
-        tokio::time::sleep(UNDO_WINDOW).await;
+        flequit_platform::runtime::sleep(UNDO_WINDOW).await;
         let expired = {
             let mut guard = deps.state.lock().expect("shared state poisoned");
             match &guard.pending_deletion {
@@ -322,9 +322,18 @@ async fn commit<R>(deps: &Deps<R>, pending: PendingDeletion)
 where
     R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
 {
+    let ticket = retry::begin(&deps.weak, &deps.state);
     if let Err(error) = delete_from_storage(&pending, &deps.repositories, &deps.platform).await {
         tracing::error!(%error, task_id = %pending.task_id, "failed to delete task");
-        report_error(&deps.weak, error.code());
+        let again = deps.clone();
+        retry::report_failed_write(
+            &deps.weak,
+            &deps.state,
+            ticket,
+            &error,
+            error.code(),
+            move |_| spawn_commit(&again, pending),
+        );
     }
     reload_projects(&deps.weak, &deps.state, &deps.repositories, deps.timezone).await;
 }
@@ -456,6 +465,6 @@ mod tests {
 
         let root = &state.trees[0].task_lists[0].tasks[0];
         assert_eq!(live_titles(&state), ["Buy milk"]);
-        assert_eq!(crate::adapters::task::live_children(root).count(), 0);
+        assert_eq!(flequit_query::tasks::live_children(root).count(), 0);
     }
 }

@@ -70,6 +70,158 @@ SQLite テスト DB のマイグレーションは以下でも実行できる。
 cargo run -p flequit-infrastructure-sqlite --bin migration_runner -- .tmp/tests/test_database.db
 ```
 
+## 同期サーバ
+
+手元で動かすには、設定ファイル `flequit-server.toml` を用意する（相対パスは設定ファイルのフォルダから数える。
+SQLite の接続先だけは、起動したフォルダから数える）。
+
+```toml
+public_url = "http://127.0.0.1:8080"   # 公開するときは https://
+listen = "127.0.0.1:8080"
+database_url = "sqlite://server.db"    # または database_url_file に、接続先を書いたファイル
+storage_key_file = "storage.key"
+registration = "invite"                # open / invite / closed
+content = "readable"                   # 運営者が中身を読める readable（既定）/ 読めない sealed
+web = "web"                            # ブラウザの画面のフォルダ。無ければブラウザからは使えない（readable だけ）
+```
+
+| 用途 | コマンド（`cargo run -p flequit-server --` に続けて書く） |
+| --- | --- |
+| 保存時の鍵を作る | `generate-key storage.key` |
+| 起動 | `serve` |
+| 登録の招待コードを作る | `invite` |
+| パスワードの再設定の URL を作る | `reset-password {メールアドレス}` |
+| アカウントとログイン方法の一覧 | `accounts` |
+| アカウントのすべての端末をサインアウトさせる | `sign-out {メールアドレス・IdP での名前・ID}` |
+| バックアップから戻した後、起動の前に 1 度だけ | `after-restore` |
+
+- 設定ファイルの場所は `--config` で変える
+- `web` には、[Web ビルド](#web-ビルド) で作ったものを含む `web/` フォルダを指定する。画面は `{public_url}/app/`。中身を入れ替えたら
+  サーバを起動し直す
+- `content` は使い始めた後でも変えられる（次の項）
+- PostgreSQL を使う実行ファイルは `--features postgres` を付けてビルドする
+
+### 外部のログインとパスキー
+
+設定ファイルに、使う IdP を並べる。仕組みは [`external-login.md`](design/data/external-login.md)。
+
+```toml
+password_login = true                  # false でパスワードでの登録とログインを閉じる（IdP が要る）
+
+[[providers]]
+kind = "oidc"                          # OpenID Connect（Google、Keycloak、Authentik 等）
+name = "google"                        # URL に使う。英小文字・数字・ハイフン。後から変えない
+label = "Google"                       # ボタンの名前
+issuer = "https://accounts.google.com" # IdP の示す issuer と 1 文字も違わないこと
+client_id = "…"
+client_secret_file = "google.secret"
+open_registration = false              # true で、この IdP の人は招待なしで登録できる
+
+[[providers]]
+kind = "github"
+name = "github"
+label = "GitHub"
+client_id = "…"
+client_secret_file = "github.secret"
+```
+
+- IdP には、戻り先の URL として `{public_url}/v1/auth/callback/{name}` を登録する
+- `open_registration = true` は、社内の人しかログインできない IdP にだけ使う。Google や GitHub では、だれでも登録できてしまう
+- IdP でアカウントを止めても、ログイン中の端末は切れない。`sign-out` で切る（またログインできる人は入り直せる）
+- 使っている人のいる IdP を設定から消すと、それでしか入れない人の数を起動のときに警告する
+- パスキーに設定は要らない。**`public_url` のホスト名を変えると、登録済みのパスキーはすべて使えなくなる。**
+  ホスト名が IP アドレスのサーバでは使えない（手元で試すときは `http://localhost:8080` にする）
+
+### 中身の方式を変える
+
+サーバを動かしたまま行う。仕組みは [`server-content-modes.md`](design/data/server-content-modes.md)。
+
+1. 設定ファイルの `content` を変え、`content apply` を実行する（サーバを起動し直してもよい）
+2. `content status` で進み具合を見る。各置き場の所有者の端末が 1 度同期するまで進まない。`readable` へは所有者の同意も要る。
+   ブラウザだけを使っている人の置き場は、その人がアプリを使い始めるまで進まない（別の理由として数える）
+3. `ready` と出たら `content switch`。待てない置き場を残すときは `--leave-unfinished`（残りは後で自動で切り替わる）
+4. 7 日たったら `content finalize` で古い方式の本体を消す
+
+| 用途 | コマンド |
+| --- | --- |
+| 設定ファイルの方式を目標にする | `content apply` |
+| 様子を見る | `content status`（`--json` で機械の読める形） |
+| 切り替える | `content switch`（`--leave-unfinished`） |
+| 変換を止める・続ける | `content pause` / `content resume` |
+| 古い本体と、止まった予定表の配信の設定を消す | `content finalize` |
+
+やめるときは `content` を元に戻して `content apply`。
+
+### 前段に中継を置く
+
+公開するときは TLS を受け持つ中継を前に置く。更新の通知（`/v1/sync/events`）は、応答をためずに流す必要がある。
+サーバが付ける `X-Accel-Buffering: no` で nginx はためなくなる。
+
+nginx（`server` の中）:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_read_timeout 60s;        # サーバは 25 秒ごとに空のコメントを送る
+    client_max_body_size 64m;      # 荷を送る要求の上限
+}
+```
+
+Caddy:
+
+```caddyfile
+sync.example.com {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+- Caddy は `text/event-stream` をためない。圧縮（`encode`）を使うときも、この種類は対象に加えない
+- 予定表の URL（`/calendar/{トークン}.ics`）は、それだけで中身を読める秘密。サーバはログに出さないが、中継の記録には残る。
+  nginx では `/calendar/` を別の `location` に分けて `access_log off;` を付ける。Caddy は `log` を書かなければ残さない
+- 1 台の端末がつながりを 1 本使い続ける。nginx の `worker_connections` は、端末の数の 2 倍より多くする
+
+### アプリからつなぐ
+
+1. `serve` で起動し、`invite` で招待コードを作る
+2. アプリの 設定 > データ同期 >「同期サーバ」に `http://127.0.0.1:8080` を入れてログインし、ブラウザでアカウントを作る
+   （`http` を使えるのは同じ端末のサーバだけ。ほかは `https`）
+3. 載せるプロジェクトを選ぶ
+
+サーバを挟んだ 2 台の同期と 3 人の共有のテストは `cargo test -p flequit-sync-tests`。同じテストを両方の方式で走らせる。
+
+### テスト（PostgreSQL）
+
+`cargo test` では `flequit-server` のテストのうち PostgreSQL の分が「ignored」になる。両方を走らせるには:
+
+```bash
+./scripts/test-server-postgres.sh
+```
+
+- `FLEQUIT_TEST_POSTGRES_URL`（例: `postgres://postgres:password@localhost/postgres`）があればそのサーバを使う。
+  テストごとにデータベースを作って消すので、データベースを作れるユーザーを渡す
+- 無ければ、インストール済みの PostgreSQL から一時のサーバを起動し、終わったら消す（Linux / macOS）
+
+### テスト（ブラウザ）
+
+サーバのログイン画面とアカウントのページを、本物のブラウザ（Chromium の仮想の認証器つき）と一時の IdP で確かめる。
+Node.js の Playwright と Chromium が要る。CI では走らない。
+
+```bash
+cargo build -p flequit-server
+node scripts/test-server-browser.cjs
+```
+
+後ろにフォルダを付けると、画面の画像をそこに残す。
+
+ブラウザの画面のログインと承認は、次で確かめる。先に [Web ビルド](#web-ビルド) を済ませ、8080 番を空けておく。
+
+```bash
+cargo build -p flequit-sync-tests --example web_preview
+node scripts/test-web-browser.cjs
+```
+
 ## モバイルビルド
 
 手順の詳細は `mobile/android/README.md` と `mobile/ios/README.md`。
@@ -103,10 +255,10 @@ macOS + Xcode が必要。Xcode の pre-build スクリプトが `cargo build` �
 | クロスコンパイル確認 | `cargo check --target aarch64-apple-ios -p flequit-app --features ios` |
 | Xcode プロジェクト生成 | `cd mobile/ios && xcodegen generate` |
 
-## Web ビルド（UI デモ）
+## Web ビルド
 
-`crates/flequit-web` は共有の `.slint` をサンプルデータで描画するプレビュー。
-永続化は無い。詳細は `web/README.md`。
+`crates/flequit-web` はアプリの画面をブラウザで動かし、データは同期サーバに置く。
+詳細は `web/README.md`。
 
 | 用途 | コマンド |
 | --- | --- |
@@ -114,7 +266,8 @@ macOS + Xcode が必要。Xcode の pre-build スクリプトが `cargo build` �
 | ツール導入 | `cargo install wasm-bindgen-cli` |
 | wasm ビルド | `cargo build --release -p flequit-web --target wasm32-unknown-unknown --features wasm` |
 | JS グルー生成 | `wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/flequit_web.wasm` |
-| 配信 | `python3 -m http.server --directory web 8080` |
+| 日本語フォント作成 | `pip install fonttools && ./scripts/build-web-font.py`（npm が要る） |
+| 使い捨てのサーバと一緒に配信 | `cargo run -p flequit-sync-tests --example web_preview`（`http://localhost:8080/app/`） |
 | ツール無しでの検証 | `cargo test -j 4 -p flequit-web`（ホスト向けにビルドされる） |
 
 ## 依存関係の監査

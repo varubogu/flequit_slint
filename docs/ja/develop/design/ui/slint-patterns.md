@@ -107,7 +107,7 @@ ListView {
 let weak = app.as_weak();
 app.global::<Actions>().on_add_task(move |title| {
     let Some(app) = weak.upgrade() else { return };
-    // 楽観的更新 → tokio::spawn → upgrade_in_event_loop
+    // 楽観的更新 → runtime.spawn → upgrade_in_event_loop
 });
 ```
 
@@ -118,7 +118,8 @@ app.global::<Actions>().on_add_task(move |title| {
 
 ```rust
 let weak = app.as_weak();
-tokio::spawn(async move {
+// runtime: flequit_platform::runtime::Handle
+runtime.spawn(async move {
     let result = facade.add_task(input).await;
     let _ = weak.upgrade_in_event_loop(move |app| {
         // ここでのみ UI を触る
@@ -186,6 +187,11 @@ touch := TouchArea {
     clicked => { key-focus.focus(); root.clicked(); }
 }
 ```
+
+無効にできるボタンは、`key-pressed` の中でも `enabled` を確かめる。Slint は、フォーカスがあれば無効な
+`FocusScope` にもキーを渡すので、押した直後に無効になるボタンが Space で二重に押せてしまう。また、無効な
+`FocusScope` はフォーカスを失っても `has-focus` が戻らないので、`enabled: root.enabled || self.has-focus` と
+書く（`DialogButton` は対応済み）。
 
 ### フォーカストラップ
 

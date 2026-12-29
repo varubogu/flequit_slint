@@ -129,6 +129,7 @@ component SuggestionList inherits Rectangle {
         }
 
         list := ListView {
+            mouse-drag-pan-enabled: Layout.touch-input;
             height: Math.min(root.items.length, root.visible-rows) * Layout.touch-target;
 
             for item[index] in root.items: SuggestionRow {

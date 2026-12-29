@@ -98,6 +98,7 @@ impl DesktopPlatform {
                 Capability::SelfUpdate,
                 Capability::FontEnumeration,
                 Capability::CredentialStore,
+                Capability::BrowserLogin,
             ]),
             paths,
             scheduled_notifications: Mutex::new(HashMap::new()),

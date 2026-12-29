@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
+use flequit_platform::runtime::Handle;
 use slint::ComponentHandle;
-use tokio::runtime::Handle;
 
 use super::font::FontCatalogue;
 use super::model::{CalendarFeed, NoopSettingsStore, SettingsStore, UserSettings};

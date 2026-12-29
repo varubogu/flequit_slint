@@ -12,6 +12,7 @@ crate-type = ["rlib"]
 # Storage layer dependency
 flequit-types = { path = "../flequit-types" }
 flequit-model = { path = "../flequit-model" }
+flequit-query = { path = "../flequit-query" }
 flequit-repository = { path = "../flequit-repository" }
 flequit-settings = { path = "../flequit-settings" }
 
@@ -20,11 +21,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 # Async runtime
-tokio = { version = "1", features = ["full"] }
+tokio = { version = "1", features = ["sync"] }
 async-trait = "0.1"
-
-# Database ORM (for transaction types)
-sea-orm = { version = "2", features = ["sqlx-sqlite", "runtime-tokio-rustls"] }
 
 # Utilities
 uuid = { version = "1", features = ["v4", "serde"] }

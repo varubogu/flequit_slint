@@ -4,15 +4,22 @@ members = [
     "crates/flequit-types",
     "crates/flequit-platform",
     "crates/flequit-model",
+    "crates/flequit-query",
     "crates/flequit-repository",
     "crates/flequit-core",
     "crates/flequit-infrastructure-sqlite",
     "crates/flequit-infrastructure-automerge",
+    "crates/flequit-infrastructure-remote",
+    "crates/flequit-infrastructure-web",
     "crates/flequit-infrastructure",
     "crates/flequit-settings",
+    "crates/flequit-sync",
+    "crates/flequit-server",
+    "crates/flequit-sync-tests",
     "crates/flequit-testing",
     "crates/flequit-ui",
     "crates/flequit-web",
+    "crates/flequit-web-api",
     "crates/flequit-app",
 ]
 
@@ -26,16 +33,22 @@ repository = "https://github.com/varubogu/flequit_slint"
 # Internal crates
 flequit-types = { path = "crates/flequit-types" }
 flequit-platform = { path = "crates/flequit-platform" }
+flequit-infrastructure-remote = { path = "crates/flequit-infrastructure-remote" }
 flequit-model = { path = "crates/flequit-model" }
+flequit-query = { path = "crates/flequit-query" }
 flequit-repository = { path = "crates/flequit-repository" }
 flequit-core = { path = "crates/flequit-core" }
 flequit-infrastructure = { path = "crates/flequit-infrastructure" }
 flequit-infrastructure-sqlite = { path = "crates/flequit-infrastructure-sqlite" }
 flequit-infrastructure-automerge = { path = "crates/flequit-infrastructure-automerge" }
+flequit-infrastructure-web = { path = "crates/flequit-infrastructure-web" }
 flequit-settings = { path = "crates/flequit-settings" }
+flequit-server = { path = "crates/flequit-server" }
+flequit-sync = { path = "crates/flequit-sync" }
 flequit-testing = { path = "crates/flequit-testing" }
 flequit-ui = { path = "crates/flequit-ui" }
 flequit-web = { path = "crates/flequit-web" }
+flequit-web-api = { path = "crates/flequit-web-api" }
 
 # UI
 # `unstable-winit-030` is enabled per crate (see those Cargo.toml files), not
@@ -47,13 +60,16 @@ slint = { version = "1" }
 slint-build = "1"
 
 # Async
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+# Browsers have neither threads nor timers for Tokio, so crates that build for
+# them take no more than this. The others add `rt`, `time` and so on.
+tokio = { version = "1", features = ["macros", "sync"] }
 async-trait = "0.1"
 futures = "0.3"
 
 # Data
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
+iana-time-zone = "0.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uuid = { version = "1", features = ["serde", "v4"] }
@@ -114,6 +130,25 @@ debug-assertions = false
 [profile.dev.package.hexane]
 opt-level = 3
 debug-assertions = false
+
+# Hashing one password takes over a second unoptimised, and the flequit-server
+# tests log in many times.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
+
+# Every sync checks the signatures of all known keys and changes; unoptimised,
+# that is most of the time the sync tests take.
+[profile.dev.package.curve25519-dalek]
+opt-level = 3
+
+[profile.dev.package.ed25519-dalek]
+opt-level = 3
+
+[profile.dev.package.sha2]
+opt-level = 3
 
 # `yansi` is a dependency of a proc macro (ouroboros, under sea-orm) and, in
 # test builds only, also of `pretty_assertions`. A crate built for both sides

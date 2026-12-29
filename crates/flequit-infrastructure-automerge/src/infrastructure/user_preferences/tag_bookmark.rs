@@ -1,12 +1,19 @@
 //! TagBookmark用Automergeリポジトリ
 
+use crate::errors::automerge_error::AutomergeError;
 use crate::infrastructure::document_manager::{DocumentManager, DocumentType};
+use crate::infrastructure::json::read::read_value;
+use automerge::{Automerge, ROOT, ReadDoc};
 use flequit_model::models::user_preferences::tag_bookmark::TagBookmark;
 use flequit_model::types::id_types::{ProjectId, TagId, UserId};
 use flequit_types::errors::repository_error::RepositoryError;
+use serde_json::Value as Json;
 use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::Mutex;
+
+/// ドキュメント直下のキー。中は `{project_id}/{tag_id}`
+pub(crate) const TAG_BOOKMARKS: &str = "tag_bookmarks";
 
 /// Automerge実装のタグブックマークリポジトリ
 ///
@@ -37,7 +44,7 @@ impl TagBookmarkLocalAutomergeRepository {
     /// パス: user_preferences/{user_id}/tag_bookmarks/{project_id}/{tag_id}
     fn get_bookmark_path(project_id: &ProjectId, tag_id: &TagId) -> Vec<String> {
         vec![
-            "tag_bookmarks".to_string(),
+            TAG_BOOKMARKS.to_string(),
             project_id.to_string(),
             tag_id.to_string(),
         ]
@@ -45,12 +52,12 @@ impl TagBookmarkLocalAutomergeRepository {
 
     /// プロジェクト内の全ブックマークのパスを取得
     fn get_project_bookmarks_path(project_id: &ProjectId) -> Vec<String> {
-        vec!["tag_bookmarks".to_string(), project_id.to_string()]
+        vec![TAG_BOOKMARKS.to_string(), project_id.to_string()]
     }
 
     /// ユーザーの全ブックマークのパスを取得
     fn get_user_bookmarks_path() -> Vec<String> {
-        vec!["tag_bookmarks".to_string()]
+        vec![TAG_BOOKMARKS.to_string()]
     }
 
     /// ブックマークを作成
@@ -204,4 +211,25 @@ impl Default for TagBookmarkLocalAutomergeRepository {
             document_manager: Arc::new(Mutex::new(document_manager)),
         }
     }
+}
+
+/// メモリの中の個人設定の文書にあるブックマーク
+pub fn tag_bookmarks_in(doc: &Automerge) -> Result<Vec<TagBookmark>, AutomergeError> {
+    let Some((value, projects)) = doc.get(ROOT, TAG_BOOKMARKS)? else {
+        return Ok(Vec::new());
+    };
+    let Json::Object(projects) = read_value(doc, &value, &projects) else {
+        return Ok(Vec::new());
+    };
+    projects
+        .into_iter()
+        .filter_map(|(_, tags)| match tags {
+            Json::Object(tags) => Some(tags),
+            _ => None,
+        })
+        .flatten()
+        // 以前の削除が残した null は読み飛ばす
+        .filter(|(_, bookmark)| !bookmark.is_null())
+        .map(|(_, bookmark)| Ok(serde_json::from_value(bookmark)?))
+        .collect()
 }

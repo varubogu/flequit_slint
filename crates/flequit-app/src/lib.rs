@@ -33,7 +33,7 @@ use flequit_settings::{
     SettingsManager, SettingsRecurrenceUnit as StoredRecurrenceUnit,
     SettingsReminderUnit as StoredReminderUnit,
 };
-use flequit_ui::bindings::{RecurrenceUnit, ReminderUnit, TaskView, ThemeMode};
+use flequit_ui::bindings::{Layout, RecurrenceUnit, ReminderUnit, TaskView, ThemeMode};
 use flequit_ui::{
     AppViewModel, AppWindow, CalendarFeed, CustomDueFilter, CustomDueUnit, DateTimeFormatKind,
     DateTimeFormatPreference, DueButtonPreference, RecurrencePreset, ReminderPreset,
@@ -83,6 +83,34 @@ fn select_backend() -> Result<(), slint::PlatformError> {
     Ok(())
 }
 
+/// Tells the UI whether the user is pressing with a finger or a mouse, which
+/// decides whether dragging scrolls (see `Layout.touch-input`).
+///
+/// Slint handles the event after this, so the very first touch already counts.
+#[cfg(not(feature = "android"))]
+fn track_touch_input(window: &AppWindow) {
+    use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
+
+    let window_weak = window.as_weak();
+    window.window().on_winit_window_event(move |_, event| {
+        let touch = match event {
+            WindowEvent::Touch(_) => true,
+            WindowEvent::MouseInput { .. } => false,
+            _ => return EventResult::Propagate,
+        };
+        if let Some(window) = window_weak.upgrade() {
+            window.global::<Layout>().set_touch_input(touch);
+        }
+        EventResult::Propagate
+    });
+}
+
+/// Slint's Android backend reports every pointer as a finger.
+#[cfg(feature = "android")]
+fn track_touch_input(window: &AppWindow) {
+    window.global::<Layout>().set_touch_input(true);
+}
+
 /// Starts the application and blocks until the window closes.
 ///
 /// The Tokio runtime is created here and kept alive for the whole session; the
@@ -114,10 +142,11 @@ pub fn run() -> Result<(), BootstrapError> {
 
     select_backend()?;
     let window = AppWindow::new()?;
+    track_touch_input(&window);
     let view_model = AppViewModel::new_with_settings(
         Arc::clone(&repositories),
         Arc::clone(&platform),
-        runtime.handle().clone(),
+        runtime.handle().clone().into(),
         user_settings,
         settings_store,
     );

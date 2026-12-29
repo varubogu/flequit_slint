@@ -36,6 +36,16 @@ pub enum Capability {
     /// An OS credential store (Keychain, Credential Manager, Secret Service)
     /// for secrets such as signing keys. Never emulated with a plain file.
     CredentialStore,
+    /// Logging in to a sync server in the browser, which comes back to the app
+    /// through a loopback address. Mobile needs an app link instead.
+    BrowserLogin,
+    /// Everything is kept on a sync server and nothing on this device. Logging
+    /// in happens before the UI starts. Only in a browser.
+    ServerStorage,
+    /// Copying only works through [`crate::Platform::copy_text`], so a text
+    /// that is there to be copied needs a button. Only in a browser: a read-only
+    /// field does not get its copy event.
+    CopyButton,
 }
 
 /// The set of features available on the current platform and build.

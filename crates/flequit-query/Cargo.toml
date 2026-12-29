@@ -1,0 +1,17 @@
+[package]
+name = "flequit-query"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Search, recurrence and calendar computations shared by the app and the sync server."
+
+[dependencies]
+flequit-model.workspace = true
+
+chrono.workspace = true
+chrono-tz.workspace = true
+# Search matching folds full-width and half-width forms (NFKC).
+unicode-normalization.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true

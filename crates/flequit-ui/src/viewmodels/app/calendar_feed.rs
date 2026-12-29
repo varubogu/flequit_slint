@@ -13,16 +13,17 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use chrono::Utc;
+use flequit_platform::runtime::Handle;
 use flequit_platform::{Capability, FileHandle, Platform, PlatformResult};
+use flequit_query::calendar::{self, Event, file_name, render};
+use flequit_query::tasks::Library;
 use slint::{ComponentHandle, Model, ModelRc, VecModel, Weak};
-use tokio::runtime::Handle;
 
-use super::query::{settled_query, stored_query_tasks, stored_query_text, ui_lang};
+use super::query::{current_query, ui_lang};
 use super::{SharedState, report_error};
 use crate::adapters::datetime::DisplayTimezone;
 use crate::bindings::{Actions, AppWindow, CalendarFeedItem, CalendarFeedProblem, SettingsState};
-use crate::viewmodels::calendar_feed::{Event, events_of, file_name, render};
-use crate::viewmodels::search::EvalContext;
+use crate::viewmodels::search::{EvalContext, stored_text};
 use crate::viewmodels::settings::{CalendarFeed, SearchMemory};
 
 /// How often the files are brought up to date.
@@ -77,7 +78,7 @@ pub(super) fn bind(
         let context = context.clone();
         actions.on_add_calendar_feed(move |name| {
             let name = name.trim().to_string();
-            let query = match current_query(&context) {
+            let query = match current_query(&context.state) {
                 Some(query) if !name.is_empty() => query,
                 _ => return report_error(&context.weak, "input.validation-failed"),
             };
@@ -122,7 +123,7 @@ pub(super) fn bind(
     {
         let context = context.clone();
         actions.on_use_search_for_calendar_feed(move |id| {
-            let Some(query) = current_query(&context) else {
+            let Some(query) = current_query(&context.state) else {
                 return report_error(&context.weak, "input.validation-failed");
             };
             context.memory.set_calendar_feed_query(&id, query);
@@ -149,20 +150,12 @@ pub(super) fn bind(
     context.runtime.clone().spawn(async move {
         loop {
             export(&context).await;
-            tokio::time::sleep(EXPORT_INTERVAL).await;
+            flequit_platform::runtime::sleep(EXPORT_INTERVAL).await;
             if context.weak.upgrade_in_event_loop(|_| {}).is_err() {
                 break;
             }
         }
     });
-}
-
-/// The search box's query in its stored form. `None` when a condition of it
-/// cannot be read, which would export tasks the user did not mean to.
-fn current_query(context: &Context) -> Option<String> {
-    let state = context.state.lock().expect("shared state poisoned");
-    let query = settled_query(&state);
-    stored_query_tasks(&state, &query, &eval_context(context)).map(|_| query)
 }
 
 fn eval_context(context: &Context) -> EvalContext {
@@ -220,15 +213,13 @@ fn is_loaded(state: &SharedState) -> bool {
             .all(|project| state.tags_by_project.contains_key(&project.id))
 }
 
-/// The events of the tasks `query` finds, in a fixed order. `None` when the
-/// query cannot be read.
+/// The events of the tasks `query` finds. `None` when it cannot be read.
 fn events_for(state: &SharedState, query: &str, context: &EvalContext) -> Option<Vec<Event>> {
-    let mut events: Vec<Event> = stored_query_tasks(state, query, context)?
-        .into_iter()
-        .flat_map(|(task, parent)| events_of(task, parent, context.timezone, &context.now))
-        .collect();
-    events.sort_by(|a, b| (a.start, &a.uid).cmp(&(b.start, &b.uid)));
-    Some(events)
+    let library = Library {
+        projects: &state.trees,
+        tag_names: &state.tag_names,
+    };
+    calendar::events_for(&library, query, &state.search_index, context)
 }
 
 /// Writes `contents` unless the file already says so. Returns whether it did.
@@ -283,7 +274,7 @@ fn publish(context: &Context, feeds: Vec<CalendarFeed>, outcomes: HashMap<String
                         None => (0, CalendarFeedProblem::Waiting),
                     };
                     CalendarFeedItem {
-                        query: stored_query_text(&state, &feed.query, lang).into(),
+                        query: stored_text(&feed.query, &state.search_index, lang).into(),
                         id: feed.id.into(),
                         name: feed.name.into(),
                         file: feed.file.into(),
@@ -311,7 +302,7 @@ mod tests {
     use flequit_model::models::task_projects::project::ProjectTree;
     use flequit_model::models::task_projects::task::TaskTree;
 
-    use super::super::query::build_index;
+    use super::super::query::{build_index, settled_query};
     use super::super::tests::{list_named, project_named, task_named};
     use super::*;
 

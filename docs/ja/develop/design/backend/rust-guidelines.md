@@ -22,6 +22,8 @@ flequit-core (ドメインロジック: facade / service)
     ↓
 flequit-repository (Repository trait)
     ↓
+flequit-query (検索・繰り返し・予定表の純粋な計算)
+    ↓
 flequit-model
     ↓
 flequit-types
@@ -34,11 +36,18 @@ flequit-platform (横断: flequit-types のみに依存)
 | クレート | 依存可能先 |
 | --- | --- |
 | `flequit-app` | `flequit-ui`, `flequit-infrastructure`, `flequit-settings`, `flequit-platform` |
-| `flequit-ui` | `flequit-core`, `flequit-infrastructure`, `flequit-platform`, `flequit-model`, `flequit-types` |
-| `flequit-infrastructure` | `flequit-infrastructure-*`, `flequit-core`, `flequit-repository`, `flequit-model`, `flequit-types` |
+| `flequit-ui` | `flequit-core`, `flequit-platform`, `flequit-query`, `flequit-model`, `flequit-types` |
+| `flequit-infrastructure` | `flequit-infrastructure-*`, `flequit-sync`, `flequit-core`, `flequit-repository`, `flequit-model`, `flequit-types` |
 | `flequit-infrastructure-*` | `flequit-repository`, `flequit-model`, `flequit-types`, `flequit-platform` |
-| `flequit-core` | `flequit-repository`, `flequit-model`, `flequit-types` |
+| `flequit-infrastructure-remote` | `flequit-sync`, `flequit-web-api` |
+| `flequit-sync` | `flequit-infrastructure-automerge`, `flequit-model`, `flequit-types` |
+| `flequit-server` | `flequit-sync`, `flequit-web-api`, `flequit-infrastructure-automerge`, `flequit-query`, `flequit-model`, `flequit-types` |
+| `flequit-core` | `flequit-repository`, `flequit-query`, `flequit-model`, `flequit-types` |
 | `flequit-repository` | `flequit-model`, `flequit-types` |
+| `flequit-query` | `flequit-model` |
+| `flequit-web-api` | `flequit-model` |
+| `flequit-infrastructure-web` | `flequit-core`, `flequit-repository`, `flequit-model`, `flequit-types`, `flequit-platform`, `flequit-web-api` |
+| `flequit-web` | `flequit-ui`, `flequit-infrastructure-web`, `flequit-model`, `flequit-platform` |
 | `flequit-model` | `flequit-types` |
 | `flequit-platform` | `flequit-types` |
 
@@ -142,6 +151,7 @@ ViewModel の `UiError` 変換で次の表示カテゴリへ分類する。
 ### ランタイム
 
 - Tokio を使用する。ランタイムは `flequit-app` が構築し、下位層はランタイムを作らない
+- UI は Tokio のランタイムとタイマーを直接使わず、`flequit_platform::runtime` を使う（ブラウザには Tokio のランタイムがない）
 - デスクトップはマルチスレッド、モバイルはワーカースレッド数を抑える
 
 ### UI スレッドとの境界

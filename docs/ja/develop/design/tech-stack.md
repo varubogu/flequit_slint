@@ -12,13 +12,11 @@ WebView / IPC を持たず、UI からドメインロジックまでを 1 つの
 | Linux | 必須 | Phase 1 | `cargo build` + `cargo-packager` |
 | Android | 必須 | Phase 2 | Gradle + `cargo-ndk`（`mobile/android/`） |
 | iOS | 必須 | Phase 2 | XcodeGen + `cargo build --target aarch64-apple-ios`（`mobile/ios/`） |
-| Web (WASM) | UI のみ | Phase 2 | `wasm-bindgen`（`crates/flequit-web` + `web/`） |
+| Web (WASM) | サーバ必須 | Phase 2 | `wasm-bindgen`（`crates/flequit-web` + `web/`） |
 
 - **Phase 1 / Phase 2** は実装着手順であり、設計・ドキュメントは最初から全対応で記述する。
-- Web ビルドは **UI シェルの描画のみ**。`sea-orm` / `sqlx-sqlite` は wasm32 で動かず、
-  かつブラウザ内に永続化層を作る予定も無い（保存はバックエンドサーバが担う）。
-  そのため `crates/flequit-web` は `flequit-ui` に依存せず、同じ `.slint` を
-  再コンパイルする構成にしている。
+- Web は、アプリと同じ `flequit-ui` と `flequit-core` をブラウザで動かし、保存だけを同期サーバへの要求に差し替える
+  （[`data/web-app.md`](data/web-app.md)）。ブラウザの中には何も保存しない。
 - Slint の iOS サポートは **Rust のみ**。本プロジェクトは Rust 単一言語のため制約にならない。
 - UI は単一コードベースとし、画面幅のブレークポイントでレイアウトを切り替える
   （`design/ui/responsive-layout.md` 参照）。
@@ -59,6 +57,7 @@ OS 連携 API はプラットフォームごとに可否と実装が異なるた
 | 通知 | `notify-rust` | 通知チャネル API | `UNUserNotificationCenter` |
 | システムトレイ | `tray-icon` | 非対応（機能自体を無効化） | 非対応（同左） |
 | URL を既定アプリで開く | `opener` | Intent | `UIApplication.open` |
+| タイムゾーンの名前 | `iana-time-zone` | `iana-time-zone` | `iana-time-zone` |
 | 削除ファイルの退避 | `trash`（OS ゴミ箱） | アプリ内 `.deleted/` のみ | アプリ内 `.deleted/` のみ |
 
 未対応機能は `Capability` として実行時に問い合わせ、UI 側で該当項目を非表示にする。
@@ -82,17 +81,24 @@ OS 連携 API はプラットフォームごとに可否と実装が異なるた
 | クレート | 責務 |
 | --- | --- |
 | `flequit-types` | ID 型・enum 等の基本型 |
-| `flequit-platform` | プラットフォーム抽象化（パス解決・通知・ダイアログ・Capability 判定） |
+| `flequit-platform` | プラットフォーム抽象化（パス解決・通知・ダイアログ・裏の処理と待ち時間・Capability 判定） |
 | `flequit-model` | ドメインモデル構造体 |
+| `flequit-query` | 検索の構文と評価、繰り返しの展開、タスクの木、`.ics` の生成。アプリと同期サーバの共通部分で、純粋な計算だけを置く |
 | `flequit-repository` | Repository トレイト（契約） |
 | `flequit-core` | ドメインロジック（facade / service） |
 | `flequit-infrastructure-sqlite` | SQLite 永続化実装 |
 | `flequit-infrastructure-automerge` | Automerge 永続化実装 |
+| `flequit-infrastructure-remote` | 同期サーバの HTTP クライアント（ureq + rustls）とブラウザでのログイン |
 | `flequit-infrastructure` | 複数インフラを合成する統合 Facade |
 | `flequit-settings` | 設定ファイルの読み書き |
+| `flequit-sync` | アプリと同期サーバの共通部分（荷、アクセスの一覧、封）。封は RustCrypto の `aes-gcm` と `hpke` |
+| `flequit-server` | 同期サーバの実行ファイル。HTTP は axum。SQLite、または feature `postgres` で PostgreSQL に保存する。方式を変える前の空き容量は `fs4` で調べ、更新の通知のストリームは `futures-util` で作る。配る画面は `flate2` で縮めておく。外部の IdP への通信は ureq + rustls、パスキーの署名の確認は `ring` |
+| `flequit-infrastructure-web` | ブラウザの保存（メモリと、同期サーバへの要求） |
+| `flequit-web-api` | ブラウザと同期サーバの間の型（読み書きの要求と応答） |
+| `flequit-sync-tests` | サーバを挟んだ 2 台の同期と 3 人の共有のテスト（テストだけのクレート） |
 | `flequit-testing` | テスト用ヘルパ |
 | `flequit-ui` | Slint UI 定義 + ViewModel 層 |
-| `flequit-web` | wasm32 向け UI プレビュー（`flequit-ui` に依存せず同じ `.slint` を再コンパイル。永続化なし） |
+| `flequit-web` | ブラウザの入口（wasm32）。`flequit-ui` と `flequit-infrastructure-web` をつなぐ |
 | `flequit-app` | 実行バイナリ（初期化・DI・イベントループ・各プラットフォームのエントリポイント） |
 
 依存方向ルール:
@@ -100,17 +106,27 @@ OS 連携 API はプラットフォームごとに可否と実装が異なるた
 ```text
 flequit-types
   ├→ flequit-platform ─────────────────────┐
-  └→ flequit-model                         │
+  └→ flequit-model → flequit-query         │
        → flequit-repository                │
          → flequit-core                    │
            → flequit-infrastructure-*  ←────┤
              → flequit-infrastructure       │
-               → flequit-ui ←───────────────┘
-                 → flequit-app
+           → flequit-ui ←───────────────────┘
+             → flequit-app（flequit-infrastructure にも依存）
 ```
 
 - `flequit-platform` は `flequit-types` のみに依存する葉クレート。
-  `flequit-infrastructure-*`（パス解決）と `flequit-ui`（ダイアログ・通知）から参照される。
+  `flequit-infrastructure-*`（パス解決）と `flequit-ui`（ダイアログ・通知・裏の処理）から参照される。
+- `flequit-ui`・`flequit-core`・`flequit-repository` はブラウザ向けにも組み立てるので、データベースと Tokio の
+  ランタイムに依存しない（[`data/web-app.md`](./data/web-app.md)）。
+- `flequit-sync` は `flequit-infrastructure-automerge`（署名）に、`flequit-server` は `flequit-sync` に依存する。
+  `flequit-infrastructure-remote` も `flequit-sync` と `flequit-web-api` に依存する。
+  どれも UI・core・アプリ用の SQLite には依存せず、アプリは `flequit-server` に依存しない。
+- `flequit-query` は `flequit-model` にだけ依存し、Slint・Tokio・データベースを使わない。
+- `flequit-web-api` は `flequit-model` にだけ依存する。`flequit-server`・`flequit-infrastructure-web`・
+  `flequit-infrastructure-remote` が使う。
+- `flequit-infrastructure-web` は `flequit-core` と `flequit-web-api` の上に置き、データベース・Automerge・ほかの
+  `flequit-infrastructure*` に依存しない。core・UI・アプリはこれに依存しない。
 - 逆方向の依存は禁止。`cargo tree` と CI の依存チェック（`scripts/check-crate-deps.sh`）で検証する。
 
 ## プロジェクト構造

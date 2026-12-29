@@ -16,18 +16,18 @@ use flequit_model::models::task_projects::project::ProjectTree;
 use flequit_model::models::task_projects::task::{PartialTask, TaskTree};
 use flequit_model::types::id_types::{ProjectId, TaskId, UserId};
 use flequit_model::types::task_types::TaskStatus as DomainStatus;
+use flequit_platform::runtime::Handle;
+use flequit_query::tasks::live_children;
 use slint::{Brush, Color, ComponentHandle, ModelRc, SharedString, VecModel, Weak};
-use tokio::runtime::Handle;
 
 use super::query::refresh_tasks;
 use super::{
-    SharedState, display_settings, habit, indexed_task_row, report_error, show_from_tree,
-    sync_selected_task,
+    SharedState, display_settings, habit, indexed_task_row, report_error, retry, show_from_tree,
+    sync_selected_task, update_tasks, write_again,
 };
 use crate::UiError;
 use crate::adapters::color::parse_hex;
 use crate::adapters::datetime::{DateTimeDisplaySettings, DisplayTimezone};
-use crate::adapters::task::live_children;
 use crate::bindings::{
     Actions, AppState, AppWindow, CalendarBlock, CalendarChip, GanttRow, GanttRowKind, GanttSpan,
     ScheduleDay, ScheduleEdge, ScheduleScale, SettingsState as UiSettingsState, TaskView,
@@ -232,6 +232,7 @@ pub(super) fn bind<R>(
         };
         follow(&window, &state, &task_id, timezone);
 
+        let ticket = retry::begin(&weak, &state);
         let weak = weak.clone();
         let state = Arc::clone(&state);
         let repositories = Arc::clone(&repositories);
@@ -248,7 +249,27 @@ pub(super) fn bind<R>(
                 let ui_error = UiError::from(error);
                 tracing::error!(%ui_error, %task_id, "failed to move a task");
                 restore(&weak, &state, planned.before, timezone);
-                report_error(&weak, ui_error.code());
+                let code = ui_error.code();
+                retry::report_failed_write(
+                    &weak,
+                    &state,
+                    ticket,
+                    &ui_error,
+                    code,
+                    move |context| {
+                        write_again(context, &repositories, None, {
+                            let repositories = Arc::clone(&repositories);
+                            move || {
+                                update_tasks(
+                                    repositories,
+                                    project_id,
+                                    vec![(planned.id, planned.patch)],
+                                    user_id,
+                                )
+                            }
+                        });
+                    },
+                );
             }
         });
     });

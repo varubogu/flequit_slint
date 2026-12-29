@@ -16,9 +16,9 @@ use flequit_core::ports::signing::SecretStore;
 use flequit_core::services::account_service::RegisteredUser;
 use flequit_model::models::accounts::account_user::AuthMethod;
 use flequit_model::types::id_types::UserId;
+use flequit_platform::runtime::Handle;
 use flequit_platform::{Capability, Platform};
 use slint::{ComponentHandle, ModelRc, VecModel, Weak};
-use tokio::runtime::Handle;
 
 use super::{SharedState, query, report_error};
 use crate::bindings::{AccountUserItem, AccountUserKind, Actions, AppWindow, SettingsState};
@@ -173,6 +173,12 @@ impl SecretStore for PlatformSecretStore {
     fn write_secret(&self, name: &str, secret: &[u8]) -> Result<(), String> {
         self.0
             .write_secret(name, secret)
+            .map_err(|error| error.to_string())
+    }
+
+    fn delete_secret(&self, name: &str) -> Result<(), String> {
+        self.0
+            .delete_secret(name)
             .map_err(|error| error.to_string())
     }
 }

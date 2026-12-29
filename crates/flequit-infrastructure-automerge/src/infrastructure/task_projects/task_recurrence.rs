@@ -19,12 +19,12 @@ use tokio::sync::Mutex;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct TaskRecurrenceRelation {
-    task_id: String,
-    recurrence_rule_id: String,
-    created_at: chrono::DateTime<Utc>,
-    updated_at: chrono::DateTime<Utc>,
-    updated_by: String,
-    deleted: bool,
+    pub(crate) task_id: String,
+    pub(crate) recurrence_rule_id: String,
+    pub(crate) created_at: chrono::DateTime<Utc>,
+    pub(crate) updated_at: chrono::DateTime<Utc>,
+    pub(crate) updated_by: String,
+    pub(crate) deleted: bool,
 }
 
 /// プロジェクトドキュメント内のタスクと繰り返しルールの関連（キーはタスク ID。1 タスクに 1 ルール）
@@ -232,7 +232,7 @@ impl ProjectRelationRepository<TaskRecurrence, TaskId, RecurrenceRuleId>
     }
 }
 
-fn to_task_recurrence(relation: TaskRecurrenceRelation) -> TaskRecurrence {
+pub(crate) fn to_task_recurrence(relation: TaskRecurrenceRelation) -> TaskRecurrence {
     TaskRecurrence {
         task_id: TaskId::from(relation.task_id),
         recurrence_rule_id: RecurrenceRuleId::from(relation.recurrence_rule_id),

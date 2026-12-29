@@ -40,9 +40,15 @@ export component DialogButton inherits Rectangle {
     }
 
     key-focus := FocusScope {
-        // A disabled button is skipped by Tab as well as by the pointer.
-        enabled: root.enabled;
+        // A disabled button is skipped by Tab as well as by the pointer. One
+        // disabled by its own press still has the focus, and stays enabled here
+        // until it moves on: a disabled FocusScope never notices losing it.
+        enabled: root.enabled || self.has-focus;
         key-pressed(event) => {
+            // Slint delivers keys to the focused scope, enabled or not.
+            if (!root.enabled) {
+                return reject;
+            }
             if (event.text == " " || event.text == "\n") {
                 root.clicked();
                 return accept;

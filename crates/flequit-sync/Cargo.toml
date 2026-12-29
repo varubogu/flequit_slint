@@ -1,0 +1,27 @@
+[package]
+name = "flequit-sync"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "What the Flequit app and the sync server exchange: signed items and access lists."
+
+[lib]
+name = "flequit_sync"
+
+[dependencies]
+flequit-model.workspace = true
+# The change signatures. Both ends check them with the same code.
+flequit-infrastructure-automerge.workspace = true
+
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
+automerge = "0.7"
+base64 = "0.22"
+getrandom = "0.3"
+hex = "0.4"
+hpke = { version = "0.15", default-features = false, features = ["aes", "alloc", "getrandom", "x25519"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+thiserror.workspace = true
+uuid.workspace = true
+zeroize = "1"

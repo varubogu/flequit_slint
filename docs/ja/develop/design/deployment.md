@@ -31,7 +31,7 @@
 
 ### 1.3 Web アプリケーション
 
-現時点では対象外（`architecture.md` §3 参照）。
+未実装。同期サーバが画面のファイルも配る設計（[`data/web-app.md`](data/web-app.md)「配り方と守り」）。
 
 ## 2. リリース管理
 
@@ -96,7 +96,8 @@ Android の `versionCode` / iOS の `CFBundleVersion` はビルド時に導出�
 
 ### 4.3 同期データ
 
-将来の同期サーバ導入時に定義する（`design/api/api.md` 参照）。
+同期サーバの設定・バックアップ・復元は [`data/server-sync.md`](data/server-sync.md)「運用」、中身の方式の切り替えは
+[`data/server-content-modes.md`](data/server-content-modes.md) を参照。
 
 ## 5. ログ
 

@@ -1,0 +1,75 @@
+[package]
+name = "flequit-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The Flequit sync server."
+
+[lib]
+name = "flequit_server"
+
+[[bin]]
+name = "flequit-server"
+path = "src/main.rs"
+
+[features]
+default = []
+# PostgreSQL, next to SQLite. Off by default for the same reason as
+# `flequit-web/wasm`: it changes the features of sea-orm, and with them the hash
+# of every crate above it, so `cargo test --workspace` and
+# `cargo run -p flequit-app` would each keep their own copy of the dependency
+# tree in `target/`. Released servers are built with it.
+postgres = ["sea-orm/sqlx-postgres", "sea-orm-migration/sqlx-postgres"]
+
+[dependencies]
+flequit-model.workspace = true
+flequit-query.workspace = true
+flequit-infrastructure-automerge.workspace = true
+flequit-sync.workspace = true
+flequit-web-api.workspace = true
+
+# These crates share dependencies with the app. Their versions and features are
+# picked so that they switch nothing on there: otherwise `cargo test --workspace`
+# and `cargo run -p flequit-app` build the shared crates, and all above, twice.
+# `./scripts/check-crate-deps.sh` compares the two.
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
+argon2 = { version = "0.5", default-features = false, features = ["alloc", "password-hash"] }
+async-trait.workspace = true
+automerge = "0.7"
+axum = { version = "0.8", default-features = false, features = ["form", "http1", "json", "query", "tokio", "tracing"] }
+base64 = "0.22"
+chrono.workspace = true
+clap = { version = "4", features = ["derive"] }
+# Ctrl-C on every OS, and SIGTERM where there is one.
+ctrlc = { version = "3", features = ["termination"] }
+# Sends the web page compressed. automerge builds it already.
+flate2 = "1"
+# The free disk space, before copying everything it keeps.
+fs4 = "1"
+futures-util = { version = "0.3", default-features = false }
+getrandom = "0.3"
+hex = "0.4"
+sea-orm = { version = "2", features = ["sqlx-sqlite", "runtime-tokio-rustls", "macros", "with-uuid"] }
+sea-orm-migration = { version = "2", default-features = false, features = ["sqlx-sqlite", "runtime-tokio-rustls"] }
+serde.workspace = true
+serde_json.workspace = true
+# Checks the signatures of passkeys. rustls builds it already.
+ring = "0.17"
+# With `ring`, as in flequit-infrastructure-remote.
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+sha2 = "0.10"
+# Creates files that only the owner may read, for the storage key.
+tempfile.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["net", "rt-multi-thread", "time"] }
+toml = "1"
+tracing.workspace = true
+tracing-subscriber.workspace = true
+# Asks the identity providers who logged in. The same client as the app's.
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+url = "2"
+uuid.workspace = true
+
+[dev-dependencies]
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }

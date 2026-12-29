@@ -26,5 +26,5 @@ CSS をベースに、必要に応じて JSON 表現も検討する。
 データは 3 つのグループに分かれる。詳細は `docs/ja/develop/design/data/data-model.md` を参照。
 
 - **ユーザー設定**: JSON ローカル保存。必要に応じてサーバ同期。
-- **プロジェクト**: Automerge + SQLite + PostgreSQL（サーバ）。プログラムからは SQLite を参照（Automerge を SQLite に反映するパイプライン）。Automerge のドキュメントはプロジェクト単位、ID キーは不要。
+- **プロジェクト**: Automerge + SQLite（サーバは SQLite か PostgreSQL を選べる）。プログラムからは SQLite を参照（Automerge を SQLite に反映するパイプライン）。Automerge のドキュメントはプロジェクト単位、ID キーは不要。
 - **ユーザー一覧**: Automerge + SQLite。プロジェクト同様、SQLite 参照。

@@ -52,6 +52,9 @@ crates/flequit-platform/src/
 | `LocalNotification` | ✅ | ✅ | ✅ | リマインダー |
 | `FilePicker` | ✅ | ✅ | ✅ | インポート/エクスポート、アイコン選択 |
 | `BackgroundSync` | ✅ | ⚠️ 制限あり | ⚠️ 制限あり | バックグラウンド同期 |
+| `BrowserLogin` | ✅ | ❌ | ❌ | 同期サーバへのブラウザでのログイン（ループバックで受け取る） |
+| `ServerStorage` | ❌ | ❌ | ❌ | Web だけ。すべてをサーバに置き、端末に残さない（[`web-app.md`](../data/web-app.md)） |
+| `CopyButton` | ❌ | ❌ | ❌ | Web だけ。読み取り専用の欄からコピーできないので、コピーのボタン（`Platform::copy_text`）を出す |
 
 `⚠️` はプラットフォームの制約下でのみ動作することを示す。
 モバイルの OS はバックグラウンド実行を任意のタイミングで打ち切るため、
@@ -236,7 +239,7 @@ PlatformError
 | Desktop | `keyring`（Windows 資格情報マネージャー / macOS キーチェーン / Linux Secret Service）。サービス名は `com.varubogu.flequit` |
 | Android | Android Keystore の AES 鍵（エイリアス `com.varubogu.flequit.secrets`）で AES-GCM に封をし、アプリ内部の `files/secrets/{name}.sealed` に置く（JNI） |
 | iOS | キーチェーンの汎用パスワード（サービス `com.varubogu.flequit`、`AfterFirstUnlockThisDeviceOnly`）。Swift ブリッジの `flequit_ios_{read,write,delete}_secret` |
-| Web | 未実装（`Unsupported`）。`Capability::CredentialStore` を出さない |
+| Web | 使わない（`Unsupported`）。秘密を持たないので `Capability::CredentialStore` を出さない |
 
 Android / iOS は実機・シミュレータで動かしていない（クロスコンパイルの確認のみ）。
 

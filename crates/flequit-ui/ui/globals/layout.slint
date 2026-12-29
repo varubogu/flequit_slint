@@ -22,6 +22,14 @@ export global Layout {
     // Minimum hit area. Touch-sized on compact, pointer-sized elsewhere.
     out property <length> touch-target: root.is-compact ? 48px : 32px;
 
+    // Whether the last press came from a finger, as reported by the window's
+    // backend. Decides only whether dragging inside a scroll view scrolls it: a
+    // mouse has a wheel, and its drags move tasks. Not a sign of a small screen.
+    //
+    // Every `ScrollView` and `ListView` has to bind `mouse-drag-pan-enabled` to
+    // it; without that Slint's widgets ignore fingers.
+    in-out property <bool> touch-input: false;
+
     out property <length> content-padding:
         root.is-compact ? 12px
         : root.is-medium ? 16px

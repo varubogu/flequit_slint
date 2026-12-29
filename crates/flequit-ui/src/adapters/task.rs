@@ -3,6 +3,7 @@
 use chrono::{DateTime, Utc};
 use flequit_model::models::task_projects::task::TaskTree;
 use flequit_model::types::task_types::TaskStatus as DomainStatus;
+use flequit_query::tasks::live_children;
 use slint::{ModelRc, SharedString, VecModel};
 
 use super::datetime::{DateTimeDisplaySettings, format_due, is_overdue, to_display_parts};
@@ -55,11 +56,6 @@ pub fn to_priority(priority: i32) -> TaskPriority {
         3..=5 => TaskPriority::Medium,
         _ => TaskPriority::High,
     }
-}
-
-/// The subtasks a task shows: deleted ones are gone from every view.
-pub fn live_children(task: &TaskTree) -> impl Iterator<Item = &TaskTree> {
-    task.sub_tasks.iter().filter(|child| !child.deleted)
 }
 
 /// Converts a direct child for the list of subtasks in its parent's pane.

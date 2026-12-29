@@ -23,10 +23,11 @@ use flequit_ui::bindings::{
     PendingDeviceItem, ProjectItem, QuarantineItem, QueryEdit, RecurrenceEnd,
     RecurrenceMonthlyMode, RecurrencePresetSetting, RecurrenceState, RecurrenceUnit,
     RecurrenceWeekOfMonth, ReminderItem, ReminderPresetSetting, ReminderUnit, ScheduleDay,
-    ScheduleEdge, ScheduleScale, SearchSuggestion, SearchSuggestionKind, SettingsCategory,
+    ScheduleEdge, ScheduleScale, SearchSuggestion, SearchSuggestionKind, ServerCalendarItem,
+    ServerCalendarProblem, ServerContent, ServerLoginItem, ServerProjectItem, SettingsCategory,
     SettingsState, SharedProjectItem, StatusFilterItem, SubTaskItem, SyncProjectItem, TagItem,
     TagManagerStart, TaskItem, TaskListItem, TaskPriority, TaskSort, TaskStatus, TaskView, Theme,
-    ThemeMode,
+    ThemeMode, WebAccessState,
 };
 use i_slint_backend_testing::ElementHandle;
 use slint::{Brush, Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -1514,7 +1515,7 @@ fn reminder_settings_add_and_remove_choices() {
     use flequit_ui::viewmodels::settings::SettingsViewModel;
     let window = window_with_content();
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    let viewmodel = SettingsViewModel::new_without_persistence(runtime.handle().clone());
+    let viewmodel = SettingsViewModel::new_without_persistence(runtime.handle().clone().into());
     viewmodel.bind(&window);
     viewmodel.apply(&window);
     slint::select_bundled_translation("en").unwrap();
@@ -3016,6 +3017,177 @@ fn the_drag_handle_reaches_its_handler() {
     );
 }
 
+/// Presses at `from`, waits `hold`, then drags straight down by `distance`
+/// (up when negative) and lets go.
+fn drag(window: &AppWindow, from: slint::LogicalPosition, hold: u64, distance: f32) {
+    use slint::platform::{PointerEventButton, WindowEvent};
+
+    let wait =
+        |ms| i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(ms));
+    let button = PointerEventButton::Left;
+    let mut position = from;
+    let adapter = window.window();
+    adapter.dispatch_event(WindowEvent::PointerPressed { position, button });
+    wait(hold);
+    for step in 1..=10 {
+        position.y = from.y + distance * step as f32 / 10.0;
+        adapter.dispatch_event(WindowEvent::PointerMoved { position });
+        wait(16);
+    }
+    // Resting before the finger lifts leaves no momentum behind.
+    wait(300);
+    adapter.dispatch_event(WindowEvent::PointerReleased { position, button });
+    adapter.dispatch_event(WindowEvent::PointerExited);
+    wait(1000);
+}
+
+fn centre(window: &AppWindow, label: &str) -> slint::LogicalPosition {
+    let element = ElementHandle::find_by_accessible_label(window, label)
+        .next()
+        .unwrap_or_else(|| {
+            panic!(
+                "{label:?} is not reachable: {:?}",
+                accessible_labels(window)
+            )
+        });
+    let position = element.absolute_position();
+    let size = element.size();
+    slint::LogicalPosition::new(
+        position.x + size.width / 2.0,
+        position.y + size.height / 2.0,
+    )
+}
+
+/// A finger scrolls the list from anywhere on a row; a mouse does not, and a
+/// grip held for a moment drags its task either way.
+fn a_finger_scrolls_the_list_and_still_drags_tasks() {
+    let window = window_with_content();
+    resize(&window, 400.0, 700.0);
+    window
+        .global::<AppState>()
+        .set_tasks(ModelRc::new(VecModel::from(
+            (0..40)
+                .map(|n| task_item(&format!("t{n}"), &format!("Task {n}")))
+                .collect::<Vec<_>>(),
+        )));
+    settle();
+    let selected = record_selections(&window);
+    let reordered = Rc::new(RefCell::new(Vec::<(String, i32)>::new()));
+    {
+        let reordered = Rc::clone(&reordered);
+        window
+            .global::<Actions>()
+            .on_reorder_task(move |id, index| reordered.borrow_mut().push((id.to_string(), index)));
+    }
+    let grip = |n: u32| centre(&window, &format!("Reorder Task {n}"));
+    let on_row = |n: u32| slint::LogicalPosition::new(300.0, grip(n).y);
+    let row_height = grip(1).y - grip(0).y;
+
+    // With a mouse, dragging a grip moves the task at once and the list stays.
+    let start = grip(3).y;
+    drag(&window, on_row(3), 0, -80.0);
+    drag(&window, grip(3), 0, 2.0 * row_height);
+    assert_eq!(grip(3).y, start, "a mouse scrolled the list");
+    assert_eq!(reordered.borrow().as_slice(), [("t3".to_string(), 5)]);
+
+    window.global::<Layout>().set_touch_input(true);
+    reordered.borrow_mut().clear();
+    selected.borrow_mut().clear();
+    drag(&window, grip(3), 200, 2.0 * row_height);
+    assert_eq!(grip(3).y, start, "dragging a task scrolled the list");
+    assert_eq!(reordered.borrow().as_slice(), [("t3".to_string(), 5)]);
+
+    drag(&window, on_row(3), 0, -80.0);
+    assert!(grip(3).y < start - 40.0, "a finger did not scroll the list");
+    assert!(selected.borrow().is_empty(), "scrolling selected a task");
+    assert_eq!(reordered.borrow().len(), 1);
+
+    // A tap is still a tap.
+    drag(&window, on_row(4), 0, 0.0);
+    assert_eq!(selected.borrow().as_slice(), ["t4"]);
+}
+
+/// On a calendar full of blocks a finger has to scroll from on top of one, so
+/// moving a block takes holding it first.
+fn a_finger_scrolls_the_calendar_and_moves_a_held_block() {
+    let window = window_with_content();
+    let state = window.global::<AppState>();
+    state.set_task_view(TaskView::Calendar);
+    state.set_calendar_scale(ScheduleScale::Week);
+    state.set_schedule_days(schedule_week());
+    state.set_calendar_blocks(ModelRc::new(VecModel::from(vec![CalendarBlock {
+        task_id: SharedString::from("t1"),
+        title: SharedString::from("Buy milk"),
+        parent_title: SharedString::default(),
+        column: 1,
+        start_minute: 12 * 60,
+        end_minute: 14 * 60,
+        task_start: 1440 + 12 * 60,
+        task_end: 1440 + 14 * 60,
+        first: true,
+        last: true,
+        lane: 0,
+        lanes: 1,
+        time_label: SharedString::from("12:00–14:00"),
+        completed: false,
+        occurrence: false,
+        color: Brush::default(),
+        has_color: false,
+    }])));
+    window.global::<Layout>().set_touch_input(true);
+    settle();
+    let moved = record_reschedules(&window);
+    let block = || centre(&window, "Buy milk, 12:00–14:00");
+
+    let start = block();
+    drag(&window, start, 0, -80.0);
+    assert!(
+        block().y < start.y - 40.0,
+        "a finger did not scroll the calendar"
+    );
+    assert!(moved.borrow().is_empty(), "scrolling moved the block");
+
+    let start = block();
+    drag(&window, start, 600, 48.0);
+    assert_eq!(block().y, start.y, "moving a block scrolled the calendar");
+    assert_eq!(moved.borrow().len(), 1);
+}
+
+/// Slint's scroll views ignore fingers unless they are told not to, which goes
+/// unnoticed on a desktop.
+fn every_scroll_view_follows_touch_input() {
+    fn visit(directory: &std::path::Path, missing: &mut Vec<String>) {
+        for entry in std::fs::read_dir(directory).expect("ui directory") {
+            let path = entry.expect("directory entry").path();
+            if path.is_dir() {
+                visit(&path, missing);
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).expect("slint source");
+            let mut lines = source.lines().enumerate().peekable();
+            while let Some((number, line)) = lines.next() {
+                let opens = line.ends_with("ScrollView {") || line.ends_with("ListView {");
+                if opens
+                    && !line.contains("export component")
+                    && !line.contains("TaskListView")
+                    && !lines.peek().is_some_and(|(_, next)| {
+                        next.contains("mouse-drag-pan-enabled: Layout.touch-input")
+                    })
+                {
+                    missing.push(format!("{}:{}", path.display(), number + 1));
+                }
+            }
+        }
+    }
+
+    let mut missing = Vec::new();
+    visit(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui"),
+        &mut missing,
+    );
+    assert!(missing.is_empty(), "not scrollable by touch: {missing:?}");
+}
+
 /// A task list in the sidebar accepts a task dragged onto it.
 ///
 /// The drop target has to recognise itself from the pointer position, because
@@ -3547,6 +3719,8 @@ fn the_folder_sync_controls_reach_their_handlers() {
         device_id: "d2".into(),
         device_name: "Laptop".into(),
         code: "123456 654321".into(),
+        on_server: false,
+        is_browser: false,
     }])));
     settings.set_device_keys(ModelRc::new(VecModel::from(vec![
         DeviceKeyItem {
@@ -3593,6 +3767,172 @@ fn the_folder_sync_controls_reach_their_handlers() {
     settings.set_selected_category(SettingsCategory::DataSync);
     settle();
     assert!(!activate(&window, "Choose a sync folder"));
+}
+
+fn the_sync_server_controls_reach_their_handlers() {
+    let window = window_with_content();
+    let calls = Rc::new(RefCell::new(Vec::<String>::new()));
+    {
+        let actions = window.global::<Actions>();
+        let log = |name: &'static str| {
+            let calls = Rc::clone(&calls);
+            move || calls.borrow_mut().push(name.to_string())
+        };
+        actions.on_cancel_server_login(log("cancel"));
+        actions.on_let_server_read(log("let them read"));
+        let seen = Rc::clone(&calls);
+        actions.on_prepare_server_recovery(move |code| {
+            seen.borrow_mut().push(format!("recovery {code}"))
+        });
+        actions.on_disconnect_server(log("disconnect"));
+        actions.on_open_server_account(log("account page"));
+        actions.on_sync_folder_now(log("sync"));
+        let seen = Rc::clone(&calls);
+        actions.on_connect_server(move |url| seen.borrow_mut().push(format!("connect {url}")));
+        let seen = Rc::clone(&calls);
+        actions.on_set_project_on_server(move |id, on_server| {
+            seen.borrow_mut().push(format!("project {id} {on_server}"))
+        });
+        let seen = Rc::clone(&calls);
+        actions.on_approve_server_device(move |id, code| {
+            seen.borrow_mut().push(format!("approve {id} {code}"))
+        });
+        let seen = Rc::clone(&calls);
+        actions.on_reject_server_device(move |id| seen.borrow_mut().push(format!("reject {id}")));
+        actions.on_approve_device(|_| panic!("the device asked through the server"));
+    }
+    let capabilities = window.global::<Capabilities>();
+    capabilities.set_credential_store(true);
+    let settings = window.global::<SettingsState>();
+    settings.set_selected_category(SettingsCategory::DataSync);
+    settings.set_open(true);
+    settle();
+    assert!(
+        !activate(&window, "Log in to a server"),
+        "hidden where the browser cannot come back to the app"
+    );
+
+    capabilities.set_browser_login(true);
+    settle();
+    scroll_settings_to(&window, "Server address");
+    set_value(&window, "Server address", "https://sync.example");
+    settle();
+    assert!(activate(&window, "Log in to a server"));
+    settings.set_server_login_open(true);
+    settle();
+    scroll_settings_to(&window, "Cancel login");
+    assert!(activate(&window, "Cancel login"));
+
+    settings.set_server_login_open(false);
+    settings.set_server_url("https://sync.example/".into());
+    settings.set_server_projects(ModelRc::new(VecModel::from(vec![
+        ServerProjectItem {
+            project_id: "p1".into(),
+            name: "Work".into(),
+            on_server: false,
+            shared: false,
+        },
+        ServerProjectItem {
+            project_id: "p2".into(),
+            name: "Team".into(),
+            on_server: false,
+            shared: true,
+        },
+    ])));
+    settle();
+    scroll_settings_to(&window, "Sync with the server now");
+    assert!(activate(&window, "Sync with the server now"));
+
+    // Who can read the content is said once it is known.
+    let can_read = "The people who run this server can read what is on it.";
+    let shown = |text: &str| ElementHandle::find_by_accessible_label(&window, text).count();
+    assert_eq!(shown(can_read), 0);
+    settings.set_server_content(ServerContent::Readable);
+    settle();
+    assert_eq!(shown(can_read), 1);
+    settings.set_server_content(ServerContent::Sealed);
+    settings.set_server_lacks_recovery(true);
+    settle();
+    assert_eq!(shown(can_read), 0);
+    scroll_settings_to(&window, "Recovery key for the server");
+    set_value(&window, "Recovery key for the server", "ABCD");
+    settle();
+    scroll_settings_to(&window, "Use the recovery key for the server");
+    assert!(activate(&window, "Use the recovery key for the server"));
+    settings.set_server_lacks_recovery(false);
+    // A change that hides it is only told. One that opens it asks, twice.
+    settings.set_server_is_hiding(true);
+    settle();
+    let hiding = "The people who run this server are changing it so that they can no longer read what is on it. Your devices do their part when they sync.";
+    assert_eq!(shown(hiding), 1);
+    settings.set_server_is_hiding(false);
+    settings.set_server_asks_to_read(true);
+    settle();
+    assert_eq!(shown(hiding), 0);
+    scroll_settings_to(&window, "Let them read it");
+    assert!(activate(&window, "Let them read it"));
+    settle();
+    scroll_settings_to(&window, "Allow reading");
+    assert!(activate(&window, "Allow reading"));
+    settings.set_server_asks_to_read(false);
+    settle();
+    scroll_settings_to(&window, "Keep Work on the server");
+    assert!(activate(&window, "Keep Work on the server"));
+    // Members stop receiving it, so this asks once more.
+    settings.set_server_projects(ModelRc::new(VecModel::from(vec![ServerProjectItem {
+        project_id: "p2".into(),
+        name: "Team".into(),
+        on_server: true,
+        shared: true,
+    }])));
+    settle();
+    scroll_settings_to(&window, "Keep Team on the server");
+    assert!(activate(&window, "Keep Team on the server"));
+    settle();
+    scroll_settings_to(&window, "Delete Team from the server");
+    assert!(activate(&window, "Delete Team from the server"));
+    settle();
+    scroll_settings_to(&window, "Change how you log in");
+    assert!(activate(&window, "Change how you log in"));
+    scroll_settings_to(&window, "Log out of the server");
+    assert!(activate(&window, "Log out of the server"));
+
+    settings.set_server_problem("server.login-required".into());
+    settle();
+    scroll_settings_to(&window, "Log in again");
+    assert!(activate(&window, "Log in again"));
+    assert!(!activate(&window, "Sync with the server now"));
+
+    settings.set_selected_category(SettingsCategory::Account);
+    settings.set_pending_devices(ModelRc::new(VecModel::from(vec![PendingDeviceItem {
+        device_id: "r1".into(),
+        device_name: "Laptop".into(),
+        code: "123456".into(),
+        on_server: true,
+        is_browser: false,
+    }])));
+    settle();
+    scroll_settings_to(&window, "Approve Laptop");
+    assert!(activate(&window, "Approve Laptop"));
+    assert!(activate(&window, "Reject Laptop"));
+
+    assert_eq!(
+        calls.borrow().as_slice(),
+        [
+            "connect https://sync.example",
+            "cancel",
+            "sync",
+            "recovery ABCD",
+            "let them read",
+            "project p1 true",
+            "project p2 false",
+            "account page",
+            "disconnect",
+            "connect https://sync.example/",
+            "approve r1 123456",
+            "reject r1",
+        ]
+    );
 }
 
 /// A calendar cannot be made from a search that cannot be read: the condition
@@ -3646,6 +3986,172 @@ fn the_calendar_export_controls_reach_their_handlers() {
     assert!(activate(&window, "Choose a folder and export"));
 
     assert_eq!(*calls.borrow(), ["search f1", "remove f1", "add Home"]);
+}
+
+/// A link reads without a login, so replacing one asks first and a new one
+/// stays on the screen until the user has it.
+fn the_calendar_link_controls_reach_their_handlers() {
+    let window = window_with_content();
+    let calls = Rc::new(RefCell::new(Vec::<String>::new()));
+    {
+        let actions = window.global::<Actions>();
+        let seen = Rc::clone(&calls);
+        actions.on_add_server_calendar(move |name| seen.borrow_mut().push(format!("add {name}")));
+        let seen = Rc::clone(&calls);
+        actions.on_use_search_for_server_calendar(move |id| {
+            seen.borrow_mut().push(format!("search {id}"))
+        });
+        let seen = Rc::clone(&calls);
+        actions.on_rotate_server_calendar(move |id, name| {
+            seen.borrow_mut().push(format!("rotate {id} {name}"))
+        });
+        let seen = Rc::clone(&calls);
+        actions.on_remove_server_calendar(move |id| seen.borrow_mut().push(format!("remove {id}")));
+        let seen = Rc::clone(&calls);
+        actions
+            .on_dismiss_server_calendar_link(move || seen.borrow_mut().push("dismiss".to_string()));
+    }
+    let settings = window.global::<SettingsState>();
+    settings.set_server_calendars(ModelRc::new(VecModel::from(vec![ServerCalendarItem {
+        id: "c1".into(),
+        name: "Work".into(),
+        query: "@Work".into(),
+        last_fetched: "".into(),
+        problem: ServerCalendarProblem::NoProjects,
+    }])));
+    settings.set_selected_category(SettingsCategory::DataSync);
+    settings.set_open(true);
+    settle();
+    assert!(
+        !activate(&window, "Delete the link of Work"),
+        "there are no links without a server"
+    );
+
+    settings.set_server_url("https://sync.example/".into());
+    settings.set_server_content(ServerContent::Readable);
+    settings.set_server_calendar_link("https://sync.example/calendar/x.ics".into());
+    settle();
+    scroll_settings_to(&window, "Delete the link of Work");
+    assert!(activate(&window, "Use the current search for Work"));
+    assert!(activate(&window, "Make a new link for Work"));
+    settle();
+    assert_eq!(calls.borrow().len(), 1, "replacing a link asks first");
+    assert!(activate(&window, "Replace the link"));
+    settle();
+    assert!(activate(&window, "Delete the link of Work"));
+
+    scroll_settings_to(&window, "Make a calendar link");
+    assert!(activate(&window, "I copied the link"));
+    activate(&window, "Make a calendar link");
+    assert_eq!(calls.borrow().len(), 4, "a link needs a name");
+    set_value(&window, "Name of the calendar link", "Home");
+    settings.set_server_calendars_full(true);
+    settle();
+    activate(&window, "Make a calendar link");
+    assert_eq!(calls.borrow().len(), 4, "the server allows no more");
+    settings.set_server_calendars_full(false);
+    settle();
+    scroll_settings_to(&window, "Make a calendar link");
+    assert!(activate(&window, "Make a calendar link"));
+    assert_eq!(
+        *calls.borrow(),
+        [
+            "search c1",
+            "rotate c1 Work",
+            "remove c1",
+            "dismiss",
+            "add Home"
+        ]
+    );
+
+    // A server that cannot read the tasks makes none.
+    settings.set_server_content(ServerContent::Sealed);
+    settle();
+    assert!(!activate(&window, "Make a calendar link"));
+}
+
+/// The operator gets to sign for the user, so nothing is offered before the
+/// server was asked, and stopping asks first because it signs browsers out.
+fn the_web_access_controls_reach_their_handlers() {
+    let window = window_with_content();
+    let calls = Rc::new(RefCell::new(Vec::<String>::new()));
+    {
+        let actions = window.global::<Actions>();
+        let seen = Rc::clone(&calls);
+        actions.on_turn_on_web_access(move || seen.borrow_mut().push("on".to_string()));
+        let seen = Rc::clone(&calls);
+        actions.on_turn_off_web_access(move || seen.borrow_mut().push("off".to_string()));
+        let seen = Rc::clone(&calls);
+        actions.on_end_server_login(move |id| seen.borrow_mut().push(format!("end {id}")));
+        let seen = Rc::clone(&calls);
+        actions.on_disconnect_server(move || seen.borrow_mut().push("leave".to_string()));
+    }
+    let settings = window.global::<SettingsState>();
+    settings.set_server_url("https://sync.example/".into());
+    settings.set_selected_category(SettingsCategory::DataSync);
+    settings.set_open(true);
+    settle();
+    assert!(!activate(&window, "Allow use on the web"));
+
+    settings.set_web_access(WebAccessState::Off);
+    settle();
+    scroll_settings_to(&window, "Allow use on the web");
+    assert!(activate(&window, "Allow use on the web"));
+
+    settings.set_web_access(WebAccessState::On);
+    let login = |id: &str, name: &str, is_current: bool| ServerLoginItem {
+        id: id.into(),
+        name: name.into(),
+        is_browser: !is_current,
+        is_current,
+        last_used: "2026-12-28".into(),
+    };
+    settings.set_server_logins(ModelRc::new(VecModel::from(vec![
+        login("s1", "Desktop", true),
+        login("s2", "Firefox", false),
+    ])));
+    settle();
+    scroll_settings_to(&window, "Stop use on the web");
+    assert!(activate(&window, "Stop use on the web"));
+    settle();
+    assert_eq!(calls.borrow().len(), 1, "stopping asks first");
+    assert!(activate(&window, "Stop and sign out the browsers"));
+    settle();
+    scroll_settings_to(&window, "Sign out Firefox");
+    assert!(activate(&window, "Sign out Firefox"));
+    assert!(
+        !activate(&window, "Sign out Desktop"),
+        "this device logs out with the server's own button"
+    );
+
+    // A browser has no key to allow anything with, but it signs itself out.
+    window.global::<Capabilities>().set_server_storage(true);
+    settle();
+    assert!(!activate(&window, "Stop use on the web"));
+    let reminds = || {
+        ElementHandle::find_by_accessible_label(&window, "Your recovery key")
+            .next()
+            .is_some()
+    };
+    assert!(!reminds());
+    settings.set_web_access(WebAccessState::OnlyWeb);
+    settle();
+    assert!(reminds(), "without the app, only the recovery key adds it");
+    scroll_settings_to(&window, "Sign out");
+    let place = |label: &str| {
+        let element = ElementHandle::find_by_accessible_label(&window, label)
+            .next()
+            .unwrap();
+        let top = element.absolute_position().y;
+        (top, top + element.size().height)
+    };
+    let (top, bottom) = place(
+        "You use Flequit only in browsers so far. Check that you still have the recovery key you wrote down when you started: adding the app takes it, and it cannot be shown again.",
+    );
+    assert!(bottom - top > 20.0, "the text takes more than a line");
+    assert!(bottom <= place("Sign out").0, "nothing covers it");
+    assert!(activate(&window, "Sign out"));
+    assert_eq!(*calls.borrow(), ["on", "off", "end s2", "leave"]);
 }
 
 fn the_project_sharing_controls_reach_their_handlers() {
@@ -3721,8 +4227,9 @@ fn the_project_sharing_controls_reach_their_handlers() {
             user_id: "u3".into(),
             display_name: "Carol".into(),
             fingerprint: "abcd 1234".into(),
+            on_server: false,
         }])),
-        has_left: false,
+        ..Default::default()
     };
     let joined = |id: &str, name: &str, has_left| SharedProjectItem {
         project_id: id.into(),
@@ -3784,8 +4291,8 @@ fn the_project_sharing_controls_reach_their_handlers() {
 
     scroll_settings_to(&window, "Invite code to join a project");
     set_value(&window, "Invite code to join a project", "FLQ1-XYZ");
-    scroll_settings_to(&window, "Choose the shared folder and join");
-    assert!(activate(&window, "Choose the shared folder and join"));
+    scroll_settings_to(&window, "Ask to join");
+    assert!(activate(&window, "Ask to join"));
 
     assert_eq!(
         calls.borrow().as_slice(),
@@ -3799,6 +4306,98 @@ fn the_project_sharing_controls_reach_their_handlers() {
             "stop p1",
             "share p2",
             "join FLQ1-XYZ",
+        ]
+    );
+}
+
+/// Projects shared through the server work where no folder can be picked.
+fn sharing_through_the_server_reaches_its_handlers() {
+    let window = window_with_content();
+    let calls = Rc::new(RefCell::new(Vec::<String>::new()));
+    {
+        let actions = window.global::<Actions>();
+        let seen = Rc::clone(&calls);
+        actions.on_approve_server_member(move |project, user, fingerprint, role| {
+            seen.borrow_mut()
+                .push(format!("approve {project} {user} {fingerprint} {role}"))
+        });
+        let seen = Rc::clone(&calls);
+        actions.on_reject_server_member(move |project, user, fingerprint| {
+            seen.borrow_mut()
+                .push(format!("reject {project} {user} {fingerprint}"))
+        });
+        let seen = Rc::clone(&calls);
+        actions.on_withdraw_join(move |id| seen.borrow_mut().push(format!("withdraw {id}")));
+        let seen = Rc::clone(&calls);
+        actions.on_leave_project(move |id| seen.borrow_mut().push(format!("leave {id}")));
+        actions.on_approve_member(|_, _, _| panic!("asked through the server"));
+        actions.on_reject_member(|_, _| panic!("asked through the server"));
+    }
+    let capabilities = window.global::<Capabilities>();
+    capabilities.set_arbitrary_file_path(false);
+    capabilities.set_credential_store(true);
+    capabilities.set_browser_login(true);
+    let settings = window.global::<SettingsState>();
+    settings.set_shared_projects(ModelRc::new(VecModel::from(vec![
+        SharedProjectItem {
+            project_id: "p1".into(),
+            name: "Work".into(),
+            on_server: true,
+            is_owner: true,
+            server_invite_code: "FLQS1-ABC".into(),
+            received: true,
+            requests: ModelRc::new(VecModel::from(vec![MemberRequestItem {
+                user_id: "u3".into(),
+                display_name: "Carol".into(),
+                fingerprint: "abcd 1234".into(),
+                on_server: true,
+            }])),
+            ..Default::default()
+        },
+        SharedProjectItem {
+            project_id: "p2".into(),
+            name: "Band".into(),
+            on_server: true,
+            received: true,
+            ..Default::default()
+        },
+        SharedProjectItem {
+            project_id: "p3".into(),
+            waiting: true,
+            ..Default::default()
+        },
+    ])));
+    settings.set_selected_category(SettingsCategory::DataSync);
+    settings.set_open(true);
+    settle();
+
+    scroll_settings_to(&window, "Invite people to Work");
+    assert!(activate(&window, "Invite people to Work"));
+    settle();
+    scroll_settings_to(&window, "Server invite code for Work");
+    scroll_settings_to(&window, "Approve Carol");
+    assert!(activate(&window, "Approve Carol"));
+    assert!(activate(&window, "Reject Carol"));
+    assert!(
+        !activate(&window, "Stop syncing Work on this device"),
+        "there is no folder to forget"
+    );
+    scroll_settings_to(&window, "Leave Band");
+    assert!(activate(&window, "Leave Band"));
+    settle();
+    scroll_settings_to(&window, "Leave now");
+    assert!(activate(&window, "Leave now"));
+    settle();
+    scroll_settings_to(&window, "Stop asking to join");
+    assert!(activate(&window, "Stop asking to join"));
+
+    assert_eq!(
+        calls.borrow().as_slice(),
+        [
+            "approve p1 u3 abcd 1234 editor",
+            "reject p1 u3 abcd 1234",
+            "leave p2",
+            "withdraw p3",
         ]
     );
 }
@@ -4285,6 +4884,9 @@ fn the_shell_responds_to_user_actions() {
     the_habit_view_reaches_its_handlers();
     the_habit_switch_shows_only_for_a_repeating_task();
     the_drag_handle_reaches_its_handler();
+    a_finger_scrolls_the_list_and_still_drags_tasks();
+    a_finger_scrolls_the_calendar_and_moves_a_held_block();
+    every_scroll_view_follows_touch_input();
     the_view_switch_reaches_its_handler();
     grid_cards_reach_their_handlers();
     a_long_grid_only_instantiates_visible_cards();
@@ -4324,8 +4926,14 @@ fn the_shell_responds_to_user_actions() {
     the_account_settings_reach_their_handler();
     the_signing_keys_reach_their_handlers();
     the_folder_sync_controls_reach_their_handlers();
+    the_sync_server_controls_reach_their_handlers();
+    the_web_access_controls_reach_their_handlers();
     the_project_sharing_controls_reach_their_handlers();
+    sharing_through_the_server_reaches_its_handlers();
+    the_offline_notice_comes_and_goes_with_the_server();
+    the_browser_offers_only_what_works_there();
     the_calendar_export_controls_reach_their_handlers();
+    the_calendar_link_controls_reach_their_handlers();
     the_data_sync_settings_reach_their_handlers();
     recurrence_presets_reach_their_handlers();
     the_font_picker_lists_what_the_platform_reported();
@@ -4338,6 +4946,9 @@ fn the_shell_responds_to_user_actions() {
     the_detail_pane_follows_the_selection_after_an_edit();
     delete_keys_in_the_task_list_reach_the_delete_handler();
     the_undo_toast_reaches_its_handlers();
+    an_error_stays_readable_over_whatever_is_open();
+    the_control_that_failed_keeps_the_keyboard();
+    a_busy_button_ignores_the_keyboard();
 }
 
 /// The colour tokens once ignored `Theme.mode`: nothing derived `Theme.dark`
@@ -4509,4 +5120,349 @@ fn the_undo_toast_reaches_its_handlers() {
     assert!(activate(&window, "Dismiss"));
     assert_eq!(*undone.borrow(), 1);
     assert_eq!(*dismissed.borrow(), 1);
+}
+
+/// An error raised while something covers the content shows above it, once, and
+/// covers none of its controls.
+fn an_error_stays_readable_over_whatever_is_open() {
+    const MESSAGE: &str = "Something went wrong";
+    const DISMISS: &str = "Dismiss the error";
+    type Open = fn(&AppWindow, bool);
+    let covers: [(&str, Open); 5] = [
+        ("Close settings", |window, open| {
+            window.global::<SettingsState>().set_open(open)
+        }),
+        ("Cancel", |window, open| {
+            window.global::<AppState>().set_editor_open(open)
+        }),
+        ("Tags", |window, open| {
+            window.global::<AppState>().set_tag_manager_open(open)
+        }),
+        ("Cancel", |window, open| {
+            window.global::<AppState>().set_recurrence_open(open)
+        }),
+        ("New project", |window, open| {
+            window.global::<AppState>().set_sidebar_open(open)
+        }),
+    ];
+
+    for (width, covers) in [(1200.0, &covers[..4]), (400.0, &covers[..])] {
+        for (index, (control, open)) in covers.iter().enumerate() {
+            let place = format!("cover {index} at {width}");
+            let window = window_with_content();
+            resize(&window, width, 800.0);
+            window
+                .window()
+                .dispatch_event(slint::platform::WindowEvent::WindowActiveChanged(true));
+            let state = window.global::<AppState>();
+            state.set_recurrence(recurrence_state("t1"));
+            let weak = window.as_weak();
+            window.global::<Actions>().on_dismiss_error(move || {
+                let window = weak.unwrap();
+                window.global::<AppState>().set_error_message("".into());
+            });
+
+            open(&window, true);
+            state.set_error_message(MESSAGE.into());
+            settle();
+            let shown = ElementHandle::find_by_accessible_label(&window, DISMISS).count();
+            assert_eq!(shown, 1, "{place}");
+            let bottom = ElementHandle::find_by_accessible_label(&window, MESSAGE)
+                .map(|element| element.absolute_position().y + element.size().height)
+                .fold(0.0, f32::max);
+            assert!(bottom > 0.0, "{place}");
+            let topmost = ElementHandle::find_by_accessible_label(&window, control)
+                .map(|element| element.absolute_position().y)
+                .fold(f32::INFINITY, f32::min);
+            assert!(topmost.is_finite(), "{control} is missing: {place}");
+            // The sidebar of a wide window stays where it is, behind the dialog.
+            if width < 600.0 {
+                assert!(topmost >= bottom, "{control} is under the error: {place}");
+            }
+
+            // A real click: only hit testing tells whether it is on top.
+            assert!(click(&window, DISMISS), "{place}");
+            settle();
+            assert_eq!(state.get_error_message(), "", "{place}");
+            assert!(!activate(&window, DISMISS), "{place}");
+
+            open(&window, false);
+        }
+    }
+
+    // "Retry" shows only where it can help.
+    let window = window_with_content();
+    let retried = Rc::new(RefCell::new(0));
+    let seen = Rc::clone(&retried);
+    window
+        .global::<Actions>()
+        .on_retry_last_action(move || *seen.borrow_mut() += 1);
+    let state = window.global::<AppState>();
+    state.set_error_message(MESSAGE.into());
+    settle();
+    assert!(!activate(&window, "Retry"));
+    state.set_error_retryable(true);
+    settle();
+    assert!(click(&window, "Retry"));
+    assert_eq!(*retried.borrow(), 1);
+
+    // Escape takes the error first and leaves the dialog open.
+    let window = window_with_content();
+    window
+        .window()
+        .dispatch_event(slint::platform::WindowEvent::WindowActiveChanged(true));
+    let weak = window.as_weak();
+    window.global::<Actions>().on_dismiss_error(move || {
+        let window = weak.unwrap();
+        window.global::<AppState>().set_error_message("".into());
+    });
+    let state = window.global::<AppState>();
+    assert!(activate(&window, "New project"));
+    state.set_error_message(MESSAGE.into());
+    settle();
+    press_key(&window, slint::platform::Key::Escape.into());
+    assert_eq!(state.get_error_message(), "");
+    assert!(state.get_editor_open());
+    press_key(&window, slint::platform::Key::Escape.into());
+    assert!(!state.get_editor_open());
+}
+
+/// The error pushes the settings down. Slint drops the focus of a control that
+/// leaves the view, and with nothing focused no key reaches the window: Escape
+/// would dismiss neither the error nor the dialog.
+fn the_control_that_failed_keeps_the_keyboard() {
+    let window = window_with_content();
+    window
+        .window()
+        .dispatch_event(slint::platform::WindowEvent::WindowActiveChanged(true));
+    let asked = Rc::new(RefCell::new(0));
+    let closed = Rc::new(RefCell::new(0));
+    let dismissed = Rc::new(RefCell::new(0));
+    {
+        let asked = Rc::clone(&asked);
+        let closed = Rc::clone(&closed);
+        let dismissed = Rc::clone(&dismissed);
+        let actions = window.global::<Actions>();
+        actions.on_dismiss_error(move || *dismissed.borrow_mut() += 1);
+        actions.on_join_shared_project(move |_| *asked.borrow_mut() += 1);
+        actions.on_close_settings(move || *closed.borrow_mut() += 1);
+    }
+    let capabilities = window.global::<Capabilities>();
+    capabilities.set_arbitrary_file_path(true);
+    capabilities.set_credential_store(true);
+    let settings = window.global::<SettingsState>();
+    settings.set_server_url("https://example.com/".into());
+    settings.set_selected_category(SettingsCategory::DataSync);
+    settings.set_open(true);
+    settings.set_join_code("FLQS1-NONSENSE".into());
+    settle();
+    scroll_settings_to(&window, "Ask to join");
+    assert!(click(&window, "Ask to join"));
+    assert_eq!(*asked.borrow(), 1);
+
+    let place = || {
+        ElementHandle::find_by_accessible_label(&window, "Ask to join")
+            .next()
+            .expect("the button left the view")
+            .absolute_position()
+            .y
+    };
+    let before = place();
+    let state = window.global::<AppState>();
+    state.set_error_message("Something went wrong".into());
+    settle();
+    settle();
+    assert_eq!(place(), before, "the control moved under the pointer");
+    press_key(&window, slint::platform::Key::Escape.into());
+    assert_eq!(*dismissed.borrow(), 1, "Escape reaches nobody");
+    assert_eq!(*closed.borrow(), 0);
+
+    state.set_error_message("".into());
+    settle();
+    settle();
+    assert_eq!(place(), before);
+    press_key(&window, slint::platform::Key::Escape.into());
+    assert_eq!(*closed.borrow(), 1);
+}
+
+/// Pressing a button often disables it until the work is done. It still has the
+/// focus then, and Slint hands keys to a disabled `FocusScope` all the same: a
+/// second Space would send the request twice.
+fn a_busy_button_ignores_the_keyboard() {
+    let window = window_with_content();
+    window
+        .window()
+        .dispatch_event(slint::platform::WindowEvent::WindowActiveChanged(true));
+    let asked = Rc::new(RefCell::new(0));
+    let seen = Rc::clone(&asked);
+    window
+        .global::<Actions>()
+        .on_join_shared_project(move |_| *seen.borrow_mut() += 1);
+    let capabilities = window.global::<Capabilities>();
+    capabilities.set_arbitrary_file_path(true);
+    capabilities.set_credential_store(true);
+    let settings = window.global::<SettingsState>();
+    settings.set_server_url("https://example.com/".into());
+    settings.set_selected_category(SettingsCategory::DataSync);
+    settings.set_open(true);
+    settings.set_join_code("FLQS1-BAND".into());
+    settle();
+    scroll_settings_to(&window, "Ask to join");
+    assert!(click(&window, "Ask to join"));
+    press_key(&window, ' ');
+    press_key(&window, '\n');
+    assert_eq!(*asked.borrow(), 3, "the button is not on the keyboard");
+
+    settings.set_sharing_busy(true);
+    settle();
+    press_key(&window, ' ');
+    press_key(&window, '\n');
+    assert_eq!(*asked.borrow(), 3, "a busy button was pressed");
+
+    // It is still where the keyboard is once the work is done.
+    settings.set_sharing_busy(false);
+    settle();
+    press_key(&window, ' ');
+    assert_eq!(*asked.borrow(), 4);
+
+    // Left while busy, it does not keep looking focused.
+    settings.set_sharing_busy(true);
+    settle();
+    let rings = || ElementHandle::find_by_element_type_name(&window, "FocusRing").count();
+    assert_eq!(rings(), 1);
+    assert!(click(&window, "Invite code to join a project"));
+    assert_eq!(rings(), 0, "the button still looks focused");
+    settings.set_sharing_busy(false);
+    settle();
+    press_key(&window, ' ');
+    assert_eq!(*asked.borrow(), 4, "the button kept the keyboard");
+}
+
+/// Out of reach of the server, the page says so and offers to try at once.
+fn the_offline_notice_comes_and_goes_with_the_server() {
+    let window = window_with_content();
+    let calls = Rc::new(RefCell::new(0));
+    let seen = Rc::clone(&calls);
+    let actions = window.global::<Actions>();
+    actions.on_sync_folder_now(move || *seen.borrow_mut() += 1);
+    settle();
+    assert!(!activate(&window, "Connect now"));
+
+    flequit_ui::show_connection(&window, false, true);
+    settle();
+    assert!(activate(&window, "Connect now"));
+    assert_eq!(*calls.borrow(), 1);
+
+    flequit_ui::show_connection(&window, true, false);
+    settle();
+    assert!(!activate(&window, "Connect now"));
+}
+
+/// In the browser everything is on the server: people can be approved, but
+/// others joined, but nothing that needs this device's keys is offered.
+fn the_browser_offers_only_what_works_there() {
+    let window = window_with_content();
+    let calls = Rc::new(RefCell::new(Vec::<String>::new()));
+    let seen = Rc::clone(&calls);
+    let actions = window.global::<Actions>();
+    actions.on_approve_server_member(move |project, user, _, _| {
+        seen.borrow_mut().push(format!("{project} {user}"))
+    });
+    let seen = Rc::clone(&calls);
+    actions.on_leave_project(move |project| seen.borrow_mut().push(format!("leave {project}")));
+    let seen = Rc::clone(&calls);
+    actions.on_join_shared_project(move |code| seen.borrow_mut().push(format!("join {code}")));
+    let seen = Rc::clone(&calls);
+    actions.on_copy_invite_code(move |code| seen.borrow_mut().push(format!("copy {code}")));
+    let capabilities = window.global::<Capabilities>();
+    capabilities.set_arbitrary_file_path(false);
+    capabilities.set_credential_store(false);
+    capabilities.set_browser_login(false);
+    capabilities.set_server_storage(true);
+    capabilities.set_copy_button(true);
+    let settings = window.global::<SettingsState>();
+    settings.set_server_url("https://example.com/".into());
+    settings.set_shared_projects(ModelRc::new(VecModel::from(vec![
+        SharedProjectItem {
+            project_id: "p1".into(),
+            name: "Work".into(),
+            on_server: true,
+            is_owner: true,
+            received: true,
+            server_invite_code: "FLQS1-WORK".into(),
+            members: ModelRc::new(VecModel::from(vec![
+                MemberItem {
+                    user_id: "u1".into(),
+                    display_name: "Ann".into(),
+                    role: "owner".into(),
+                    is_me: true,
+                },
+                MemberItem {
+                    user_id: "u4".into(),
+                    display_name: "Dan".into(),
+                    role: "editor".into(),
+                    is_me: false,
+                },
+            ])),
+            requests: ModelRc::new(VecModel::from(vec![MemberRequestItem {
+                user_id: "u3".into(),
+                display_name: "Carol".into(),
+                fingerprint: "abcd 1234".into(),
+                on_server: true,
+            }])),
+            ..Default::default()
+        },
+        SharedProjectItem {
+            project_id: "p2".into(),
+            name: "Band".into(),
+            on_server: true,
+            received: true,
+            ..Default::default()
+        },
+    ])));
+    settings.set_selected_category(SettingsCategory::DataSync);
+    settings.set_open(true);
+    settle();
+
+    scroll_settings_to(&window, "Approve Carol");
+    assert!(activate(&window, "Approve Carol"));
+    for hidden in [
+        "Make Dan the owner",
+        "Log in to a server",
+        "Choose a sync folder",
+    ] {
+        assert!(!activate(&window, hidden), "{hidden}");
+    }
+    scroll_settings_to(&window, "Invite people to Work");
+    assert!(activate(&window, "Invite people to Work"));
+    settle();
+    // Whether it fits on the screen without scrolling depends on the fonts.
+    scroll_settings_to(&window, "Server invite code for Work");
+    let code = ElementHandle::find_by_accessible_label(&window, "Server invite code for Work")
+        .next()
+        .expect("the code to send");
+    assert_eq!(code.accessible_value().as_deref(), Some("FLQS1-WORK"));
+    scroll_settings_to(&window, "Copy the code");
+    assert!(activate(&window, "Copy the code"));
+    settings.set_copied_code("FLQS1-WORK".into());
+    scroll_settings_to(&window, "Copied");
+
+    scroll_settings_to(&window, "Leave Band");
+    assert!(activate(&window, "Leave Band"));
+    settle();
+    assert_eq!(calls.borrow().len(), 2, "it asks once more");
+    let warned =
+        "The project is no longer shown here. To come back, the owner has to approve you again.";
+    scroll_settings_to(&window, warned);
+    scroll_settings_to(&window, "Leave now");
+    assert!(activate(&window, "Leave now"));
+
+    settings.set_join_code("FLQS1-BAND".into());
+    settle();
+    scroll_settings_to(&window, "Ask to join");
+    assert!(activate(&window, "Ask to join"));
+    assert_eq!(
+        *calls.borrow(),
+        ["p1 u3", "copy FLQS1-WORK", "leave p2", "join FLQS1-BAND"]
+    );
 }

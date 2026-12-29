@@ -179,6 +179,15 @@ export global AppState {
     in-out property <bool> loading: false;
     // Empty string means "no error". Holds display-ready text resolved via I18n.
     in-out property <string> error-message;
+    // `Actions.retry-last-action` does what failed once more.
+    in-out property <bool> error-retryable: false;
+
+    // --- Connection to the server ---
+    // Only where everything is kept on a server (`Capabilities.server-storage`).
+    // Without it the data can be read but not changed.
+    in-out property <bool> server-connected: true;
+    // Closing now would lose changes that have not reached the server.
+    in-out property <bool> has-unsent-changes: false;
 
     // --- Undoable deletion ---
     // A deleted task is hidden at once but only removed from storage when the

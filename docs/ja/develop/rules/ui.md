@@ -29,6 +29,7 @@
 - [ ] 派生値は `private property <T>: <式>;` で宣言的に書いている
       （Rust 側で計算して流し込んでいない）
 - [ ] 数十件を超えうるリストは `ListView`（仮想スクロール）を使っている
+- [ ] `ScrollView` / `ListView` に `mouse-drag-pan-enabled: Layout.touch-input;` を付けている
 - [ ] `export component` は外部から使うものだけに付いている
 - [ ] 親子間の通知は `callback`。名前は動詞または「動詞-目的語」
 - [ ] 子コンテンツの受け渡しは `@children`

@@ -1,4 +1,4 @@
-import { AccountUserItem, CalendarFeedItem, DeviceKeyItem, FolderUserItem, PendingDeviceItem, QuarantineItem,
+import { AccountUserItem, CalendarFeedItem, DeviceKeyItem, FolderUserItem, PendingDeviceItem, QuarantineItem, ServerCalendarItem, ServerContent, ServerLoginItem, ServerProjectItem, WebAccessState,
          SharedProjectItem, SyncProjectItem, CustomDueFilterSetting, DateTimeFormatSetting, DueButtonSetting, FailedSyncChangeItem,
          RecurrencePresetSetting, ReminderPresetSetting, SettingsCategory } from "types.slint";
 import { ThemeMode } from "theme.slint";
@@ -98,6 +98,42 @@ export global SettingsState {
     in-out property <[QuarantineItem]> quarantined-changes;
     in-out property <[SyncProjectItem]> sync-projects;
 
+    // --- Sync server (docs/ja/develop/design/data/server-sync.md) ---
+    // The server the default user is registered on; empty when none is.
+    in-out property <string> server-url;
+    in-out property <string> server-email;
+    // Logged in, but another device has not approved this one yet.
+    in-out property <bool> server-waiting: false;
+    // Whether the people who run the server can read what is on it. Unknown
+    // until a login has started.
+    in-out property <ServerContent> server-content: ServerContent.unknown;
+    // The people who run the server are changing who can read what is on it.
+    // Hiding it needs no answer. Reading it needs the user's consent, once.
+    in-out property <bool> server-is-hiding: false;
+    in-out property <bool> server-asks-to-read: false;
+    // The recovery key cannot bring back what is on the server yet.
+    in-out property <bool> server-lacks-recovery: false;
+    // Some of what is on the server cannot be opened until a key arrives.
+    in-out property <bool> server-waiting-for-keys: false;
+    // The browser is open on the login page.
+    in-out property <bool> server-login-open: false;
+    in-out property <bool> server-busy: false;
+    // A code for `I18n.error-message`; empty while all is well.
+    in-out property <string> server-problem;
+    // Result of the last sync.
+    in-out property <bool> server-ran: false;
+    in-out property <int> server-applied;
+    in-out property <int> server-held;
+    in-out property <int> server-sent;
+    in-out property <[ServerProjectItem]> server-projects;
+
+    // --- Use on the web (docs/ja/develop/design/data/web-app.md) ---
+    in-out property <WebAccessState> web-access: WebAccessState.unavailable;
+    // Where the web page is.
+    in-out property <string> web-address;
+    in-out property <bool> web-access-busy: false;
+    in-out property <[ServerLoginItem]> server-logins;
+
     // --- Project sharing (folder-sync.md, "プロジェクトの共有") ---
     in-out property <[SharedProjectItem]> shared-projects;
     // Own projects not shared yet.
@@ -106,10 +142,25 @@ export global SettingsState {
     in-out property <[SyncProjectItem]> unlinked-projects;
     // After joining with an invite code: this user's fingerprint, for the owner to compare.
     in-out property <string> join-fingerprint;
+    // The invite code being typed. Kept until joining worked.
+    in-out property <string> join-code;
+    // The invite code last put on the clipboard with the button.
+    in-out property <string> copied-code;
+    // The server an invite is for, when this user is not logged in to it.
+    in-out property <string> join-server;
     in-out property <bool> sharing-busy: false;
 
     // --- Calendar export (docs/ja/develop/design/data/calendar-export.md) ---
     in-out property <[CalendarFeedItem]> calendar-feeds;
+
+    // --- Calendar links (docs/ja/develop/design/data/calendar-delivery.md) ---
+    in-out property <[ServerCalendarItem]> server-calendars;
+    // The server allows no more of them.
+    in-out property <bool> server-calendars-full: false;
+    // A new link, shown until it is dismissed. The server cannot show it again.
+    in-out property <string> server-calendar-link;
+    in-out property <string> server-calendar-link-name;
+    in-out property <bool> server-calendar-busy: false;
 
     // --- Data sync (diagnostics, read from the Automerge sync queue) ---
     // False when this build keeps no queue (Automerge storage is off).

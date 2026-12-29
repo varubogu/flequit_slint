@@ -12,6 +12,7 @@ async-trait.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 chrono.workspace = true
+iana-time-zone.workspace = true
 
 [target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))'.dependencies]
 dark-light.workspace = true
@@ -35,8 +36,16 @@ tokio = { workspace = true, features = ["rt", "time", "sync"] }
 tokio = { workspace = true, features = ["rt", "time", "sync"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+futures-util = { version = "0.3", default-features = false }
+# Only its channels: a Tokio runtime does not work there.
+tokio = { workspace = true, features = ["sync"] }
+# Where the browser build takes random numbers from. This crate sits below every
+# one that makes an id.
+uuid = { workspace = true, features = ["js"] }
 wasm-bindgen.workspace = true
+wasm-bindgen-futures = "0.4"
+web-time = "1"
 
 [dev-dependencies]
 tempfile.workspace = true
-tokio = { workspace = true, features = ["rt", "macros"] }
+tokio = { workspace = true, features = ["rt"] }

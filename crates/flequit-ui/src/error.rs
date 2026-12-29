@@ -52,6 +52,12 @@ impl UiError {
             Self::MalformedId(_) => "input.malformed-id",
         }
     }
+
+    /// Whether doing the same thing again can end differently: storage or the
+    /// server could not be reached. Anything else would be turned down again.
+    pub fn is_retryable(&self) -> bool {
+        matches!(self.code(), "storage.failed" | "server.offline")
+    }
 }
 
 impl From<ServiceError> for UiError {
@@ -71,6 +77,7 @@ impl From<ServiceError> for UiError {
                 | RepositoryError::InvalidOperation(_)
                 | RepositoryError::ValidationError(_)
                 | RepositoryError::ConstraintViolation(_) => "input.validation-failed",
+                RepositoryError::ServerUnreachable(_) => "server.offline",
                 _ => "storage.failed",
             },
         };
@@ -100,11 +107,29 @@ mod tests {
                 ServiceError::Repository(RepositoryError::DatabaseError("write".to_string())),
                 "storage.failed",
             ),
+            (
+                ServiceError::Repository(RepositoryError::ServerUnreachable("write".to_string())),
+                "server.offline",
+            ),
         ];
 
         for (error, expected_code) in cases {
             assert_eq!(UiError::from(error).code(), expected_code);
         }
+    }
+
+    #[test]
+    fn only_failures_to_reach_the_data_are_worth_retrying() {
+        for (error, expected) in [
+            (RepositoryError::DatabaseError("write".into()), true),
+            (RepositoryError::ServerUnreachable("write".into()), true),
+            (RepositoryError::NotFound("task".into()), false),
+            (RepositoryError::ConstraintViolation("title".into()), false),
+        ] {
+            let error = UiError::from(ServiceError::Repository(error));
+            assert_eq!(error.is_retryable(), expected, "{error}");
+        }
+        assert!(!UiError::from(ServiceError::Forbidden("task".into())).is_retryable());
     }
 
     #[test]

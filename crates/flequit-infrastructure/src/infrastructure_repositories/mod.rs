@@ -3,6 +3,7 @@
 //! Service層からアクセスするためのリポジトリ統合管理クラス
 
 mod folder_sync;
+mod server_sync;
 mod signing;
 mod sync_diagnostics;
 mod transaction;
@@ -55,6 +56,9 @@ pub struct InfrastructureRepositories {
 
     // Unified層の設定・管理
     pub(crate) unified_manager: UnifiedManager,
+
+    /// 同期サーバへのログイン
+    server_sessions: server_sync::ServerSessions,
 }
 
 impl InfrastructureRepositories {
@@ -88,7 +92,13 @@ impl InfrastructureRepositories {
                 ))
             },
             unified_manager: UnifiedManager::default(),
+            server_sessions: Default::default(),
         }
+    }
+
+    /// SQLite のリポジトリ。DB を直接見るテストのため（アプリは各リポジトリを使う）
+    pub fn sqlite_repositories(&self) -> Option<&Arc<RwLock<LocalSqliteRepositories>>> {
+        self.unified_manager.sqlite_repositories()
     }
 
     /// SQLiteとAutomergeのリポジトリを設定した完全なInfrastructureRepositoriesを作成
@@ -147,6 +157,7 @@ impl InfrastructureRepositories {
             task_recurrences,
             tag_bookmarks,
             unified_manager,
+            server_sessions: Default::default(),
         })
     }
 
@@ -223,7 +234,6 @@ impl InfrastructureRepositoriesTrait for InfrastructureRepositories {
     type TaskTagsRepository = TaskTagUnifiedRepository;
     type TaskRecurrencesRepository = TaskRecurrenceUnifiedRepository;
     type TagBookmarksRepository = TagBookmarkUnifiedRepository;
-    type SqliteRepositories = LocalSqliteRepositories;
 
     fn accounts(&self) -> &Self::AccountsRepository {
         &self.accounts
@@ -281,10 +291,6 @@ impl InfrastructureRepositoriesTrait for InfrastructureRepositories {
         // TODO: 実際のSQLiteとAutomergeの接続クローズ処理を実装
         tracing::info!("Infrastructure repositories cleaned up");
         Ok(())
-    }
-
-    fn sqlite_repositories(&self) -> Option<&Arc<RwLock<Self::SqliteRepositories>>> {
-        self.unified_manager.sqlite_repositories()
     }
 }
 

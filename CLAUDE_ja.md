@@ -17,9 +17,19 @@
 `./scripts/check-crate-deps.sh` で検証されるもの:
 
 - クレート依存方向:
-  `flequit-types → flequit-model → flequit-repository → flequit-core →
+  `flequit-types → flequit-model → flequit-query → flequit-repository → flequit-core →
   flequit-infrastructure-* → flequit-infrastructure → flequit-ui → flequit-app`
-  （`flequit-platform` は `flequit-types` のみ、`flequit-web` は `slint` のみに依存）
+  （`flequit-platform` は `flequit-types` のみ、ブラウザの入口 `flequit-web` は
+  `flequit-ui`・`flequit-infrastructure-web`・`flequit-model`・`flequit-platform` のみに依存）
+- `flequit-sync`（アプリと同期サーバの共通部分）は `flequit-infrastructure-automerge` の上、
+  `flequit-server` と `flequit-infrastructure-remote` は `flequit-sync` の上に置く。どれも UI・core・アプリ用の保存に依存せず、
+  アプリは `flequit-server` に依存しない。
+- `flequit-query`（検索・繰り返し・予定表。アプリと同期サーバの共通部分）は純粋な計算だけ。Slint・Tokio・データベースを使わない。
+- `flequit-web-api`（ブラウザと同期サーバの間の型）は `flequit-model` だけに依存する。
+- `flequit-infrastructure-web`（ブラウザの保存。メモリと同期サーバへの要求）は `flequit-core` と `flequit-web-api` の上に置く。
+  データベース・Automerge・ほかの `flequit-infrastructure*` を使わない。core・UI・アプリはこれに依存しない。
+- `flequit-ui`・`flequit-core`・`flequit-repository` はブラウザ向けにも組み立てる。データベース・`flequit-infrastructure*`・
+  Tokio のランタイムとタイマーを使わない（`flequit_platform::runtime` を使う。`tokio::sync` はよい）。
 - `#[cfg(target_os / target_arch)]` は **`flequit-platform` の内部にのみ** 書く。
   プラットフォーム別エントリポイントは代わりに Cargo feature で切り替える。
 

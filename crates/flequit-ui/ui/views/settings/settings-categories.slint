@@ -2,6 +2,7 @@ import { LineEdit } from "std-widgets.slint";
 import { Theme } from "../../globals/theme.slint";
 import { Layout } from "../../globals/layout.slint";
 import { Actions } from "../../globals/actions.slint";
+import { Capabilities } from "../../globals/capabilities.slint";
 import { SettingsState } from "../../globals/settings.slint";
 import { SettingsCategory } from "../../globals/types.slint";
 
@@ -59,7 +60,7 @@ export component SettingsCategories inherits Rectangle {
                     @tr("Settings" => "Date time Timezone Format Preset Preview Custom Drag step Calendar Gantt"),
                     @tr("Settings" => "Appearance Theme Font Font size Font color Background color"),
                     @tr("Settings" => "Account Users Display name Local Cloud storage Server Email"),
-                    @tr("Settings" => "Data sync Sync history Failed changes Retry Diagnostics Calendar export")
+                    @tr("Settings" => "Data sync Sync history Failed changes Retry Diagnostics Calendar export Sync server")
                 );
             }
         }
@@ -67,6 +68,13 @@ export component SettingsCategories inherits Rectangle {
         VerticalLayout {
             spacing: Theme.space-xs;
             alignment: start;
+
+            if Capabilities.server-storage: Text {
+                text: @tr("Settings" => "Display and input settings last until you close this page.");
+                color: Theme.text-muted;
+                font-size: Theme.font-size-sm;
+                wrap: word-wrap;
+            }
             if SettingsState.show-basic: CategoryButton {
                 title: @tr("Settings" => "Basic");
                 description: @tr("Settings" => "Dates and platform preferences");

@@ -1,0 +1,62 @@
+import { Theme } from "../../globals/theme.slint";
+import { AppState } from "../../globals/app-state.slint";
+import { SettingsState } from "../../globals/settings.slint";
+import { FieldLabel } from "settings-controls.slint";
+import { Note } from "folder-sync-settings.slint";
+import { Actions } from "../../globals/actions.slint";
+import { WebAccessState } from "../../globals/types.slint";
+import { DialogButton } from "../../components/dialog-button.slint";
+
+// Settings > Data sync where everything is kept on the server (in a browser).
+// There is nothing to choose: changes are sent as they are made.
+export component ServerStorageSection inherits VerticalLayout {
+    spacing: Theme.space-sm;
+
+    FieldLabel { text: @tr("Settings" => "Sync server"); }
+    Note {
+        text: @tr("Settings" => "Your data is on this server. This browser keeps none of it once you close the page.");
+    }
+    Text {
+        text: SettingsState.server-url;
+        color: Theme.text;
+        font-size: Theme.font-size-base;
+        wrap: word-wrap;
+    }
+    Note { text: @tr("Settings" => "Logged in as {0}", SettingsState.server-email); }
+    Text {
+        text: !AppState.server-connected ? @tr("Settings" => "No connection")
+            : AppState.has-unsent-changes ? @tr("Settings" => "Sending your changes…")
+            : @tr("Settings" => "Everything has reached the server.");
+        color: AppState.server-connected ? Theme.text : Theme.danger;
+        font-size: Theme.font-size-base;
+        wrap: word-wrap;
+    }
+    // A conditional layout does not ask for the height its wrapped text needs, so
+    // this one adds it up.
+    if SettingsState.web-access == WebAccessState.only-web: Rectangle {
+        height: reminder.y + reminder.preferred-height;
+        heading := FieldLabel {
+            x: 0;
+            y: Theme.space-sm;
+            text: @tr("Settings" => "Your recovery key");
+        }
+        reminder := Note {
+            x: 0;
+            y: heading.y + heading.preferred-height + Theme.space-sm;
+            width: 100%;
+            text: @tr("Settings" => "You use Flequit only in browsers so far. Check that you still have the recovery key you wrote down when you started: adding the app takes it, and it cannot be shown again.");
+        }
+    }
+    HorizontalLayout {
+        alignment: start;
+        spacing: Theme.space-sm;
+        DialogButton {
+            label: @tr("Settings" => "Sign out");
+            clicked => { Actions.disconnect-server(); }
+        }
+        DialogButton {
+            label: @tr("Settings" => "Change how you log in");
+            clicked => { Actions.open-server-account(); }
+        }
+    }
+}
