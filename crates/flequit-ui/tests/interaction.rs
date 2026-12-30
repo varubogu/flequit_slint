@@ -3673,7 +3673,7 @@ fn the_folder_sync_controls_reach_their_handlers() {
         });
     }
     let capabilities = window.global::<Capabilities>();
-    capabilities.set_arbitrary_file_path(true);
+    capabilities.set_folder_picker(true);
     capabilities.set_credential_store(true);
     let settings = window.global::<SettingsState>();
     settings.set_selected_category(SettingsCategory::DataSync);
@@ -3682,13 +3682,18 @@ fn the_folder_sync_controls_reach_their_handlers() {
     scroll_settings_to(&window, "Choose a sync folder");
     assert!(activate(&window, "Choose a sync folder"));
 
-    settings.set_folder_choice("/cloud/Flequit".into());
+    settings.set_folder_choice("content://storage/tree/42".into());
+    settings.set_folder_choice_name("Flequit sync".into());
     settings.set_folder_candidates(ModelRc::new(VecModel::from(vec![FolderUserItem {
         user_id: "u1".into(),
         display_name: "Alice".into(),
         fingerprint: "abcd".into(),
     }])));
     settle();
+    assert!(
+        accessible_labels(&window).contains(&"Flequit sync".to_string()),
+        "the folder is shown by its name"
+    );
     scroll_settings_to(&window, "Join as Alice");
     assert!(activate(&window, "Join as Alice"));
 
@@ -4189,7 +4194,7 @@ fn the_project_sharing_controls_reach_their_handlers() {
         actions.on_link_shared_folder(move |id| seen.borrow_mut().push(format!("link {id}")));
     }
     let capabilities = window.global::<Capabilities>();
-    capabilities.set_arbitrary_file_path(true);
+    capabilities.set_folder_picker(true);
     capabilities.set_credential_store(true);
     let settings = window.global::<SettingsState>();
     settings.set_shareable_projects(ModelRc::new(VecModel::from(vec![SyncProjectItem {
@@ -4334,7 +4339,7 @@ fn sharing_through_the_server_reaches_its_handlers() {
         actions.on_reject_member(|_, _| panic!("asked through the server"));
     }
     let capabilities = window.global::<Capabilities>();
-    capabilities.set_arbitrary_file_path(false);
+    capabilities.set_folder_picker(false);
     capabilities.set_credential_store(true);
     capabilities.set_browser_login(true);
     let settings = window.global::<SettingsState>();
@@ -5255,7 +5260,7 @@ fn the_control_that_failed_keeps_the_keyboard() {
         actions.on_close_settings(move || *closed.borrow_mut() += 1);
     }
     let capabilities = window.global::<Capabilities>();
-    capabilities.set_arbitrary_file_path(true);
+    capabilities.set_folder_picker(true);
     capabilities.set_credential_store(true);
     let settings = window.global::<SettingsState>();
     settings.set_server_url("https://example.com/".into());
@@ -5306,7 +5311,7 @@ fn a_busy_button_ignores_the_keyboard() {
         .global::<Actions>()
         .on_join_shared_project(move |_| *seen.borrow_mut() += 1);
     let capabilities = window.global::<Capabilities>();
-    capabilities.set_arbitrary_file_path(true);
+    capabilities.set_folder_picker(true);
     capabilities.set_credential_store(true);
     let settings = window.global::<SettingsState>();
     settings.set_server_url("https://example.com/".into());
@@ -5653,7 +5658,7 @@ fn the_browser_offers_only_what_works_there() {
     let seen = Rc::clone(&calls);
     actions.on_copy_invite_code(move |code| seen.borrow_mut().push(format!("copy {code}")));
     let capabilities = window.global::<Capabilities>();
-    capabilities.set_arbitrary_file_path(false);
+    capabilities.set_folder_picker(false);
     capabilities.set_credential_store(false);
     capabilities.set_browser_login(false);
     capabilities.set_server_storage(true);

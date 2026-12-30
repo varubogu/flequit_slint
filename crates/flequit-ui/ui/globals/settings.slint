@@ -88,6 +88,8 @@ export global SettingsState {
     in-out property <bool> sync-folder-interrupted: false;
     // A folder just picked, waiting for the user to choose how to use it.
     in-out property <string> folder-choice;
+    // What to call it. On mobile the folder itself is a reference nobody can read.
+    in-out property <string> folder-choice-name;
     // Users already in that folder, offered to join.
     in-out property <[FolderUserItem]> folder-candidates;
     // This device joined a user and waits for another device's approval.

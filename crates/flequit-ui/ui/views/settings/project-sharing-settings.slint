@@ -305,7 +305,7 @@ component SharedProjectCard inherits Rectangle {
 // Settings > Data sync: projects shared with other people through the sync
 // server or a shared folder each, invites and members.
 export component ProjectSharingSection inherits VerticalLayout {
-    property <bool> has-folders: Capabilities.arbitrary-file-path && Capabilities.credential-store;
+    property <bool> has-folders: Capabilities.folder-picker && Capabilities.credential-store;
     property <bool> has-server: (Capabilities.browser-login && Capabilities.credential-store)
         || Capabilities.server-storage;
 

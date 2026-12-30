@@ -14,7 +14,7 @@
 //! Design: `docs/ja/develop/design/data/folder-sync.md`
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -77,7 +77,7 @@ impl<R> Clone for Context<R> {
 
 fn available(platform: &dyn Platform) -> bool {
     let caps = platform.capabilities();
-    caps.has(Capability::ArbitraryFilePath) && caps.has(Capability::CredentialStore)
+    caps.has(Capability::FolderPicker) && caps.has(Capability::CredentialStore)
 }
 
 fn device_name() -> String {
@@ -143,9 +143,11 @@ pub(super) fn bind<R>(
                         fingerprint: user.fingerprint.into(),
                     })
                     .collect();
+                let name = context.platform.folder_name(&picked);
                 let path: SharedString = picked.to_string_lossy().as_ref().into();
                 post(&context.weak, move |settings| {
                     settings.set_folder_choice(path);
+                    settings.set_folder_choice_name(name.into());
                     settings.set_folder_candidates(ModelRc::new(VecModel::from(items)));
                 });
             });
@@ -582,6 +584,11 @@ where
     let status = account_facades::folder_sync_status(repositories)
         .await
         .unwrap_or_default();
+    let folder_name = status
+        .folder
+        .as_ref()
+        .map(|folder| context.platform.folder_name(Path::new(folder)))
+        .unwrap_or_default();
     let mut pending: Vec<PendingDeviceItem> = account_facades::pending_devices(repositories)
         .await
         .unwrap_or_default()
@@ -635,7 +642,7 @@ where
         Vec::new()
     };
     post(&context.weak, move |settings| {
-        settings.set_sync_folder(status.folder.unwrap_or_default().into());
+        settings.set_sync_folder(folder_name.into());
         settings.set_awaiting_approval(status.awaiting_approval || server_code.is_some());
         settings.set_my_confirmation_code(
             server_code

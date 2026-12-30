@@ -2578,6 +2578,11 @@ msgstr "Choose a folder that your cloud storage keeps in sync, such as Dropbox o
 
 #: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
+msgid "On phones and tablets, not every cloud storage app lets other apps use its folders. If you cannot choose yours, use an app that keeps a folder on this device in sync."
+msgstr "On phones and tablets, not every cloud storage app lets other apps use its folders. If you cannot choose yours, use an app that keeps a folder on this device in sync."
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
 msgid "Sync folders are not available on this device yet."
 msgstr "Sync folders are not available on this device yet."
 

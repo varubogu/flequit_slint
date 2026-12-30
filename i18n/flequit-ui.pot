@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-12-30 02:01+0000\n"
+"POT-Creation-Date: 2026-12-30 03:18+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1849,6 +1849,14 @@ msgid ""
 "Choose a folder that your cloud storage keeps in sync, such as Dropbox or "
 "OneDrive. Your other devices that use the same folder receive your projects. "
 "Changes are signed, and unverified ones are held back."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid ""
+"On phones and tablets, not every cloud storage app lets other apps use its "
+"folders. If you cannot choose yours, use an app that keeps a folder on this "
+"device in sync."
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
