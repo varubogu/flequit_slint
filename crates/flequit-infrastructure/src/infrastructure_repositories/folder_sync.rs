@@ -31,9 +31,9 @@ use flequit_types::errors::repository_error::RepositoryError;
 use super::InfrastructureRepositories;
 use crate::automerge_sync::change::project_document_key;
 use crate::folder_sync::{
-    DeviceRequest, MemberRequestFile, Quarantine, Rebuild, RebuildMark, Rebuilder, SyncFolder,
-    evaluate_key_list, export_document, exported_heads, import_document, members_dir,
-    peer_projects, users_in_folder, users_in_profile,
+    DeviceRequest, LocalCopies, MemberRequestFile, Quarantine, Rebuild, RebuildMark, Rebuilder,
+    SyncFolder, evaluate_key_list, export_document, exported_heads, heads_file, import_document,
+    members_dir, peer_projects, users_in_folder, users_in_profile,
 };
 
 pub(super) fn not_configured() -> RepositoryError {
@@ -60,6 +60,19 @@ impl Incoming<'_> {
 }
 
 impl InfrastructureRepositories {
+    /// パスで読み書きできない同期フォルダを、`copies` の写しを通して扱う（モバイル）
+    pub fn with_folder_copies(mut self, copies: LocalCopies) -> Self {
+        self.folder_copies = Some(copies);
+        self
+    }
+
+    fn sync_folder_at(&self, folder: &Path) -> SyncFolder {
+        match &self.folder_copies {
+            Some(copies) => SyncFolder::copied(copies.of(folder)),
+            None => SyncFolder::new(folder),
+        }
+    }
+
     fn rebuilder(&self) -> Result<Rebuilder<'_>, RepositoryError> {
         let documents = self
             .unified_manager
@@ -410,7 +423,8 @@ impl FolderSyncPort for InfrastructureRepositories {
         // 書き出す前に、手元の書き込みを Automerge へ反映し終える
         self.apply_local_changes().await?;
 
-        let folder = SyncFolder::new(&request.folder);
+        let folder = self.sync_folder_at(&request.folder);
+        let present = folder.pull(&request.device_id)?;
         let device_dir = folder.device_dir(&request.device_id);
         let mut report = FolderSyncReport::default();
 
@@ -471,6 +485,8 @@ impl FolderSyncPort for InfrastructureRepositories {
             export_document(&documents, None, &doc_type, &members_dir(&device_dir)).await?;
         }
 
+        folder.push(&request.device_id, &present)?;
+
         let peers = folder.peer_dirs(&request.device_id)?;
         if peers.is_empty() {
             return Ok(report);
@@ -496,7 +512,9 @@ impl FolderSyncPort for InfrastructureRepositories {
         folder: &Path,
         me: &DeviceId,
     ) -> Result<Vec<FolderUser>, RepositoryError> {
-        Ok(users_in_folder(&SyncFolder::new(folder), me)?
+        let folder = self.sync_folder_at(folder);
+        folder.pull(me)?;
+        Ok(users_in_folder(&folder, me)?
             .into_iter()
             .filter_map(|user| {
                 let root = KeyId::from_hex(user.signing_root.as_deref()?).ok()?;
@@ -516,7 +534,8 @@ impl FolderSyncPort for InfrastructureRepositories {
         user_id: &UserId,
         expected_root: Option<&str>,
     ) -> Result<bool, RepositoryError> {
-        let folder = SyncFolder::new(folder);
+        let folder = self.sync_folder_at(folder);
+        folder.pull(me)?;
         let peers = folder.peer_dirs(me)?;
         let filename = DocumentType::Profile(*user_id).filename();
         // 同期フォルダで見た起点を信用する（初回の信用）
@@ -544,7 +563,7 @@ impl FolderSyncPort for InfrastructureRepositories {
         public_key: &str,
         device_name: &str,
     ) -> Result<(), RepositoryError> {
-        SyncFolder::new(folder).write_request(&DeviceRequest {
+        self.sync_folder_at(folder).write_request(&DeviceRequest {
             v: 1,
             user_id: *user_id,
             device_id: *device_id,
@@ -566,7 +585,8 @@ impl FolderSyncPort for InfrastructureRepositories {
         let Ok(root_id) = KeyId::from_hex(root) else {
             return Ok(Vec::new());
         };
-        Ok(SyncFolder::new(folder)
+        Ok(self
+            .sync_folder_at(folder)
             .requests()?
             .into_iter()
             .filter(|request| request.user_id == *user_id)
@@ -591,7 +611,7 @@ impl FolderSyncPort for InfrastructureRepositories {
         folder: &Path,
         device_id: &DeviceId,
     ) -> Result<(), RepositoryError> {
-        SyncFolder::new(folder).remove_request(device_id)
+        self.sync_folder_at(folder).remove_request(device_id)
     }
 
     fn write_member_request(
@@ -599,13 +619,14 @@ impl FolderSyncPort for InfrastructureRepositories {
         folder: &Path,
         request: &MemberRequest,
     ) -> Result<(), RepositoryError> {
-        SyncFolder::new(folder).write_member_request(&MemberRequestFile {
-            v: 1,
-            project_id: request.project_id,
-            user_id: request.user_id,
-            display_name: request.display_name.clone(),
-            root: request.root.clone(),
-        })
+        self.sync_folder_at(folder)
+            .write_member_request(&MemberRequestFile {
+                v: 1,
+                project_id: request.project_id,
+                user_id: request.user_id,
+                display_name: request.display_name.clone(),
+                root: request.root.clone(),
+            })
     }
 
     fn member_requests(
@@ -613,7 +634,8 @@ impl FolderSyncPort for InfrastructureRepositories {
         folder: &Path,
         project_id: &ProjectId,
     ) -> Result<Vec<MemberRequest>, RepositoryError> {
-        Ok(SyncFolder::new(folder)
+        Ok(self
+            .sync_folder_at(folder)
             .member_requests()?
             .into_iter()
             .filter(|request| request.project_id == *project_id)
@@ -631,7 +653,7 @@ impl FolderSyncPort for InfrastructureRepositories {
         folder: &Path,
         user_id: &UserId,
     ) -> Result<(), RepositoryError> {
-        SyncFolder::new(folder).remove_member_request(user_id)
+        self.sync_folder_at(folder).remove_member_request(user_id)
     }
 
     async fn project_members(
@@ -730,7 +752,9 @@ impl FolderSyncPort for InfrastructureRepositories {
         me: &DeviceId,
         project_id: &ProjectId,
     ) -> Result<bool, RepositoryError> {
-        let peers = SyncFolder::new(folder).peer_dirs(me)?;
+        let folder = self.sync_folder_at(folder);
+        folder.pull(me)?;
+        let peers = folder.peer_dirs(me)?;
         Ok(peer_projects(&peers)?.contains(project_id))
     }
 
@@ -748,7 +772,9 @@ impl FolderSyncPort for InfrastructureRepositories {
             .unified_manager
             .automerge_sync()
             .ok_or_else(not_configured)?;
-        let device_dir = SyncFolder::new(folder).device_dir(device_id);
+        let folder = self.sync_folder_at(folder);
+        let device_dir = folder.device_dir(device_id);
+        let sent = folder.sent_files();
         let mut unsent = HashSet::new();
         for project_id in projects {
             let doc_type = DocumentType::Project(*project_id);
@@ -764,7 +790,10 @@ impl FolderSyncPort for InfrastructureRepositories {
             let mut exported = exported_heads(&device_dir, &doc_type).unwrap_or_default();
             local.sort();
             exported.sort();
-            if pending > 0 || local != exported {
+            let is_waiting = sent
+                .as_ref()
+                .is_some_and(|sent| !sent.has(&heads_file(&device_dir, &doc_type)));
+            if pending > 0 || local != exported || is_waiting {
                 unsent.insert(*project_id);
             }
         }

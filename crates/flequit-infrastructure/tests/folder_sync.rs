@@ -5,14 +5,16 @@
 use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use chrono::Utc;
-use flequit_core::facades::{account_facades, initialization_facades};
+use flequit_core::facades::{account_facades, initialization_facades, project_sharing_facades};
 use flequit_core::ports::signing::SecretStore;
+use flequit_infrastructure::folder_sync::LocalCopies;
 use flequit_infrastructure::{InfrastructureRepositories, UnifiedConfig};
 use flequit_model::models::task_projects::project::Project;
 use flequit_model::types::id_types::{ProjectId, UserId};
+use flequit_platform::{FolderEntry, FolderStore, PlatformError, PlatformResult};
 use flequit_repository::repositories::base_repository_trait::Repository;
 use flequit_testing::TestPathGenerator;
 
@@ -424,5 +426,178 @@ async fn a_failed_change_survives_a_change_from_another_device() -> TestResult {
         assert_eq!(project.name, "From A");
         assert_eq!(project.description.as_deref(), Some("written on B"));
     }
+    Ok(())
+}
+
+/// スマートフォンで選んだフォルダ。参照はパスではなく、ファイルは一覧・読み・書き・削除でしか扱えない
+#[derive(Default)]
+struct PhoneFolder {
+    root: PathBuf,
+    reads: Mutex<Vec<String>>,
+    writes: Mutex<Vec<String>>,
+    /// 名前がこれで終わるファイルは書けない
+    refused: Mutex<Option<&'static str>>,
+}
+
+const PICKED: &str = "content://com.example.storage/tree/42";
+
+impl PhoneFolder {
+    fn taken(calls: &Mutex<Vec<String>>) -> Vec<String> {
+        std::mem::take(&mut calls.lock().unwrap())
+    }
+
+    fn append(&self, path: &str, entries: &mut Vec<FolderEntry>) -> std::io::Result<()> {
+        let dir = self.root.join(path);
+        if !dir.exists() {
+            return Ok(());
+        }
+        for entry in std::fs::read_dir(dir)? {
+            let entry = entry?;
+            let child = format!("{path}/{}", entry.file_name().to_string_lossy());
+            let metadata = entry.metadata()?;
+            if metadata.is_dir() {
+                self.append(&child, entries)?;
+            } else {
+                let modified = metadata.modified()?.duration_since(std::time::UNIX_EPOCH);
+                entries.push(FolderEntry {
+                    path: child,
+                    size: Some(metadata.len()),
+                    modified: modified.ok().map(|since| since.as_millis() as i64),
+                });
+            }
+        }
+        Ok(())
+    }
+}
+
+impl FolderStore for PhoneFolder {
+    fn list(&self, folder: &Path, path: &str) -> PlatformResult<Vec<FolderEntry>> {
+        assert_eq!(folder, Path::new(PICKED));
+        let mut entries = Vec::new();
+        self.append(path, &mut entries)?;
+        Ok(entries)
+    }
+
+    fn read(&self, _folder: &Path, path: &str) -> PlatformResult<Option<Vec<u8>>> {
+        self.reads.lock().unwrap().push(path.to_string());
+        Ok(std::fs::read(self.root.join(path)).ok())
+    }
+
+    fn write(&self, _folder: &Path, path: &str, contents: &[u8]) -> PlatformResult<()> {
+        if let Some(refused) = *self.refused.lock().unwrap()
+            && path.ends_with(refused)
+        {
+            return Err(PlatformError::PermissionDenied("the folder"));
+        }
+        self.writes.lock().unwrap().push(path.to_string());
+        let path = self.root.join(path);
+        std::fs::create_dir_all(path.parent().expect("a parent"))?;
+        Ok(std::fs::write(path, contents)?)
+    }
+
+    fn remove(&self, _folder: &Path, path: &str) -> PlatformResult<()> {
+        let path = self.root.join(path);
+        if path.exists() {
+            std::fs::remove_file(path)?;
+        }
+        Ok(())
+    }
+}
+
+/// パソコンの A と、同じフォルダを参照でしか扱えない B。B が参加して A が承認するまで
+async fn paired_with_a_phone(
+    case: &str,
+) -> Result<(Device, Device, Arc<PhoneFolder>, UserId), Box<dyn Error>> {
+    let (a_dir, b_dir, folder) = dirs(case)?;
+    let a = device(&a_dir).await?;
+    let mut b = device(&b_dir).await?;
+    let store = Arc::new(PhoneFolder {
+        root: folder.clone(),
+        ..Default::default()
+    });
+    b.repositories = b
+        .repositories
+        .with_folder_copies(LocalCopies::new(store.clone(), b_dir.join("cache")));
+    account_facades::set_up_signing(&a.repositories, &a.store).await?;
+    account_facades::set_sync_folder(&a.repositories, Some(folder)).await?;
+    let user = a.primary_user().await?;
+    a.sync().await?;
+
+    let picked = PathBuf::from(PICKED);
+    let candidates = account_facades::folder_users(&b.repositories, &picked).await?;
+    assert_eq!(candidates.len(), 1);
+    account_facades::join_folder_user(&b.repositories, &b.store, picked, &user, "Phone").await?;
+    let pending = account_facades::pending_devices(&a.repositories).await?;
+    assert_eq!(pending[0].device_name, "Phone");
+    a.sync().await?;
+    account_facades::approve_device(&a.repositories, &pending[0].device_id).await?;
+    a.sync().await?;
+    b.sync().await?;
+    Ok((a, b, store, user))
+}
+
+#[tokio::test]
+async fn a_phone_syncs_through_a_folder_that_has_no_path() -> TestResult {
+    let (a, b, _store, user) = paired_with_a_phone("phone").await?;
+    let project = a.project_owned_by(user).await?.expect("A's project");
+    assert!(
+        account_facades::pending_devices(&b.repositories)
+            .await?
+            .is_empty(),
+        "B's own request went away when A approved it"
+    );
+
+    b.rename(&project, "From the phone").await?;
+    b.sync().await?;
+    assert_eq!(a.sync().await?.quarantined_changes, 0);
+    assert_eq!(
+        a.project_name(&project.id).await?.as_deref(),
+        Some("From the phone")
+    );
+    let renamed = a.project_owned_by(user).await?.expect("A's project");
+    a.rename(&renamed, "From the desktop").await?;
+    a.sync().await?;
+    b.sync().await?;
+    assert_eq!(
+        b.project_name(&project.id).await?.as_deref(),
+        Some("From the desktop")
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_phone_only_moves_the_files_that_changed() -> TestResult {
+    let (_a, b, store, _user) = paired_with_a_phone("phone_unchanged").await?;
+    b.sync().await?;
+    PhoneFolder::taken(&store.reads);
+    PhoneFolder::taken(&store.writes);
+    b.sync().await?;
+    assert_eq!(PhoneFolder::taken(&store.reads), [] as [&str; 0]);
+    assert_eq!(PhoneFolder::taken(&store.writes), [] as [&str; 0]);
+
+    // 写しは消えてもよい。読み直し、足りないものを送り直す
+    std::fs::remove_dir_all(store.root.with_file_name("b").join("cache"))?;
+    let report = b.sync().await?;
+    assert_eq!(report.applied_changes, 0);
+    assert_ne!(PhoneFolder::taken(&store.reads), [] as [&str; 0]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_change_counts_as_unsent_until_the_phone_wrote_it_to_the_folder() -> TestResult {
+    let (_a, b, store, user) = paired_with_a_phone("phone_unsent").await?;
+    let unsent = async || project_sharing_facades::unsent_projects(&b.repositories, &[]).await;
+    b.sync().await?;
+    assert!(unsent().await?.is_empty());
+
+    let project = b.project_owned_by(user).await?.expect("the project");
+    b.rename(&project, "Changed").await?;
+    *store.refused.lock().unwrap() = Some(".automerge");
+    assert!(b.sync().await.is_err());
+    assert!(unsent().await?.contains(&project.id));
+
+    *store.refused.lock().unwrap() = None;
+    b.sync().await?;
+    assert!(unsent().await?.is_empty());
     Ok(())
 }

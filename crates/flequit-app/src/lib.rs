@@ -23,6 +23,7 @@ mod entry_android;
 #[cfg(feature = "ios")]
 mod entry_ios;
 
+use flequit_infrastructure::folder_sync::LocalCopies;
 use flequit_infrastructure::{InfrastructureRepositories, UnifiedConfig};
 use flequit_platform::Platform;
 use flequit_settings::types::datetime_format_types::DateTimeFormatGroup;
@@ -595,9 +596,17 @@ async fn setup_infrastructure(
         platform.paths().automerge_dir(),
     );
 
-    InfrastructureRepositories::setup_with_sqlite_and_automerge(config)
+    let repositories = InfrastructureRepositories::setup_with_sqlite_and_automerge(config)
         .await
-        .map_err(|source| BootstrapError::Infrastructure(source.to_string()))
+        .map_err(|source| BootstrapError::Infrastructure(source.to_string()))?;
+    // Where sync folders have no path, syncing works on copies of them.
+    Ok(match platform.folder_store() {
+        Some(store) => repositories.with_folder_copies(LocalCopies::new(
+            store,
+            platform.paths().cache_dir().join("sync-folders"),
+        )),
+        None => repositories,
+    })
 }
 
 /// How many days of log files are kept before the oldest is deleted.

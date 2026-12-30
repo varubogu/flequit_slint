@@ -9,7 +9,7 @@ use flequit_model::types::id_types::{DeviceId, UserId};
 use flequit_types::errors::repository_error::RepositoryError;
 use serde::{Deserialize, Serialize};
 
-use super::{SyncFolder, io, write_atomic};
+use super::{SyncFolder, io};
 
 /// 端末の承認の依頼
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,7 +29,7 @@ impl SyncFolder {
     pub fn write_request(&self, request: &DeviceRequest) -> Result<(), RepositoryError> {
         let bytes = serde_json::to_vec_pretty(request)
             .map_err(|e| RepositoryError::SerializationError(e.to_string()))?;
-        write_atomic(
+        self.write_request_file(
             &self
                 .requests_dir()
                 .join(format!("{}.json", request.device_id)),
@@ -63,11 +63,7 @@ impl SyncFolder {
     }
 
     pub fn remove_request(&self, device_id: &DeviceId) -> Result<(), RepositoryError> {
-        match fs::remove_file(self.requests_dir().join(format!("{device_id}.json"))) {
-            Ok(()) => Ok(()),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(io(error)),
-        }
+        self.remove_request_file(&self.requests_dir().join(format!("{device_id}.json")))
     }
 }
 
@@ -90,7 +86,7 @@ impl SyncFolder {
     pub fn write_member_request(&self, request: &MemberRequestFile) -> Result<(), RepositoryError> {
         let bytes = serde_json::to_vec_pretty(request)
             .map_err(|e| RepositoryError::SerializationError(e.to_string()))?;
-        write_atomic(
+        self.write_request_file(
             &self
                 .member_requests_dir()
                 .join(format!("{}.json", request.user_id)),
@@ -124,10 +120,6 @@ impl SyncFolder {
     }
 
     pub fn remove_member_request(&self, user_id: &UserId) -> Result<(), RepositoryError> {
-        match fs::remove_file(self.member_requests_dir().join(format!("{user_id}.json"))) {
-            Ok(()) => Ok(()),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(io(error)),
-        }
+        self.remove_request_file(&self.member_requests_dir().join(format!("{user_id}.json")))
     }
 }
