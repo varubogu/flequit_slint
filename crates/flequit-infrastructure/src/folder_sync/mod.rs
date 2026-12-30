@@ -6,6 +6,7 @@
 //!
 //! 設計: `docs/ja/develop/design/data/folder-sync.md`
 
+mod local_copy;
 mod quarantine;
 mod rebuild;
 mod rebuild_mark;
@@ -29,10 +30,12 @@ use flequit_model::types::id_types::{DeviceId, ProjectId, UserId};
 use flequit_types::errors::repository_error::RepositoryError;
 use tokio::sync::Mutex;
 
+pub use local_copy::LocalCopies;
 pub use quarantine::QuarantineEntry;
 pub use rebuild::Rebuild;
 pub use requests::{DeviceRequest, MemberRequestFile};
 
+pub(crate) use local_copy::{LocalCopy, SentFiles};
 pub(crate) use quarantine::Quarantine;
 pub(crate) use rebuild::Rebuilder;
 pub(crate) use rebuild_mark::RebuildMark;
@@ -41,6 +44,8 @@ pub(crate) use rebuild_mark::RebuildMark;
 #[derive(Debug, Clone)]
 pub struct SyncFolder {
     root: PathBuf,
+    /// パスで読み書きできないフォルダなら、`root` はこの写しの中
+    copy: Option<Arc<LocalCopy>>,
 }
 
 fn io(error: std::io::Error) -> RepositoryError {
@@ -51,6 +56,60 @@ impl SyncFolder {
     pub fn new(folder: &Path) -> Self {
         Self {
             root: folder.join("flequit"),
+            copy: None,
+        }
+    }
+
+    pub(crate) fn copied(copy: LocalCopy) -> Self {
+        Self {
+            root: copy.root().join("flequit"),
+            copy: Some(Arc::new(copy)),
+        }
+    }
+
+    /// 他の端末が書いたものを、読めるようにする。戻り値は [`Self::push`] に渡す
+    pub(crate) fn pull(&self, me: &DeviceId) -> Result<HashSet<String>, RepositoryError> {
+        match &self.copy {
+            Some(copy) => copy.pull(me),
+            None => Ok(HashSet::new()),
+        }
+    }
+
+    /// 自分のディレクトリに書き出したものを、他の端末から見えるようにする
+    pub(crate) fn push(
+        &self,
+        me: &DeviceId,
+        present: &HashSet<String>,
+    ) -> Result<(), RepositoryError> {
+        match &self.copy {
+            Some(copy) => copy.push(me, present),
+            None => Ok(()),
+        }
+    }
+
+    /// 他の端末から見えるようになったファイル。書き出せばすぐに見えるフォルダなら `None`
+    pub(crate) fn sent_files(&self) -> Option<SentFiles> {
+        self.copy.as_ref().map(|copy| copy.sent_files())
+    }
+
+    /// 依頼のファイルを書く
+    fn write_request_file(&self, path: &Path, bytes: &[u8]) -> Result<(), RepositoryError> {
+        write_atomic(path, bytes)?;
+        match &self.copy {
+            Some(copy) => copy.write_through(path),
+            None => Ok(()),
+        }
+    }
+
+    /// 依頼のファイルを消す。無ければ何もしない
+    fn remove_request_file(&self, path: &Path) -> Result<(), RepositoryError> {
+        if let Some(copy) = &self.copy {
+            copy.remove_through(path)?;
+        }
+        match fs::remove_file(path) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(io(error)),
         }
     }
 
@@ -234,6 +293,8 @@ pub(crate) async fn import_document(
     let mut applied = 0;
     let mut quarantined: HashMap<[u8; 32], QuarantinedChange> = HashMap::new();
     let mut seen_any = false;
+    let mark = RebuildMark::new(&base, doc_type);
+    let was_marked = mark.is_set();
     for peer in peers {
         let path = peer.join(&filename);
         let Ok(bytes) = fs::read(&path) else {
@@ -252,6 +313,8 @@ pub(crate) async fn import_document(
                 }
             }
         }
+        // 取り込む前に付ける。取り込んだ内容が SQLite に無いことを、いつ見ても分かるようにする
+        mark.set(&document.heads())?;
         let report = document
             .import_verified(
                 &combined,
@@ -268,8 +331,8 @@ pub(crate) async fn import_document(
     if !seen_any {
         return Ok((0, 0));
     }
-    if applied > 0 {
-        RebuildMark::new(&base, doc_type).set()?;
+    if applied == 0 && !was_marked {
+        mark.clear()?;
     }
     // 依存先が届いていない変更は、取り込みの結果に現れない。届くまで隔離しておく
     for change in candidates {

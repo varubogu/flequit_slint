@@ -13,7 +13,10 @@
 //! - lifecycle transitions, which arrive in `onPause` / `onResume` /
 //!   `onTrimMemory`.
 //!
-//! Both are bridged by `mobile/android/app/src/main/java/com/varubogu/flequit/FlequitActivity.java`,
+//! Scheduled reminders cannot either: they fire when this process is gone. The
+//! Java side (`Reminders.java`, `ReminderReceiver.java`) keeps and shows them.
+//!
+//! All are bridged by `mobile/android/app/src/main/java/com/varubogu/flequit/FlequitActivity.java`,
 //! which calls the `Java_com_varubogu_flequit_FlequitActivity_*` functions at the
 //! bottom of this file. An APK built against a plain `NativeActivity` has no
 //! such methods, so those calls fail and are reported as
@@ -26,25 +29,19 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use chrono::{DateTime, Utc};
-use jni::objects::{Global, JByteArray, JClass, JObject, JString, JValue, Reference};
+use jni::objects::{Global, JByteArray, JClass, JObject, JObjectArray, JString, JValue, Reference};
 use jni::signature::{RuntimeFieldSignature, RuntimeMethodSignature};
 use jni::strings::JNIString;
 use jni::{Env, EnvUnowned, JavaVM, Outcome};
 
+use crate::folder_store::{folder_reference, parse_listing};
 use crate::{
-    AppPaths, Capabilities, Capability, FileFilter, FileHandle, FormFactor, LifecycleEvent,
-    LifecycleHub, LifecycleObserver, NotificationId, NotificationRequest, PermissionState,
-    Platform, PlatformError, PlatformResult,
+    AppPaths, Capabilities, Capability, FileFilter, FileHandle, FolderEntry, FolderStore,
+    FormFactor, LifecycleEvent, LifecycleHub, LifecycleObserver, NotificationId,
+    NotificationRequest, PermissionState, Platform, PlatformError, PlatformResult,
+    ScheduledNotification,
 };
 
-/// Channel the reminder notifications are posted to.
-///
-/// Android remembers the user's per-channel preferences, so the id must stay
-/// stable across releases.
-const NOTIFICATION_CHANNEL_ID: &str = "flequit.reminders";
-const NOTIFICATION_CHANNEL_NAME: &str = "Reminders";
-/// `NotificationManager.IMPORTANCE_DEFAULT`.
-const IMPORTANCE_DEFAULT: i32 = 3;
 /// `PackageManager.PERMISSION_GRANTED`.
 const PERMISSION_GRANTED: i32 = 0;
 /// `Build.VERSION_CODES.TIRAMISU`, the first release that gates notifications.
@@ -227,6 +224,23 @@ fn java_string<'local>(env: &mut Env<'local>, value: &str) -> jni::errors::Resul
     env.new_string(value)
 }
 
+fn java_string_array<'local, 'value>(
+    env: &mut Env<'local>,
+    values: impl ExactSizeIterator<Item = &'value str>,
+) -> jni::errors::Result<JObjectArray<'local>> {
+    let element_class = JNIString::new("java/lang/String");
+    let array = env.new_object_array(values.len() as i32, &element_class, JObject::null())?;
+    for (index, value) in values.enumerate() {
+        let value = java_string(env, value)?;
+        array.set_element(env, index, &value)?;
+    }
+    Ok(array)
+}
+
+fn scheduled_id(request: &NotificationRequest, scheduled_at: &DateTime<Utc>) -> NotificationId {
+    NotificationId::scheduled(request.payload.as_deref().unwrap_or_default(), scheduled_at)
+}
+
 fn notification_manager<'local>(
     env: &mut Env<'local>,
     activity: &JObject<'_>,
@@ -312,7 +326,6 @@ pub struct AndroidPlatform {
     capabilities: Capabilities,
     paths: AppPaths,
     form_factor: FormFactor,
-    scheduled_notifications: Mutex<HashMap<NotificationId, tokio::task::JoinHandle<()>>>,
 }
 
 impl AndroidPlatform {
@@ -324,6 +337,7 @@ impl AndroidPlatform {
             capabilities: Capabilities::from_supported([
                 Capability::LocalNotification,
                 Capability::FilePicker,
+                Capability::FolderPicker,
                 Capability::BackgroundSync,
                 Capability::CredentialStore,
             ]),
@@ -331,14 +345,13 @@ impl AndroidPlatform {
             // A device we cannot measure is treated as the smaller class, so the
             // layout errs towards fitting rather than overflowing.
             form_factor: form_factor().unwrap_or(FormFactor::Phone),
-            scheduled_notifications: Mutex::new(HashMap::new()),
         })
     }
 
     /// Opens the SAF picker and waits for `onActivityResult`.
     async fn request_document(
         method: &'static str,
-        argument: String,
+        argument: Option<String>,
     ) -> PlatformResult<Option<FileHandle>> {
         let request_code = next_request_code();
         let (sender, receiver) = tokio::sync::oneshot::channel();
@@ -348,14 +361,20 @@ impl AndroidPlatform {
             .insert(request_code, sender);
 
         let started = with_env("start document picker", |env, activity| {
-            let argument = java_string(env, &argument)?;
-            java_call(
-                env,
-                activity,
-                method,
-                "(Ljava/lang/String;I)V",
-                &[JValue::Object(&argument), JValue::Int(request_code)],
-            )?;
+            let request_code = JValue::Int(request_code);
+            match &argument {
+                Some(argument) => {
+                    let argument = java_string(env, argument)?;
+                    java_call(
+                        env,
+                        activity,
+                        method,
+                        "(Ljava/lang/String;I)V",
+                        &[JValue::Object(&argument), request_code],
+                    )?
+                }
+                None => java_call(env, activity, method, "(I)V", &[request_code])?,
+            };
             Ok(())
         });
 
@@ -373,93 +392,6 @@ impl AndroidPlatform {
         // The sender is dropped without a value when the activity is recreated
         // mid-pick, which is indistinguishable from the user cancelling.
         Ok(receiver.await.unwrap_or(None))
-    }
-
-    fn post_notification(request: &NotificationRequest, tag: &str) -> PlatformResult<()> {
-        with_env("post notification", |env, activity| {
-            let manager = notification_manager(env, activity)?;
-
-            // Creating a channel that already exists is a no-op, so this is
-            // cheaper than tracking whether it has been done and it survives the
-            // user clearing app data.
-            let channel_id = java_string(env, NOTIFICATION_CHANNEL_ID)?;
-            let channel_name = java_string(env, NOTIFICATION_CHANNEL_NAME)?;
-            let channel = java_new(
-                env,
-                "android/app/NotificationChannel",
-                "(Ljava/lang/String;Ljava/lang/CharSequence;I)V",
-                &[
-                    JValue::Object(&channel_id),
-                    JValue::Object(&channel_name),
-                    JValue::Int(IMPORTANCE_DEFAULT),
-                ],
-            )?;
-            java_call(
-                env,
-                &manager,
-                "createNotificationChannel",
-                "(Landroid/app/NotificationChannel;)V",
-                &[JValue::Object(&channel)],
-            )?;
-
-            let builder = java_new(
-                env,
-                "android/app/Notification$Builder",
-                "(Landroid/content/Context;Ljava/lang/String;)V",
-                &[JValue::Object(activity), JValue::Object(&channel_id)],
-            )?;
-            let title = java_string(env, &request.title)?;
-            java_call(
-                env,
-                &builder,
-                "setContentTitle",
-                "(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;",
-                &[JValue::Object(&title)],
-            )?;
-            let body = java_string(env, &request.body)?;
-            java_call(
-                env,
-                &builder,
-                "setContentText",
-                "(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;",
-                &[JValue::Object(&body)],
-            )?;
-            java_call(
-                env,
-                &builder,
-                "setAutoCancel",
-                "(Z)Landroid/app/Notification$Builder;",
-                &[JValue::Bool(true)],
-            )?;
-            // A framework drawable, so a notification renders correctly before
-            // the app ships icon resources of its own.
-            let icon = java_static_field(env, "android/R$drawable", "ic_dialog_info", "I")?.i()?;
-            java_call(
-                env,
-                &builder,
-                "setSmallIcon",
-                "(I)Landroid/app/Notification$Builder;",
-                &[JValue::Int(icon)],
-            )?;
-            let notification =
-                java_call(env, &builder, "build", "()Landroid/app/Notification;", &[])?.l()?;
-
-            // Tagging by our own id lets a reminder replace its previous post
-            // instead of stacking duplicates.
-            let tag = java_string(env, tag)?;
-            java_call(
-                env,
-                &manager,
-                "notify",
-                "(Ljava/lang/String;ILandroid/app/Notification;)V",
-                &[
-                    JValue::Object(&tag),
-                    JValue::Int(0),
-                    JValue::Object(&notification),
-                ],
-            )?;
-            Ok(())
-        })
     }
 }
 
@@ -645,7 +577,23 @@ impl Platform for AndroidPlatform {
 
     async fn notify(&self, request: NotificationRequest) -> PlatformResult<NotificationId> {
         let id = NotificationId(request.payload.clone().unwrap_or_default());
-        Self::post_notification(&request, &id.0)?;
+        with_env("post notification", |env, activity| {
+            let tag = java_string(env, &id.0)?;
+            let title = java_string(env, &request.title)?;
+            let body = java_string(env, &request.body)?;
+            java_call(
+                env,
+                activity,
+                "showReminder",
+                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+                &[
+                    JValue::Object(&tag),
+                    JValue::Object(&title),
+                    JValue::Object(&body),
+                ],
+            )?;
+            Ok(())
+        })?;
         Ok(id)
     }
 
@@ -654,53 +602,79 @@ impl Platform for AndroidPlatform {
         request: NotificationRequest,
         scheduled_at: DateTime<Utc>,
     ) -> PlatformResult<NotificationId> {
-        // In-process only: Android kills the process at will, and a reminder
-        // whose time arrives after that is lost. Moving this to AlarmManager is
-        // tracked in plans/plan.md.
-        let payload = request.payload.clone().unwrap_or_default();
-        let id = NotificationId::scheduled(&payload, &scheduled_at);
-        let delay = scheduled_at
-            .signed_duration_since(Utc::now())
-            .to_std()
-            .unwrap_or_default();
-        let tag = id.0.clone();
-        let handle = tokio::spawn(async move {
-            tokio::time::sleep(delay).await;
-            if let Err(error) = Self::post_notification(&request, &tag) {
-                tracing::warn!(%error, "scheduled notification failed");
-            }
-        });
-
-        let mut scheduled = self
-            .scheduled_notifications
-            .lock()
-            .expect("scheduled notifications poisoned");
-        scheduled.retain(|_, handle| !handle.is_finished());
-        if let Some(previous) = scheduled.insert(id.clone(), handle) {
-            previous.abort();
-        }
+        // `AlarmManager` owns the timer, so the reminder still fires after
+        // Android has killed the process.
+        let id = scheduled_id(&request, &scheduled_at);
+        with_env("schedule notification", |env, activity| {
+            let tag = java_string(env, &id.0)?;
+            let title = java_string(env, &request.title)?;
+            let body = java_string(env, &request.body)?;
+            java_call(
+                env,
+                activity,
+                "scheduleReminder",
+                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)V",
+                &[
+                    JValue::Object(&tag),
+                    JValue::Object(&title),
+                    JValue::Object(&body),
+                    JValue::Long(scheduled_at.timestamp_millis()),
+                ],
+            )?;
+            Ok(())
+        })?;
         Ok(id)
     }
 
-    async fn cancel_notification(&self, id: &NotificationId) -> PlatformResult<()> {
-        if let Some(handle) = self
-            .scheduled_notifications
-            .lock()
-            .expect("scheduled notifications poisoned")
-            .remove(id)
-        {
-            handle.abort();
-        }
+    async fn replace_scheduled_notifications(
+        &self,
+        notifications: Vec<ScheduledNotification>,
+    ) -> PlatformResult<()> {
+        let ids: Vec<NotificationId> = notifications
+            .iter()
+            .map(|notification| scheduled_id(&notification.request, &notification.scheduled_at))
+            .collect();
+        let times: Vec<i64> = notifications
+            .iter()
+            .map(|notification| notification.scheduled_at.timestamp_millis())
+            .collect();
+        with_env("replace scheduled notifications", |env, activity| {
+            let ids = java_string_array(env, ids.iter().map(|id| id.0.as_str()))?;
+            let titles = java_string_array(
+                env,
+                notifications.iter().map(|each| each.request.title.as_str()),
+            )?;
+            let bodies = java_string_array(
+                env,
+                notifications.iter().map(|each| each.request.body.as_str()),
+            )?;
+            let at_millis = env.new_long_array(times.len())?;
+            at_millis.set_region(env, 0, &times)?;
+            java_call(
+                env,
+                activity,
+                "replaceReminders",
+                "([Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;[J)V",
+                &[
+                    JValue::Object(&ids),
+                    JValue::Object(&titles),
+                    JValue::Object(&bodies),
+                    JValue::Object(&at_millis),
+                ],
+            )?;
+            Ok(())
+        })
+    }
 
+    async fn cancel_notification(&self, id: &NotificationId) -> PlatformResult<()> {
         with_env("cancel notification", |env, activity| {
-            let manager = notification_manager(env, activity)?;
             let tag = java_string(env, &id.0)?;
             java_call(
                 env,
-                &manager,
-                "cancel",
-                "(Ljava/lang/String;I)V",
-                &[JValue::Object(&tag), JValue::Int(0)],
+                activity,
+                "cancelReminder",
+                "(Ljava/lang/String;)V",
+                &[JValue::Object(&tag)],
             )?;
             Ok(())
         })
@@ -719,11 +693,45 @@ impl Platform for AndroidPlatform {
             })
             .unwrap_or("*/*");
 
-        Self::request_document("pickDocument", mime.to_string()).await
+        Self::request_document("pickDocument", Some(mime.to_string())).await
     }
 
     async fn save_file(&self, suggested_name: &str) -> PlatformResult<Option<FileHandle>> {
-        Self::request_document("createDocument", suggested_name.to_string()).await
+        Self::request_document("createDocument", Some(suggested_name.to_string())).await
+    }
+
+    async fn pick_folder(&self) -> PlatformResult<Option<PathBuf>> {
+        let picked = Self::request_document("pickFolder", None).await?;
+        Ok(picked.and_then(|handle| match handle {
+            FileHandle::Opaque { reference, .. } => Some(PathBuf::from(reference)),
+            FileHandle::Path(_) => None,
+        }))
+    }
+
+    fn folder_store(&self) -> Option<Arc<dyn FolderStore>> {
+        Some(Arc::new(DocumentTrees))
+    }
+
+    fn folder_name(&self, folder: &Path) -> String {
+        let name = folder_call(folder, None, |env, activity, tree, _| {
+            let name = java_call(
+                env,
+                activity,
+                "folderName",
+                "(Ljava/lang/String;)Ljava/lang/String;",
+                &[JValue::Object(tree)],
+            )?
+            .l()?;
+            if name.is_null() {
+                return Ok(None);
+            }
+            let name = env.cast_local::<JString>(name)?;
+            Ok(Some(name.try_to_string(env)?))
+        });
+        match name {
+            Ok(Some(name)) if !name.is_empty() => name,
+            _ => folder.to_string_lossy().into_owned(),
+        }
     }
 
     async fn read_file(&self, handle: &FileHandle) -> PlatformResult<Vec<u8>> {
@@ -850,6 +858,97 @@ impl Platform for AndroidPlatform {
         std::fs::remove_file(path).map_err(|source| PlatformError::Io {
             path: Some(path.to_path_buf()),
             source,
+        })
+    }
+}
+
+// --- picked folders --------------------------------------------------------
+
+/// Folders picked with `ACTION_OPEN_DOCUMENT_TREE`. `SyncFolders.java` does the
+/// work: finding one document takes several queries, too many to spell in JNI.
+struct DocumentTrees;
+
+/// Runs `body` with the folder and the path in it as Java strings.
+fn folder_call<R>(
+    folder: &Path,
+    path: Option<&str>,
+    body: impl FnOnce(
+        &mut Env<'_>,
+        &JObject<'static>,
+        &JString<'_>,
+        &JString<'_>,
+    ) -> jni::errors::Result<R>,
+) -> PlatformResult<R> {
+    let tree = folder_reference(folder)?;
+    with_env("use a picked folder", |env, activity| {
+        let tree = java_string(env, tree)?;
+        let path = java_string(env, path.unwrap_or_default())?;
+        body(env, activity, &tree, &path)
+    })
+}
+
+impl FolderStore for DocumentTrees {
+    fn list(&self, folder: &Path, path: &str) -> PlatformResult<Vec<FolderEntry>> {
+        folder_call(folder, Some(path), |env, activity, tree, path| {
+            let listing = java_call(
+                env,
+                activity,
+                "listFolder",
+                "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                &[JValue::Object(tree), JValue::Object(path)],
+            )?
+            .l()?;
+            let listing = env.cast_local::<JString>(listing)?;
+            Ok(parse_listing(&listing.try_to_string(env)?))
+        })
+    }
+
+    fn read(&self, folder: &Path, path: &str) -> PlatformResult<Option<Vec<u8>>> {
+        folder_call(folder, Some(path), |env, activity, tree, path| {
+            let contents = java_call(
+                env,
+                activity,
+                "readFolderFile",
+                "(Ljava/lang/String;Ljava/lang/String;)[B",
+                &[JValue::Object(tree), JValue::Object(path)],
+            )?
+            .l()?;
+            if contents.is_null() {
+                return Ok(None);
+            }
+            let contents = env.cast_local::<JByteArray>(contents)?;
+            byte_array_to_vec(env, &contents).map(Some)
+        })
+    }
+
+    fn write(&self, folder: &Path, path: &str, contents: &[u8]) -> PlatformResult<()> {
+        folder_call(folder, Some(path), |env, activity, tree, path| {
+            let contents = env.byte_array_from_slice(contents)?;
+            java_call(
+                env,
+                activity,
+                "writeFolderFile",
+                "(Ljava/lang/String;Ljava/lang/String;[B)V",
+                &[
+                    JValue::Object(tree),
+                    JValue::Object(path),
+                    JValue::Object(&contents),
+                ],
+            )?;
+            Ok(())
+        })
+    }
+
+    fn remove(&self, folder: &Path, path: &str) -> PlatformResult<()> {
+        folder_call(folder, Some(path), |env, activity, tree, path| {
+            java_call(
+                env,
+                activity,
+                "removeFolderFile",
+                "(Ljava/lang/String;Ljava/lang/String;)V",
+                &[JValue::Object(tree), JValue::Object(path)],
+            )?;
+            Ok(())
         })
     }
 }

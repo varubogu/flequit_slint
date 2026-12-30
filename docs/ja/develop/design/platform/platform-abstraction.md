@@ -28,6 +28,7 @@ crates/flequit-platform/src/
 ├── paths.rs             # ディレクトリ解決
 ├── notification.rs      # ローカル通知
 ├── file_dialog.rs       # ファイル選択
+├── folder_store.rs      # パスの無いフォルダの読み書き
 ├── theme.rs             # OS 配色と変更通知の共通型
 ├── lifecycle.rs         # サスペンド/レジュームの購読
 ├── error.rs
@@ -49,6 +50,7 @@ crates/flequit-platform/src/
 | `MultiWindow` | ✅ | ❌ | ❌ | 別ウィンドウでのタスク詳細 |
 | `OsTrash` | ✅ | ❌ | ❌ | 完全削除時の OS ゴミ箱への移動 |
 | `ArbitraryFilePath` | ✅ | ❌ | ❌ | 任意パスへのエクスポート |
+| `FolderPicker` | ✅ | ✅ | ✅ | 同期フォルダ、共有フォルダ |
 | `LocalNotification` | ✅ | ✅ | ✅ | リマインダー |
 | `FilePicker` | ✅ | ✅ | ✅ | インポート/エクスポート、アイコン選択 |
 | `BackgroundSync` | ✅ | ⚠️ 制限あり | ⚠️ 制限あり | バックグラウンド同期 |
@@ -87,9 +89,9 @@ UI は `capabilities.has(Capability::SystemTray)` の形で判定する。
 
 | 項目 | 内容 |
 | --- | --- |
-| インターフェース | 即時通知 `notify`、予約 `schedule_notification`、取消 `cancel_notification` |
+| インターフェース | 即時通知 `notify`、予約 `schedule_notification`、取消 `cancel_notification`、予約の総入れ替え `replace_scheduled_notifications` |
 | Desktop | `notify-rust` |
-| Android | 通知チャネル + `NotificationManager` |
+| Android | 通知チャネル + `NotificationManager`、予約は `AlarmManager` + `BroadcastReceiver` |
 | iOS | `UNUserNotificationCenter` |
 
 - モバイルは **実行時に通知許可を要求** する必要がある。
@@ -98,12 +100,40 @@ UI は `capabilities.has(Capability::SystemTray)` の形で判定する。
 - デスクトップ版はプラットフォーム層が予約タイマーを所有し、起動時に保存済みの
   未来のリマインダーを再登録する。アプリ終了中に到来した通知は次回起動時に送らない
 - iOS は `UNUserNotificationCenter` に登録するため、アプリが停止していても発火する
-- **Android は現状デスクトップと同じプロセス内タイマー**。OS がプロセスを破棄した
-  後に到来したリマインダーは失われる。`AlarmManager` への移行は `plans/plan.md` の
-  残作業
+- Android は `AlarmManager` に登録するため、OS がプロセスを破棄した後も発火する
+  （[Android の予約通知](#android-の予約通知)）
+- モバイルの予約はプロセスより長く残る。ほかの端末で消したタスクが鳴らないよう、起動時と
+  `Suspend` / `Resume` のときに、保存済みのデータから作った一覧を
+  `replace_scheduled_notifications` で渡す。一覧にない予約を取り消すのは Android だけで、
+  ほかは一覧の登録だけを行う（iOS に残った予約の取り消しは未対応）
 - Android の通知許可要求は結果が `Activity.onRequestPermissionsResult` に届くため、
   `request_notification_permission()` はダイアログを出した直後の状態を返す。
   呼び出し側はダイアログが閉じたあとに再度問い合わせる
+
+### Android の予約通知
+
+発火時はプロセスごと起動し直され、`Activity` も Rust のライブラリもない。そのため、予約の保存と
+表示は Java 側（`mobile/android/app/src/main/java/com/varubogu/flequit/`）だけで完結させる。
+
+| ファイル | 役割 |
+| --- | --- |
+| `Reminders.java` | 予約の一覧をアプリ専用の `SharedPreferences` に保存し、アラームの登録と通知の表示を行う |
+| `ReminderReceiver.java` | アラームの発火、再起動、アプリの更新、正確なアラームの許可の変更を受け取る |
+| `FlequitActivity.java` | Rust からの呼び出し口（ネイティブスレッドからはアプリのクラスを探せないため） |
+
+- 登録するアラームは、最も早い予約の 1 つだけ。発火したら次を登録する。アプリごとのアラーム数に
+  上限があり、再起動ですべて消えるので、保存した一覧を正とする
+- 端末の電源が切れていた間などに時刻を過ぎた予約は、次に動いたとき（再起動の後やアプリの起動時）に
+  表示する。デスクトップと違い、過ぎた予約も捨てない
+- 通知を押すとアプリを開く。該当タスクへの移動はしない
+- 設定からアプリを強制停止すると、次にアプリを開くまで通知は届かない（OS の仕様）
+- 時刻どおりに鳴らすには「正確なアラーム」の権限が要る。Android 13 以降は `USE_EXACT_ALARM`、
+  Android 12 は `SCHEDULE_EXACT_ALARM` を宣言し、どちらもインストール時に許可される。許可が
+  ないときは `setAndAllowWhileIdle` で登録し、最大 1 時間ほど遅れることがある
+- **Google Play で公開する前に見直す**: `USE_EXACT_ALARM` を使えるのは、アラーム・タイマーと、
+  予定を通知するカレンダーのアプリだけ
+  （[ポリシー](https://support.google.com/googleplay/android-developer/answer/16558241)）。
+  認められないときは `SCHEDULE_EXACT_ALARM` だけにし、設定画面で許可を求める導線を足す
 
 ## ファイル選択
 
@@ -177,7 +207,7 @@ Android の SAF とライフサイクル、iOS の UIKit 全般は、結果が�
 
 | OS | グル― | 役割 |
 | --- | --- | --- |
-| Android | `mobile/android/app/src/main/java/com/varubogu/flequit/FlequitActivity.java` | `onActivityResult` と `onPause`/`onResume`/`onTrimMemory` を JNI で Rust へ転送 |
+| Android | `mobile/android/app/src/main/java/com/varubogu/flequit/FlequitActivity.java` | `onActivityResult` と `onPause`/`onResume`/`onTrimMemory` を JNI で Rust へ転送。予約通知と、選んだフォルダの読み書きの呼び出し口 |
 | iOS | `mobile/ios/Sources/FlequitBridge.swift` | 通知・ドキュメントピッカー・URL 起動・ライフサイクルを `@_cdecl` の C 関数として公開 |
 
 - Android は `ndk-context` から `JavaVM` と `Activity` を取得するので、
@@ -249,11 +279,25 @@ Android / iOS は実機・シミュレータで動かしていない（クロス
 
 ## フォルダの選択
 
-`pick_folder()` はデスクトップだけ（`rfd`）。モバイルはパスではなく文書の参照を返すため `Unsupported`。
-同期フォルダ（[`folder-sync.md`](../data/folder-sync.md)）と
-カレンダーへの書き出し（[`calendar-export.md`](../data/calendar-export.md)）で使う。
+`pick_folder()` でフォルダを選ぶ（`Capability::FolderPicker`）。同期フォルダ
+（[`folder-sync.md`](../data/folder-sync.md)）と、デスクトップではカレンダーへの書き出し
+（[`calendar-export.md`](../data/calendar-export.md)）で使う。
 
-選んだフォルダの中のファイルは `path_exists(path)` と `replace_file(path, contents)` で扱う。`replace_file` は
+| 項目 | Desktop | Android | iOS |
+| --- | --- | --- | --- |
+| 選び方 | `rfd` | `ACTION_OPEN_DOCUMENT_TREE` | `UIDocumentPickerViewController`（`.folder`） |
+| 戻り値 | パス | ツリーの URI | `folder:{UUID}`（ブックマークは `UserDefaults` に置き、古くなったら作り直す） |
+| `folder_store()` | `None`（パスで読み書きする） | `SyncFolders.java` | `FlequitBridge.swift` |
+
+`folder_store()` が `Some` の端末では、戻り値はファイルシステムのパスではない。`FolderStore` の
+`list` / `read` / `write` / `remove` で、フォルダからの相対パスを使って扱う。どれも別のアプリの返事を待つので
+時間がかかる。画面に出す名前は `folder_name(folder)` で得る（参照はそのまま見せない）。
+
+- Android はフォルダの中をパスで指せず、文書 ID を 1 段ずつ問い合わせる。ストレージのアプリが一覧を取得中と
+  答えたら（`EXTRA_LOADING`）、終わるまで約 10 秒待つ。待っても終わらなければ失敗にする
+- iOS は `NSFileCoordinator` を通す。クラウドにだけあるファイルはこのとき取得される。30 秒で諦める
+
+デスクトップで選んだフォルダの中のファイルは `path_exists(path)` と `replace_file(path, contents)` で扱う。`replace_file` は
 隣の一時ファイルに書いてから名前を変え、読む側に書きかけを見せない。どちらも `Capability::ArbitraryFilePath` のある
 端末だけで、ほかは `Unsupported`。
 

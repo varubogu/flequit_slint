@@ -2,7 +2,7 @@
 
 use crate::InfrastructureRepositoriesTrait;
 use crate::ports::infrastructure_repositories::{
-    FailedSyncChange, SyncQueueSummary, SyncRequeueReport,
+    FailedSyncChange, SyncQueueSummary, SyncRepairReport, SyncRequeueReport,
 };
 use flequit_types::errors::service_error::ServiceError;
 
@@ -36,4 +36,14 @@ where
     R: InfrastructureRepositoriesTrait + Send + Sync,
 {
     Ok(repositories.requeue_failed_sync_changes(ids).await?)
+}
+
+/// 反映を諦めた変更を、この端末に保存してある今の内容で直す（再投入できないものも直る）
+pub async fn repair_failed_sync_changes<R>(
+    repositories: &R,
+) -> Result<SyncRepairReport, ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    Ok(repositories.repair_failed_sync_changes().await?)
 }

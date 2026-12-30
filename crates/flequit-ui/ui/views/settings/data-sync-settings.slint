@@ -180,6 +180,41 @@ export component DataSyncSettings inherits Rectangle {
             }
         }
 
+        // Also reaches the changes that must not be queued again.
+        if SettingsState.sync-available && SettingsState.sync-failed-count > 0: VerticalLayout {
+            spacing: Theme.space-sm;
+            Text {
+                text: @tr("Settings" => "Changes that cannot be queued again can be fixed by adding what is saved on this device now to the sync history.");
+                color: Theme.text-muted;
+                font-size: Theme.font-size-base;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: start;
+                DialogButton {
+                    label: @tr("Settings" => "Fix with saved data");
+                    enabled: !SettingsState.sync-loading;
+                    clicked => { Actions.repair-failed-sync-changes(); }
+                }
+            }
+        }
+
+        if SettingsState.sync-has-repair-result: VerticalLayout {
+            spacing: Theme.space-xs;
+            Text {
+                text: @tr("Settings" => "Fixed with saved data: {0}", SettingsState.sync-repaired-count);
+                color: Theme.text;
+                font-size: Theme.font-size-base;
+                wrap: word-wrap;
+            }
+            if SettingsState.sync-not-repaired-count > 0: Text {
+                text: @tr("Settings" => "Could not be fixed: {0}. Try again after the next sync.", SettingsState.sync-not-repaired-count);
+                color: Theme.danger;
+                font-size: Theme.font-size-base;
+                wrap: word-wrap;
+            }
+        }
+
         if SettingsState.sync-available && SettingsState.sync-failed-changes.length > 0: VerticalLayout {
             spacing: Theme.space-sm;
             FieldLabel { text: @tr("Settings" => "Changes that could not be added"); }

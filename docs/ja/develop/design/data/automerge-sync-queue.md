@@ -46,7 +46,7 @@ Automerge への書き込みはプロジェクト単位のドキュメント全�
 | --- | --- | --- |
 | `pending` | Automerge へ未反映。失敗後の再試行待ちも含む | `processed` / `failed` |
 | `processed` | Automerge への適用が成功した | 30 日後に削除 |
-| `failed` | 反映を諦めた。調査用に残し、自動では削除しない | （なし） |
+| `failed` | 反映を諦めた。調査用に残し、自動では削除しない | `pending`（再投入）/ `processed`（保存済みの内容で直した） |
 
 失敗した `pending` の行には `attempts`（試行回数）、`last_error`、`next_attempt_at`（次に試す時刻）が入る。
 
@@ -107,6 +107,7 @@ Automerge への書き込みはプロジェクト単位のドキュメント全�
 
 `failed` にした行は同じドキュメントの後続を止めない。後続が同じエンティティの保存なら
 （保存はそのエンティティを新しい内容に合わせる）、その時点で Automerge は SQLite に追いつく。
+追いつかなかった分は、次の同期の初めか設定画面から直す（[保存済みの内容で直す](#保存済みの内容で直す)）。
 
 ### 冪等性
 
@@ -129,11 +130,12 @@ Automerge への書き込みはプロジェクト単位のドキュメント全�
 
 ## 6. 反映を諦めた変更の確認と再投入
 
-`failed` の行は自動では消えず、再試行もしない。調べて戻す手段を 2 つ用意する。
+`failed` の行は自動では消えず、再試行もしない。調べて戻す手段を用意する。
 
 - **ログ**: ワーカーの起動時に `failed` の件数と、古い順に最大 20 行（id・種類・反映先・試行回数・
   登録日時・最後のエラー）を警告として出す
-- **設定画面の「データ同期」**: 件数と `failed` の一覧を表示し、行ごとまたはまとめて再投入できる
+- **設定画面の「データ同期」**: 件数と `failed` の一覧を表示し、行ごとまたはまとめて再投入するか、
+  保存済みの内容で直せる
   （[`page/settings/settings.md`](../ui/page/settings/settings.md)）。
   UI からは `SyncDiagnosticsPort`（`flequit-core`）と `sync_diagnostics_facades` を通して呼ぶ
 
@@ -155,6 +157,34 @@ Automerge への書き込みはプロジェクト単位のドキュメント全�
 判定と更新は 1 つの `UPDATE ... WHERE NOT EXISTS (...)` で行う。判定の後にワーカーが後の行を
 反映しても、順序が崩れた状態で戻すことはない。判定には後の `processed` の行が要るため、
 掃除はドキュメントごとに最も新しい `processed` の行を残す（[§5 掃除](#掃除)）。
+
+### 保存済みの内容で直す
+
+再投入できない行は、行の変更を当てる代わりに、反映先のドキュメントを SQLite の今の内容に合わせて直す
+（`repair_failed_sync_changes`）。再投入できる行や、`payload` を読めない行も同じ方法で直る。
+
+- **ドキュメントは作り直さない**。作り直すと履歴と署名が切れ、ほかの端末と同期できなくなる。
+  SQLite と違うところだけを 1 つの変更として書き、ふだんの反映と同じく署名する
+- **違うところが無ければ何も書かない**。書いた人と時刻だけの違いも書かない
+  （ほかの人の記録を自分の名前で書き直さないため）
+- SQLite に無いものは、ゴミ箱と同じく `deleted` にする。消したタスクやタグへの関連、消したリストに残るタスク、
+  どこからも指されない繰り返しルールは、戻すときのためにそのまま残す
+- メンバーや署名の起点など、SQLite に置いていないものには触れない。所有者でない人は、プロジェクトの削除と
+  所有者の変更を書かない（書いても、ほかの端末が受け取らない）
+- 変更を書いたことにする②は、諦めた変更を書いた②。分からなければ、この端末の既定の②
+- 直したら、読む前までにあった `failed` の行を `processed` にする（`last_error` は残す）。
+  再試行待ちの行がある、読んでいる間に書き込みが続いた、などで直せなければ `failed` のまま残す
+- `account` は端末に閉じていて署名しないので、アカウントの保存と削除をそのまま当てる
+
+**ほかの端末の変更を取り込んで、まだ SQLite を作り直していないとき**は、Automerge の今の内容と比べない。
+取り込んだ変更が SQLite に無いので、取り消してしまう。取り込む前の時点（作り直しの印に控えてある。
+[`folder-sync.md`](./folder-sync.md)）と比べ、そこから枝分かれした変更として書く。両方の変更が残る。
+
+直すのは次の 2 つのとき。
+
+- 設定画面の「保存済みの内容で直す」を押したとき。直した数と直せなかった数（どちらもドキュメントの数）を表示する
+- 同期フォルダ・同期サーバとの同期の初め。`failed` を残したままほかの端末の変更を取り込み、SQLite を作り直すと、
+  届いていない変更が手元からも消えるため
 
 ## 7. トランザクションとロック
 
@@ -197,10 +227,11 @@ Automerge にしか無いデータを読む処理は、キューが未反映だ�
   キュー導入前も同じ条件だった。通常の終了では Automerge-Repo を止めて保存を待つので（[§5](#起動と停止)）、
   この問題が残るのは強制終了とクラッシュだけ
 - **Automerge は SQLite より遅れる**。ワーカーが追いつくまで Automerge は古い。
-  将来の端末間同期は、送る前に対象ドキュメントを `flush_document` で反映させること
-- **同じドキュメントの後の変更が反映済みの `failed` の行は戻せない**。その変更は Automerge に届かないままになる。
-  後続が同じエンティティの保存ならすでに追いついているが、そうでなければ SQLite の現在の内容から
-  Automerge を作り直す手段が要る（未実装）
+  端末間の同期は、送る前に未反映の行を反映する（[`folder-sync.md`](./folder-sync.md)、[`server-sync.md`](./server-sync.md)）。
+  反映はドキュメントを書いてから署名の記録を足すので、ドキュメントの先頭と署名の記録を組で読むときは
+  反映を止める（`AutomergeSyncProcessor::hold`）
+- **同じドキュメントの後の変更が反映済みの `failed` の行は戻せない**。
+  代わりに [保存済みの内容で直す](#保存済みの内容で直す)
 
 ## 11. 実装参照
 
@@ -212,6 +243,7 @@ Automerge にしか無いデータを読む処理は、キューが未反映だ�
 | Automerge への適用 | `crates/flequit-infrastructure/src/automerge_sync/apply.rs` |
 | トランザクションとキュー登録 | `crates/flequit-infrastructure/src/automerge_sync/queue.rs` |
 | ワーカー・再試行・掃除・再投入 | `crates/flequit-infrastructure/src/automerge_sync/worker.rs` |
+| 保存済みの内容で直す | `crates/flequit-infrastructure/src/automerge_sync/repair.rs`、`crates/flequit-infrastructure-automerge/src/infrastructure/mirror.rs` |
 | 診断の Port と実装 | `crates/flequit-core/src/ports/infrastructure_repositories.rs` の `SyncDiagnosticsPort`、`crates/flequit-infrastructure/src/infrastructure_repositories/sync_diagnostics.rs` |
 | 診断画面 | `crates/flequit-ui/ui/views/settings/data-sync-settings.slint`、`crates/flequit-ui/src/viewmodels/app/sync_diagnostics.rs` |
 | 削除と復元 | `crates/flequit-infrastructure/src/infrastructure_repositories/transaction/` |

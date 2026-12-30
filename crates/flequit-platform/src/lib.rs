@@ -29,6 +29,7 @@
 pub mod capability;
 pub mod error;
 pub mod file_dialog;
+pub mod folder_store;
 pub mod lifecycle;
 pub mod logging;
 pub mod notification;
@@ -40,9 +41,12 @@ pub mod theme;
 pub use capability::{Capabilities, Capability, FormFactor};
 pub use error::{PlatformError, PlatformResult};
 pub use file_dialog::{FileFilter, FileHandle};
+pub use folder_store::{FolderEntry, FolderStore};
 pub use lifecycle::{LifecycleEvent, LifecycleHub, LifecycleObserver};
 pub use logging::{LogLineEmitter, SystemLogWriter};
-pub use notification::{NotificationId, NotificationRequest, PermissionState};
+pub use notification::{
+    NotificationId, NotificationRequest, PermissionState, ScheduledNotification,
+};
 pub use paths::AppPaths;
 pub use theme::{SystemTheme, SystemThemeWatcher};
 
@@ -140,6 +144,27 @@ pub trait Platform: Send + Sync {
         scheduled_at: DateTime<Utc>,
     ) -> PlatformResult<NotificationId>;
 
+    /// Makes `notifications` the scheduled ones, withdrawing any other.
+    ///
+    /// For backends where scheduled notifications outlive the process: tasks
+    /// that changed elsewhere would otherwise still fire. The default only
+    /// registers the given ones, and logs each that fails.
+    async fn replace_scheduled_notifications(
+        &self,
+        notifications: Vec<ScheduledNotification>,
+    ) -> PlatformResult<()> {
+        for notification in notifications {
+            let payload = notification.request.payload.clone();
+            if let Err(error) = self
+                .schedule_notification(notification.request, notification.scheduled_at)
+                .await
+            {
+                tracing::warn!(%error, ?payload, "failed to schedule a notification");
+            }
+        }
+        Ok(())
+    }
+
     /// Cancels a previously scheduled notification.
     async fn cancel_notification(&self, id: &NotificationId) -> PlatformResult<()>;
 
@@ -150,11 +175,23 @@ pub trait Platform: Send + Sync {
 
     /// Opens a folder picker and returns the chosen directory.
     ///
-    /// Only where [`Capability::ArbitraryFilePath`] is supported; mobile
-    /// platforms hand out document handles, not paths. Returns `Ok(None)` when
-    /// the user cancels.
+    /// Only where [`Capability::FolderPicker`] is supported. The app keeps
+    /// access to the folder after a restart. Where [`Self::folder_store`] is
+    /// `Some`, the result is a reference for it and not a path in the file
+    /// system. Returns `Ok(None)` when the user cancels.
     async fn pick_folder(&self) -> PlatformResult<Option<std::path::PathBuf>> {
         Err(PlatformError::Unsupported("folder picker"))
+    }
+
+    /// How to reach the files in picked folders where they have no path;
+    /// `None` where [`Self::pick_folder`] returns real paths.
+    fn folder_store(&self) -> Option<Arc<dyn FolderStore>> {
+        None
+    }
+
+    /// What to call a picked folder in the UI. Never empty.
+    fn folder_name(&self, folder: &std::path::Path) -> String {
+        folder.to_string_lossy().into_owned()
     }
 
     /// Opens a save dialog.

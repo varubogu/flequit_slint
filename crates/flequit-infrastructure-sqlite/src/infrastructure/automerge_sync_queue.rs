@@ -306,6 +306,84 @@ impl AutomergeSyncQueueLocalSqliteRepository {
         })
     }
 
+    /// `failed` の行がある反映先の文書のキー
+    pub async fn find_failed_documents(&self) -> Result<Vec<String>, RepositoryError> {
+        let db_manager = self.db_manager.read().await;
+        let db = db_manager.get_connection().await?;
+        SyncQueueEntity::find()
+            .select_only()
+            .column(Column::DocumentKey)
+            .distinct()
+            .filter(Column::Status.eq(SyncQueueStatus::Failed.as_str()))
+            .order_by_asc(Column::DocumentKey)
+            .into_tuple()
+            .all(db)
+            .await
+            .map_err(db_error)
+    }
+
+    /// `document_key` の文書への `failed` の行の中身。新しい順
+    pub async fn find_failed_payloads(
+        &self,
+        document_key: &str,
+    ) -> Result<Vec<String>, RepositoryError> {
+        let db_manager = self.db_manager.read().await;
+        let db = db_manager.get_connection().await?;
+        SyncQueueEntity::find()
+            .select_only()
+            .column(Column::Payload)
+            .filter(Column::Status.eq(SyncQueueStatus::Failed.as_str()))
+            .filter(Column::DocumentKey.eq(document_key))
+            .order_by_desc(Column::Id)
+            .into_tuple()
+            .all(db)
+            .await
+            .map_err(db_error)
+    }
+
+    /// `document_key` の文書への最後の行の ID。行が無ければ 0
+    pub async fn last_id_for_document(&self, document_key: &str) -> Result<i64, RepositoryError> {
+        let db_manager = self.db_manager.read().await;
+        let db = db_manager.get_connection().await?;
+        let id: Option<i64> = SyncQueueEntity::find()
+            .select_only()
+            .column(Column::Id)
+            .filter(Column::DocumentKey.eq(document_key))
+            .order_by_desc(Column::Id)
+            .into_tuple()
+            .one(db)
+            .await
+            .map_err(db_error)?;
+        Ok(id.unwrap_or(0))
+    }
+
+    /// `document_key` の文書への `last_id` までの `failed` の行を `processed` にし、その数を返す。
+    ///
+    /// SQLite の今の内容を文書へ書いて、行の変更が届いたのと同じになったときに使う。
+    /// `last_error` は調査のため残す。
+    pub async fn resolve_failed(
+        &self,
+        document_key: &str,
+        last_id: i64,
+        processed_at: DateTime<Utc>,
+    ) -> Result<u64, RepositoryError> {
+        let db_manager = self.db_manager.read().await;
+        let db = db_manager.get_connection().await?;
+        let result = SyncQueueEntity::update_many()
+            .col_expr(
+                Column::Status,
+                Expr::value(SyncQueueStatus::Processed.as_str()),
+            )
+            .col_expr(Column::ProcessedAt, Expr::value(processed_at))
+            .filter(Column::Status.eq(SyncQueueStatus::Failed.as_str()))
+            .filter(Column::DocumentKey.eq(document_key))
+            .filter(Column::Id.lte(last_id))
+            .exec(db)
+            .await
+            .map_err(db_error)?;
+        Ok(result.rows_affected)
+    }
+
     /// 状態ごとの行数（診断・テスト用）
     pub async fn count_by_status(&self, status: SyncQueueStatus) -> Result<u64, RepositoryError> {
         let db_manager = self.db_manager.read().await;
@@ -332,17 +410,18 @@ impl AutomergeSyncQueueLocalSqliteRepository {
             .map_err(db_error)
     }
 
-    /// `document_key` の文書へまだ反映していない行の数（`txn` の中で数える）
+    /// `document_key` の文書への `status` の行の数（`txn` の中で数える）
     ///
-    /// 同期フォルダから取り込んだ内容で SQLite を作り直す直前に、その文書への新しい書き込みが
-    /// 割り込んでいないかを確かめるために使う。
-    pub async fn count_pending_for_document_with_txn(
+    /// 同期フォルダから取り込んだ内容で SQLite を作り直す直前に、その文書へ届いていない書き込みが
+    /// 無いかを確かめるために使う。
+    pub async fn count_for_document_with_txn(
         &self,
         txn: &sea_orm::DatabaseTransaction,
         document_key: &str,
+        status: SyncQueueStatus,
     ) -> Result<u64, RepositoryError> {
         SyncQueueEntity::find()
-            .filter(Column::Status.eq(SyncQueueStatus::Pending.as_str()))
+            .filter(Column::Status.eq(status.as_str()))
             .filter(Column::DocumentKey.eq(document_key))
             .count(txn)
             .await

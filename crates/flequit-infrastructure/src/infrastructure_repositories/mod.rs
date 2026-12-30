@@ -59,6 +59,9 @@ pub struct InfrastructureRepositories {
 
     /// 同期サーバへのログイン
     server_sessions: server_sync::ServerSessions,
+
+    /// 同期フォルダをパスで読み書きできない端末での、写しの置き場
+    folder_copies: Option<crate::folder_sync::LocalCopies>,
 }
 
 impl InfrastructureRepositories {
@@ -93,6 +96,7 @@ impl InfrastructureRepositories {
             },
             unified_manager: UnifiedManager::default(),
             server_sessions: Default::default(),
+            folder_copies: None,
         }
     }
 
@@ -158,6 +162,7 @@ impl InfrastructureRepositories {
             tag_bookmarks,
             unified_manager,
             server_sessions: Default::default(),
+            folder_copies: None,
         })
     }
 

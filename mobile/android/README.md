@@ -1,7 +1,7 @@
 # Android build
 
 Produces `com.varubogu.flequit` from the same Rust sources as the desktop app.
-Gradle is only here to compile `FlequitActivity.java` and package the APK; all
+Gradle is only here to compile the few Java classes and package the APK; the rest
 of the application code is the `flequit-app` cdylib.
 
 ## Prerequisites
@@ -21,6 +21,12 @@ cd mobile/android
 `preBuild` runs `cargo-ndk`, which writes `libflequit_app.so` into
 `app/src/main/jniLibs/<abi>/` for every ABI listed in `app/build.gradle.kts`.
 
+## Test
+
+```sh
+./gradlew testDebugUnitTest    # the Java code, on a simulated Android
+```
+
 ## Run
 
 ```sh
@@ -36,16 +42,19 @@ adb logcat -s flequit          # the tag the platform log sink writes under
 | Entry point (`android_main`) | `crates/flequit-app/src/entry_android.rs` |
 | Paths, notifications, intents | `crates/flequit-platform/src/platform/android.rs` |
 | SAF picker + lifecycle glue | `app/src/main/java/com/varubogu/flequit/FlequitActivity.java` |
+| Files in a picked sync folder | `SyncFolders.java`, next to it |
+| Scheduled reminders | `Reminders.java` and `ReminderReceiver.java`, next to it |
 
-`FlequitActivity` is the only Java in the project, and it exists because the
-Storage Access Framework and the activity lifecycle report their results to the
-`Activity` rather than to the caller. It forwards both across JNI to the
-`Java_com_varubogu_flequit_FlequitActivity_*` functions in `android.rs`.
+`FlequitActivity` exists because the Storage Access Framework and the activity
+lifecycle report their results to the `Activity` rather than to the caller. It
+forwards both across JNI to the `Java_com_varubogu_flequit_FlequitActivity_*`
+functions in `android.rs`.
+
+Scheduled reminders are Java because Android starts a fresh process for them,
+without the activity or the Rust library. To see the registered alarm:
+`adb shell dumpsys alarm | grep flequit`.
 
 ## Known gaps
 
 - The launcher icon is a framework placeholder.
-- Scheduled reminders use an in-process timer, so one whose time arrives after
-  Android has killed the process is lost. `AlarmManager` would fix this and
-  needs a `BroadcastReceiver` here.
 - Nothing in this directory has been run on a device yet; see `plans/plan.md`.

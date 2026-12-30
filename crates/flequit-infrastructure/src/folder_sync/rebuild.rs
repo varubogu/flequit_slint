@@ -7,7 +7,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use chrono::Utc;
-use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentManager;
+use flequit_infrastructure_automerge::infrastructure::document_manager::{
+    DocumentManager, DocumentType,
+};
 use flequit_infrastructure_automerge::infrastructure::task_projects::{
     project::ProjectLocalAutomergeRepository,
     recurrence_rule::RecurrenceRuleLocalAutomergeRepository,
@@ -17,17 +19,19 @@ use flequit_infrastructure_automerge::infrastructure::task_projects::{
 };
 use flequit_infrastructure_automerge::infrastructure::user_preferences::tag_bookmark::TagBookmarkLocalAutomergeRepository;
 use flequit_infrastructure_automerge::infrastructure::users::user::UserLocalAutomergeRepository;
-use flequit_infrastructure_sqlite::infrastructure::automerge_sync_queue::AutomergeSyncQueueLocalSqliteRepository;
 use flequit_infrastructure_sqlite::infrastructure::local_sqlite_repositories::LocalSqliteRepositories;
 use flequit_infrastructure_sqlite::infrastructure::task_projects::recurrence_rule::RecurrenceRuleLocalSqliteRepository;
+use flequit_infrastructure_sqlite::models::automerge_sync_queue::SyncQueueStatus;
 use flequit_model::models::task_projects::task::Task;
 use flequit_model::traits::TransactionManager;
 use flequit_model::types::id_types::{ProjectId, TaskId, UserId};
 use flequit_repository::repositories::project_relation_repository_trait::ProjectRelationRepository;
-use flequit_repository::repositories::project_repository_trait::ProjectRepository;
 use flequit_types::errors::repository_error::RepositoryError;
+use sea_orm::DatabaseTransaction;
 use tokio::sync::{Mutex, RwLock};
 
+use super::RebuildMark;
+use crate::automerge_sync::AutomergeSyncProcessor;
 use crate::automerge_sync::change::{
     preferences_document_key, profile_document_key, project_document_key,
 };
@@ -45,7 +49,7 @@ pub enum Rebuild {
 pub(crate) struct Rebuilder<'a> {
     pub documents: Arc<Mutex<DocumentManager>>,
     pub sqlite: &'a Arc<RwLock<LocalSqliteRepositories>>,
-    pub queue: &'a AutomergeSyncQueueLocalSqliteRepository,
+    pub processor: &'a AutomergeSyncProcessor,
 }
 
 /// 親を先に並べる（SQLite は親の無い子を外部キーで拒む）。親が見つからないタスクは最上位にする
@@ -86,8 +90,36 @@ fn parents_first(tasks: Vec<Task>) -> Vec<Task> {
 }
 
 impl Rebuilder<'_> {
+    /// 文書へ届いていない手元の書き込みがあるか。あるまま作り直すと、その書き込みが消える
+    ///
+    /// 反映を諦めた変更は、同期の初めに直す（`automerge_sync::repair`）。直せなければ、直るまで作り直さない。
+    /// 以前の版が付けた印では、取り込む前の時点が分からず直せないので、作り直しを優先する。
+    async fn has_unapplied(
+        &self,
+        txn: &DatabaseTransaction,
+        document_key: &str,
+        doc_type: &DocumentType,
+    ) -> Result<bool, RepositoryError> {
+        let count = async |status| {
+            self.processor
+                .queue()
+                .repository()
+                .count_for_document_with_txn(txn, document_key, status)
+                .await
+        };
+        if count(SyncQueueStatus::Pending).await? > 0 {
+            return Ok(true);
+        }
+        if count(SyncQueueStatus::Failed).await? == 0 {
+            return Ok(false);
+        }
+        let dir = self.documents.lock().await.base_path().to_path_buf();
+        Ok(RebuildMark::new(&dir, doc_type).base().is_some())
+    }
+
     /// プロジェクトの文書の内容で、SQLite のそのプロジェクトを作り直す
     pub(crate) async fn project(&self, project_id: &ProjectId) -> Result<Rebuild, RepositoryError> {
+        let _pass = self.processor.hold().await;
         let documents = || Arc::clone(&self.documents);
         let projects = ProjectLocalAutomergeRepository::new_with_manager(documents()).await?;
         let Some(project) = projects.get_project(&project_id.to_string()).await? else {
@@ -131,7 +163,10 @@ impl Rebuilder<'_> {
         let live_task_ids: HashSet<TaskId> = live_tasks.iter().map(|task| task.id).collect();
 
         let sqlite = self.sqlite.read().await;
-        let existing_lists = sqlite.task_lists().find_all(project_id).await?;
+        let existing_lists = sqlite
+            .task_lists()
+            .find_ids_by_project_id(project_id)
+            .await?;
         let existing_tags = sqlite.tags().find_ids_by_project_id(project_id).await?;
         let existing_tasks = sqlite.tasks().find_ids_by_project_id(project_id).await?;
         let rule_repository =
@@ -139,10 +174,12 @@ impl Rebuilder<'_> {
         let db = sqlite.database_manager().read().await;
         let txn = db.begin().await?;
         if self
-            .queue
-            .count_pending_for_document_with_txn(&txn, &project_document_key(project_id))
+            .has_unapplied(
+                &txn,
+                &project_document_key(project_id),
+                &DocumentType::Project(*project_id),
+            )
             .await?
-            > 0
         {
             db.rollback(txn).await?;
             return Ok(Rebuild::Interrupted);
@@ -237,13 +274,10 @@ impl Rebuilder<'_> {
         for id in existing_tags.iter().filter(|id| !live_tags.contains(id)) {
             sqlite.tags().delete_with_txn(&txn, project_id, id).await?;
         }
-        for list in existing_lists
-            .iter()
-            .filter(|list| !live_lists.contains(&list.id))
-        {
+        for id in existing_lists.iter().filter(|id| !live_lists.contains(id)) {
             sqlite
                 .task_lists()
-                .delete_with_txn(&txn, project_id, &list.id)
+                .delete_with_txn(&txn, project_id, id)
                 .await?;
         }
         db.commit(txn).await?;
@@ -252,6 +286,7 @@ impl Rebuilder<'_> {
 
     /// プロフィールの文書の内容で、SQLite のその②を作り直す
     pub(crate) async fn profile(&self, user_id: &UserId) -> Result<Rebuild, RepositoryError> {
+        let _pass = self.processor.hold().await;
         let users =
             UserLocalAutomergeRepository::new_with_manager(Arc::clone(&self.documents)).await?;
         let Some(user) = users.get_user(&user_id.to_string()).await? else {
@@ -261,10 +296,12 @@ impl Rebuilder<'_> {
         let db = sqlite.database_manager().read().await;
         let txn = db.begin().await?;
         if self
-            .queue
-            .count_pending_for_document_with_txn(&txn, &profile_document_key(user_id))
+            .has_unapplied(
+                &txn,
+                &profile_document_key(user_id),
+                &DocumentType::Profile(*user_id),
+            )
             .await?
-            > 0
         {
             db.rollback(txn).await?;
             return Ok(Rebuild::Interrupted);
@@ -289,6 +326,7 @@ impl Rebuilder<'_> {
 
     /// 個人設定の文書の内容で、SQLite のその②のタグのピン留めを作り直す
     pub(crate) async fn preferences(&self, user_id: &UserId) -> Result<Rebuild, RepositoryError> {
+        let _pass = self.processor.hold().await;
         let bookmarks =
             TagBookmarkLocalAutomergeRepository::new_with_manager(Arc::clone(&self.documents))
                 .await?
@@ -299,10 +337,12 @@ impl Rebuilder<'_> {
         let db = sqlite.database_manager().read().await;
         let txn = db.begin().await?;
         if self
-            .queue
-            .count_pending_for_document_with_txn(&txn, &preferences_document_key(user_id))
+            .has_unapplied(
+                &txn,
+                &preferences_document_key(user_id),
+                &DocumentType::Preferences(*user_id),
+            )
             .await?
-            > 0
         {
             db.rollback(txn).await?;
             return Ok(Rebuild::Interrupted);

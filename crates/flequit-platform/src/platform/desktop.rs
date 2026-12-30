@@ -92,6 +92,7 @@ impl DesktopPlatform {
                 Capability::MultiWindow,
                 Capability::OsTrash,
                 Capability::ArbitraryFilePath,
+                Capability::FolderPicker,
                 Capability::LocalNotification,
                 Capability::FilePicker,
                 Capability::BackgroundSync,

@@ -18,6 +18,9 @@ pub enum Capability {
     OsTrash,
     /// Reading and writing arbitrary filesystem paths (as opposed to sandboxed handles).
     ArbitraryFilePath,
+    /// Picking a folder and keeping access to the files in it, by path or
+    /// through [`crate::Platform::folder_store`]. Used for sync folders.
+    FolderPicker,
     /// Local (non-push) notifications, used for reminders.
     LocalNotification,
     /// A file picker of any kind.

@@ -39,7 +39,7 @@ use flequit_model::types::task_types::TaskStatus as DomainStatus;
 use flequit_platform::runtime::Handle;
 use flequit_platform::{
     Capability, LifecycleEvent, LifecycleObserver, NotificationId, NotificationRequest,
-    PermissionState, Platform, PlatformError, SystemTheme,
+    PermissionState, Platform, PlatformError, ScheduledNotification, SystemTheme,
 };
 use flequit_query::tasks::{live_tasks, tag_names_of};
 use flequit_types::errors::service_error::ServiceError;
@@ -549,6 +549,7 @@ where
         ui.set_multi_window(caps.has(Capability::MultiWindow));
         ui.set_os_trash(caps.has(Capability::OsTrash));
         ui.set_arbitrary_file_path(caps.has(Capability::ArbitraryFilePath));
+        ui.set_folder_picker(caps.has(Capability::FolderPicker));
         ui.set_local_notification(caps.has(Capability::LocalNotification));
         ui.set_file_picker(caps.has(Capability::FilePicker));
         ui.set_background_sync(caps.has(Capability::BackgroundSync));
@@ -2896,7 +2897,7 @@ where
             if let Some(reminders) = reload_projects(&weak, &state, &repositories, timezone).await
                 && notification_permission == PermissionState::Granted
             {
-                schedule_reminders(platform.as_ref(), reminders).await;
+                replace_reminders(platform.as_ref(), reminders).await;
             }
         });
     }
@@ -2929,11 +2930,26 @@ where
                 if let Some(window) = self.weak.upgrade() {
                     window.global::<AppState>().set_undo_delete_visible(false);
                 }
-                self.runtime.spawn(deletion::flush(
-                    &self.state,
-                    &self.repositories,
-                    &self.platform,
-                ));
+                let flush = deletion::flush(&self.state, &self.repositories, &self.platform);
+                let repositories = Arc::clone(&self.repositories);
+                let platform = Arc::clone(&self.platform);
+                self.runtime.spawn(async move {
+                    flush.await;
+                    // The app may be gone when the next reminder is due, so the
+                    // OS gets the list as storage has it, synced changes included.
+                    match initialization_facades::load_all_project_trees(repositories.as_ref())
+                        .await
+                    {
+                        Ok(trees) => {
+                            let reminders = reminder_specs_from_trees(&trees);
+                            replace_reminders_if_granted(platform.as_ref(), reminders).await;
+                        }
+                        Err(error) => {
+                            let ui_error = UiError::from(error);
+                            tracing::warn!(%ui_error, "could not refresh the scheduled reminders");
+                        }
+                    }
+                });
             }
             LifecycleEvent::Resume => {
                 // The database may have been changed by a share extension, or
@@ -2942,9 +2958,15 @@ where
                 let weak = self.weak.clone();
                 let state = Arc::clone(&self.state);
                 let repositories = Arc::clone(&self.repositories);
+                let platform = Arc::clone(&self.platform);
                 let timezone = self.timezone;
                 self.runtime.spawn(async move {
-                    reload_projects(&weak, &state, &repositories, timezone).await;
+                    if let Some(reminders) =
+                        reload_projects(&weak, &state, &repositories, timezone).await
+                    {
+                        // Permission may have been granted while we were away.
+                        replace_reminders_if_granted(platform.as_ref(), reminders).await;
+                    }
                 });
             }
             LifecycleEvent::LowMemory => tracing::warn!("the os asked us to free memory"),
@@ -3037,15 +3059,16 @@ async fn schedule_reminder(
     scheduled_at: DateTime<Utc>,
 ) -> Result<NotificationId, PlatformError> {
     platform
-        .schedule_notification(
-            NotificationRequest {
-                title: "Flequit".to_string(),
-                body: task_title.to_string(),
-                payload: Some(task_id.to_string()),
-            },
-            scheduled_at,
-        )
+        .schedule_notification(reminder_request(task_id, task_title), scheduled_at)
         .await
+}
+
+fn reminder_request(task_id: &str, task_title: &str) -> NotificationRequest {
+    NotificationRequest {
+        title: "Flequit".to_string(),
+        body: task_title.to_string(),
+        payload: Some(task_id.to_string()),
+    }
 }
 
 async fn schedule_reminders(platform: &dyn Platform, reminders: Vec<ReminderSpec>) {
@@ -3057,6 +3080,37 @@ async fn schedule_reminders(platform: &dyn Platform, reminders: Vec<ReminderSpec
         if let Err(error) = schedule_reminder(platform, &task_id, &title, scheduled_at).await {
             tracing::warn!(%error, %task_id, "failed to restore scheduled reminder");
         }
+    }
+}
+
+/// Hands the OS the complete list of reminders, so that one whose task changed
+/// or went away no longer fires.
+///
+/// `reminders` must come from storage: a list read before the first load would
+/// withdraw everything.
+async fn replace_reminders(platform: &dyn Platform, reminders: Vec<ReminderSpec>) {
+    let now = Utc::now();
+    let notifications = reminders
+        .into_iter()
+        .filter(|(_, _, scheduled_at)| *scheduled_at > now)
+        .map(|(task_id, title, scheduled_at)| ScheduledNotification {
+            request: reminder_request(&task_id, &title),
+            scheduled_at,
+        })
+        .collect();
+    if let Err(error) = platform
+        .replace_scheduled_notifications(notifications)
+        .await
+    {
+        tracing::warn!(%error, "failed to refresh the scheduled reminders");
+    }
+}
+
+async fn replace_reminders_if_granted(platform: &dyn Platform, reminders: Vec<ReminderSpec>) {
+    match platform.notification_permission().await {
+        Ok(PermissionState::Granted) => replace_reminders(platform, reminders).await,
+        Ok(_) => {}
+        Err(error) => tracing::warn!(%error, "failed to read notification permission"),
     }
 }
 
@@ -4722,7 +4776,148 @@ fn update_project_row(window: &AppWindow, project_id: &str, edit: impl FnOnce(&m
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
+    use flequit_platform::{
+        AppPaths, Capabilities, FileFilter, FileHandle, FormFactor, PlatformResult,
+    };
+
     use super::*;
+
+    /// Remembers the notifications it was told to keep.
+    struct ReminderPlatform {
+        capabilities: Capabilities,
+        paths: AppPaths,
+        permission: PermissionState,
+        replaced: Mutex<Vec<Vec<ScheduledNotification>>>,
+    }
+
+    impl ReminderPlatform {
+        fn new(permission: PermissionState) -> Self {
+            Self {
+                capabilities: Capabilities::from_supported([Capability::LocalNotification]),
+                paths: AppPaths::rooted_at("unused".into()),
+                permission,
+                replaced: Mutex::default(),
+            }
+        }
+    }
+
+    fn unused<T>() -> PlatformResult<T> {
+        Err(PlatformError::Unsupported("in this test"))
+    }
+
+    #[async_trait::async_trait]
+    impl Platform for ReminderPlatform {
+        fn capabilities(&self) -> &Capabilities {
+            &self.capabilities
+        }
+
+        fn form_factor(&self) -> FormFactor {
+            FormFactor::Phone
+        }
+
+        fn paths(&self) -> &AppPaths {
+            &self.paths
+        }
+
+        async fn notification_permission(&self) -> PlatformResult<PermissionState> {
+            Ok(self.permission)
+        }
+
+        async fn request_notification_permission(&self) -> PlatformResult<PermissionState> {
+            Ok(self.permission)
+        }
+
+        async fn notify(&self, _: NotificationRequest) -> PlatformResult<NotificationId> {
+            unused()
+        }
+
+        async fn schedule_notification(
+            &self,
+            _: NotificationRequest,
+            _: DateTime<Utc>,
+        ) -> PlatformResult<NotificationId> {
+            unused()
+        }
+
+        async fn replace_scheduled_notifications(
+            &self,
+            notifications: Vec<ScheduledNotification>,
+        ) -> PlatformResult<()> {
+            self.replaced.lock().unwrap().push(notifications);
+            Ok(())
+        }
+
+        async fn cancel_notification(&self, _: &NotificationId) -> PlatformResult<()> {
+            unused()
+        }
+
+        async fn pick_file(&self, _: Option<FileFilter>) -> PlatformResult<Option<FileHandle>> {
+            unused()
+        }
+
+        async fn save_file(&self, _: &str) -> PlatformResult<Option<FileHandle>> {
+            unused()
+        }
+
+        async fn read_file(&self, _: &FileHandle) -> PlatformResult<Vec<u8>> {
+            unused()
+        }
+
+        async fn write_file(&self, _: &FileHandle, _: &[u8]) -> PlatformResult<()> {
+            unused()
+        }
+
+        fn open_url(&self, _: &str) -> PlatformResult<()> {
+            unused()
+        }
+
+        fn open_path(&self, _: &Path) -> PlatformResult<()> {
+            unused()
+        }
+
+        fn delete_permanently(&self, _: &Path) -> PlatformResult<()> {
+            unused()
+        }
+    }
+
+    #[tokio::test]
+    async fn the_os_gets_only_the_reminders_still_to_come() {
+        let platform = ReminderPlatform::new(PermissionState::Granted);
+        let later = Utc::now() + chrono::Duration::hours(1);
+        let earlier = Utc::now() - chrono::Duration::hours(1);
+
+        replace_reminders_if_granted(
+            &platform,
+            vec![
+                ("past".to_string(), "Past".to_string(), earlier),
+                ("next".to_string(), "Next".to_string(), later),
+            ],
+        )
+        .await;
+
+        let replaced = platform.replaced.lock().unwrap();
+        assert_eq!(replaced.len(), 1);
+        assert_eq!(replaced[0].len(), 1);
+        assert_eq!(replaced[0][0].request.payload.as_deref(), Some("next"));
+        assert_eq!(replaced[0][0].request.body, "Next");
+        assert_eq!(replaced[0][0].scheduled_at, later);
+    }
+
+    #[tokio::test]
+    async fn an_empty_list_still_withdraws_what_was_scheduled() {
+        let platform = ReminderPlatform::new(PermissionState::Granted);
+        replace_reminders_if_granted(&platform, Vec::new()).await;
+        assert_eq!(platform.replaced.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn reminders_are_left_alone_without_permission() {
+        let platform = ReminderPlatform::new(PermissionState::Denied);
+        replace_reminders_if_granted(&platform, Vec::new()).await;
+        assert!(platform.replaced.lock().unwrap().is_empty());
+    }
 
     #[test]
     fn edit_debouncer_keeps_first_snapshot_and_only_releases_latest_revision() {

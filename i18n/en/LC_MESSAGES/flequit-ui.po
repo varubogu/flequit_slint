@@ -1996,6 +1996,26 @@ msgid ""
 msgstr ""
 "Not queued because newer changes to the same data were already added: {0}"
 
+#: crates/flequit-ui/ui/views/settings/data-sync-settings.slint
+msgctxt "Settings"
+msgid "Changes that cannot be queued again can be fixed by adding what is saved on this device now to the sync history."
+msgstr "Changes that cannot be queued again can be fixed by adding what is saved on this device now to the sync history."
+
+#: crates/flequit-ui/ui/views/settings/data-sync-settings.slint
+msgctxt "Settings"
+msgid "Fix with saved data"
+msgstr "Fix with saved data"
+
+#: crates/flequit-ui/ui/views/settings/data-sync-settings.slint
+msgctxt "Settings"
+msgid "Fixed with saved data: {0}"
+msgstr "Fixed with saved data: {0}"
+
+#: crates/flequit-ui/ui/views/settings/data-sync-settings.slint
+msgctxt "Settings"
+msgid "Could not be fixed: {0}. Try again after the next sync."
+msgstr "Could not be fixed: {0}. Try again after the next sync."
+
 msgctxt "Settings"
 msgid "Changes that could not be added"
 msgstr "Changes that could not be added"
@@ -2555,6 +2575,11 @@ msgstr "Sync folder"
 msgctxt "Settings"
 msgid "Choose a folder that your cloud storage keeps in sync, such as Dropbox or OneDrive. Your other devices that use the same folder receive your projects. Changes are signed, and unverified ones are held back."
 msgstr "Choose a folder that your cloud storage keeps in sync, such as Dropbox or OneDrive. Your other devices that use the same folder receive your projects. Changes are signed, and unverified ones are held back."
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
+msgid "On phones and tablets, not every cloud storage app lets other apps use its folders. If you cannot choose yours, use an app that keeps a folder on this device in sync."
+msgstr "On phones and tablets, not every cloud storage app lets other apps use its folders. If you cannot choose yours, use an app that keeps a folder on this device in sync."
 
 #: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"

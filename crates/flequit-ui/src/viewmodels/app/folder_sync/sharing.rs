@@ -13,6 +13,7 @@ use flequit_core::facades::server_sharing_facades::{self as server_sharing, Serv
 use flequit_core::facades::server_sync_facades::ServerSyncError;
 use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_model::types::project_types::MemberRole;
+use flequit_platform::Platform;
 use slint::{ModelRc, SharedString, VecModel};
 
 use super::{Context, fail, post, server};
@@ -90,6 +91,7 @@ where
     R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
 {
     let repositories = context.repositories.as_ref();
+    let platform = context.platform.as_ref();
     let shared = shared_folders(context);
     let shared_ids: HashSet<ProjectId> = shared.iter().map(|s| s.project_id).collect();
     let on_server = server_sharing::shared_projects(repositories)
@@ -101,11 +103,29 @@ where
         let server = on_server
             .iter()
             .find(|project| project.project_id == folder.project_id);
-        items.push(read_row(repositories, &folder.project_id, Some(folder), server).await);
+        items.push(
+            read_row(
+                repositories,
+                platform,
+                &folder.project_id,
+                Some(folder),
+                server,
+            )
+            .await,
+        );
     }
     for project in &on_server {
         if !shared_ids.contains(&project.project_id) {
-            items.push(read_row(repositories, &project.project_id, None, Some(project)).await);
+            items.push(
+                read_row(
+                    repositories,
+                    platform,
+                    &project.project_id,
+                    None,
+                    Some(project),
+                )
+                .await,
+            );
         }
     }
     for (project_id, request) in server_requests {
@@ -190,6 +210,7 @@ fn request_item(request: sharing::MemberRequestView, on_server: bool) -> MemberR
 /// Everything but the requests made through the server.
 async fn read_row<R>(
     repositories: &R,
+    platform: &dyn Platform,
     project_id: &ProjectId,
     folder: Option<&SharedFolder>,
     server: Option<&ServerSharedProject>,
@@ -223,7 +244,7 @@ where
         requests: Vec::new(),
     };
     if let Some(folder) = folder {
-        row.folder = folder.folder.to_string_lossy().into_owned();
+        row.folder = platform.folder_name(&folder.folder);
         if is_owner {
             row.invite_code = sharing::invite_code(repositories, project_id)
                 .await

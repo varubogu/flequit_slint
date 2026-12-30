@@ -257,6 +257,25 @@ impl AutomergeChange {
         }
     }
 
+    /// 変更を書いた②。記録していない種類なら `None`
+    pub fn author(&self) -> Option<UserId> {
+        match self {
+            Self::Account(change) => change.author(),
+            Self::User(change) => change.author(),
+            Self::Project(change) => change.author(),
+            Self::TaskList(change) => change.author(),
+            Self::Task(change) => change.author(),
+            Self::SubTask(change) => change.author(),
+            Self::Tag(change) => change.author(),
+            Self::RecurrenceRule(change) => change.author(),
+            Self::TaskTag(change) | Self::SubTaskTag(change) => change.author(),
+            Self::TaskAssignment(change) | Self::SubTaskAssignment(change) => change.author(),
+            Self::TaskRecurrence(change) | Self::SubTaskRecurrence(change) => change.author(),
+            Self::TagBookmark(change) => Some(*change.user_id()),
+            Self::Trash(change) => Some(change.author()),
+        }
+    }
+
     /// ログと調査用の種類名（例: `task.save`）
     pub fn kind(&self) -> String {
         let (target, op) = match self {
@@ -282,6 +301,13 @@ impl AutomergeChange {
 }
 
 impl<T, Id> RootChange<T, Id> {
+    fn author(&self) -> Option<UserId> {
+        match self {
+            Self::Save { user_id, .. } => Some(*user_id),
+            Self::Delete { .. } => None,
+        }
+    }
+
     fn op(&self) -> &'static str {
         match self {
             Self::Save { .. } => "save",
@@ -291,6 +317,13 @@ impl<T, Id> RootChange<T, Id> {
 }
 
 impl<T, Id> ProjectChange<T, Id> {
+    fn author(&self) -> Option<UserId> {
+        match self {
+            Self::Save { user_id, .. } => Some(*user_id),
+            Self::Delete { .. } => None,
+        }
+    }
+
     pub fn project_id(&self) -> &ProjectId {
         match self {
             Self::Save { project_id, .. } | Self::Delete { project_id, .. } => project_id,
@@ -306,6 +339,13 @@ impl<T, Id> ProjectChange<T, Id> {
 }
 
 impl<P, C> RelationChange<P, C> {
+    fn author(&self) -> Option<UserId> {
+        match self {
+            Self::Add { user_id, .. } => Some(*user_id),
+            _ => None,
+        }
+    }
+
     pub fn project_id(&self) -> &ProjectId {
         match self {
             Self::Add { project_id, .. }
@@ -336,6 +376,19 @@ impl TagBookmarkChange {
 }
 
 impl TrashChange {
+    fn author(&self) -> UserId {
+        match self {
+            Self::DeleteProject { user_id, .. }
+            | Self::DeleteTaskList { user_id, .. }
+            | Self::DeleteTask { user_id, .. }
+            | Self::DeleteTag { user_id, .. }
+            | Self::RestoreProject { user_id, .. }
+            | Self::RestoreTaskList { user_id, .. }
+            | Self::RestoreTask { user_id, .. }
+            | Self::RestoreTag { user_id, .. } => *user_id,
+        }
+    }
+
     pub fn project_id(&self) -> &ProjectId {
         match self {
             Self::DeleteProject { project_id, .. }

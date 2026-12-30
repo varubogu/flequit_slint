@@ -88,6 +88,8 @@ export global SettingsState {
     in-out property <bool> sync-folder-interrupted: false;
     // A folder just picked, waiting for the user to choose how to use it.
     in-out property <string> folder-choice;
+    // What to call it. On mobile the folder itself is a reference nobody can read.
+    in-out property <string> folder-choice-name;
     // Users already in that folder, offered to join.
     in-out property <[FolderUserItem]> folder-candidates;
     // This device joined a user and waits for another device's approval.
@@ -177,4 +179,8 @@ export global SettingsState {
     in-out property <int> sync-requeued-count;
     // Rows left failed because a later change to the same document was already applied.
     in-out property <int> sync-superseded-count;
+    // Outcome of the last repair, counted in documents; `sync-has-repair-result` says whether to show it.
+    in-out property <bool> sync-has-repair-result: false;
+    in-out property <int> sync-repaired-count;
+    in-out property <int> sync-not-repaired-count;
 }

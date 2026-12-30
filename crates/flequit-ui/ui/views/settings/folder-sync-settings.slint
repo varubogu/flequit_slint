@@ -70,11 +70,15 @@ export component FolderSyncSection inherits VerticalLayout {
         text: @tr("Settings" => "Choose a folder that your cloud storage keeps in sync, such as Dropbox or OneDrive. Your other devices that use the same folder receive your projects. Changes are signed, and unverified ones are held back.");
     }
 
-    if !Capabilities.arbitrary-file-path || !Capabilities.credential-store: Note {
+    if Capabilities.folder-picker && !Capabilities.arbitrary-file-path: Note {
+        text: @tr("Settings" => "On phones and tablets, not every cloud storage app lets other apps use its folders. If you cannot choose yours, use an app that keeps a folder on this device in sync.");
+    }
+
+    if !Capabilities.folder-picker || !Capabilities.credential-store: Note {
         text: @tr("Settings" => "Sync folders are not available on this device yet.");
     }
 
-    if Capabilities.arbitrary-file-path && Capabilities.credential-store && SettingsState.sync-folder != "": VerticalLayout {
+    if Capabilities.folder-picker && Capabilities.credential-store && SettingsState.sync-folder != "": VerticalLayout {
         spacing: Theme.space-sm;
         Text {
             text: SettingsState.sync-folder;
@@ -105,7 +109,7 @@ export component FolderSyncSection inherits VerticalLayout {
         ManualProjects { }
     }
 
-    if Capabilities.arbitrary-file-path && Capabilities.credential-store && SettingsState.sync-folder == "" && SettingsState.folder-choice == "": HorizontalLayout {
+    if Capabilities.folder-picker && Capabilities.credential-store && SettingsState.sync-folder == "" && SettingsState.folder-choice == "": HorizontalLayout {
         alignment: start;
         DialogButton {
             label: @tr("Settings" => "Choose a sync folder");
@@ -117,7 +121,7 @@ export component FolderSyncSection inherits VerticalLayout {
 
     if SettingsState.folder-choice != "": Card {
         Text {
-            text: SettingsState.folder-choice;
+            text: SettingsState.folder-choice-name;
             color: Theme.text;
             font-size: Theme.font-size-base;
             wrap: word-wrap;

@@ -291,7 +291,7 @@ node scripts/test-web-browser.cjs
 
 ### Android
 
-Gradle が `FlequitActivity.java` のコンパイルと APK パッケージングを担い、
+Gradle が Java（`FlequitActivity` と予約通知）のコンパイルと APK パッケージングを担い、
 `preBuild` から `cargo-ndk` が `libflequit_app.so` を生成する。
 
 | 用途 | コマンド |
@@ -300,6 +300,7 @@ Gradle が `FlequitActivity.java` のコンパイルと APK パッケージン�
 | ツール導入 | `cargo install cargo-ndk` |
 | クロスコンパイル確認 | `cargo check --target aarch64-linux-android -p flequit-app --features android` |
 | APK 生成 | `cd mobile/android && ./gradlew assembleDebug` |
+| 予約通知とフォルダの読み書き（Java）のテスト | `cd mobile/android && ./gradlew testDebugUnitTest` |
 | インストール | `cd mobile/android && ./gradlew installDebug` |
 | ログ確認 | `adb logcat -s flequit` |
 

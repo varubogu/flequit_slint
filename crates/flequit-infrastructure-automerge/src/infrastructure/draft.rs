@@ -32,6 +32,7 @@ use crate::errors::automerge_error::AutomergeError;
 use crate::infrastructure::collection::{
     Collection, delete_entries, put_entries, read_collection, relation_key,
 };
+use crate::infrastructure::document::Document;
 use crate::infrastructure::json::reconcile::reconcile_prop;
 use crate::infrastructure::server_spaces::{SERVER_SPACES, ServerSpace};
 use crate::infrastructure::signing_roots::{SIGNING_ROOTS, SigningRoot, signing_roots_of};
@@ -47,13 +48,14 @@ use crate::infrastructure::task_projects::task_recurrence::TASK_RECURRENCES;
 use crate::infrastructure::task_projects::task_tag::TASK_TAGS;
 use crate::infrastructure::user_preferences::tag_bookmark::TAG_BOOKMARKS;
 use crate::infrastructure::users::user::USERS;
+use crate::signatures::ChangeHash as SignedHash;
 
 const UPDATED_BY: &str = "updated_by";
 
 /// 書いている途中の変更。`user` が書いたものになる
 pub struct Draft<'a> {
-    tx: Transaction<'a>,
-    user: UserId,
+    pub(super) tx: Transaction<'a>,
+    pub(super) user: UserId,
 }
 
 /// `base` の時点から枝分かれした変更を `doc` に足して返す。何も変わらなければ `None`
@@ -83,6 +85,21 @@ pub fn write_at(
     Ok(hash.and_then(|hash| doc.get_change_by_hash(&hash)))
 }
 
+impl Document {
+    /// [`write_at`] を、この文書に行う
+    pub fn write_at(
+        &self,
+        base: &[SignedHash],
+        user: UserId,
+        write: impl FnOnce(&mut Draft<'_>) -> Result<(), AutomergeError>,
+    ) -> Result<bool, AutomergeError> {
+        let base: Vec<ChangeHash> = base.iter().map(|hash| ChangeHash(*hash)).collect();
+        self.handle
+            .with_doc_mut(|doc| write_at(doc, &base, user, write))
+            .map(|change| change.is_some())
+    }
+}
+
 impl Draft<'_> {
     /// まだ何も無い文書に、`user` の所有するプロジェクトを作る
     pub fn create_project(&mut self, project: &Project) -> Result<(), AutomergeError> {
@@ -105,7 +122,7 @@ impl Draft<'_> {
         })
     }
 
-    fn write_project(&mut self, project: &Project) -> Result<(), AutomergeError> {
+    pub(super) fn write_project(&mut self, project: &Project) -> Result<(), AutomergeError> {
         for (key, value) in &project_fields(project)? {
             reconcile_prop(&mut self.tx, &ROOT, key, value)?;
         }
@@ -333,7 +350,7 @@ impl Draft<'_> {
     }
 
     /// 書いた人は、`entity` が何と言っていても `user` にする
-    fn put<T: DeserializeOwned>(
+    pub(super) fn put<T: DeserializeOwned>(
         &mut self,
         collection: &Collection<T>,
         key: String,
@@ -348,7 +365,7 @@ impl Draft<'_> {
         )
     }
 
-    fn remove<T: DeserializeOwned>(
+    pub(super) fn remove<T: DeserializeOwned>(
         &mut self,
         collection: &Collection<T>,
         key: String,

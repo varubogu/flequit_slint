@@ -198,13 +198,19 @@ typealias DocumentCallback = @convention(c) (
 private final class DocumentPickerDelegate: NSObject, UIDocumentPickerDelegate {
     private let callback: DocumentCallback
     private let context: UnsafeMutableRawPointer?
+    /// Makes the reference Rust remembers the selection by.
+    private let makeReference: (URL) -> String?
     private var reported = false
     /// Keeps `self` alive while UIKit holds only a weak delegate reference.
     private var retained: DocumentPickerDelegate?
 
-    init(callback: @escaping DocumentCallback, context: UnsafeMutableRawPointer?) {
+    init(
+        callback: @escaping DocumentCallback, context: UnsafeMutableRawPointer?,
+        makeReference: @escaping (URL) -> String?
+    ) {
         self.callback = callback
         self.context = context
+        self.makeReference = makeReference
         super.init()
         self.retained = self
     }
@@ -216,17 +222,7 @@ private final class DocumentPickerDelegate: NSObject, UIDocumentPickerDelegate {
             report(reference: nil, displayName: nil)
             return
         }
-        // A security-scoped bookmark is what survives a restart; the plain URL
-        // stops being readable as soon as the picker's grant lapses.
-        let reference: String
-        if let bookmark = try? url.bookmarkData(
-            options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil)
-        {
-            reference = bookmark.base64EncodedString()
-        } else {
-            NSLog("flequit: could not bookmark the selected document; using the raw url")
-            reference = url.absoluteString
-        }
+        let reference = makeReference(url)
         report(reference: reference, displayName: url.lastPathComponent)
     }
 
@@ -256,10 +252,23 @@ private final class DocumentPickerDelegate: NSObject, UIDocumentPickerDelegate {
     }
 }
 
+private func documentReference(_ url: URL) -> String? {
+    // A security-scoped bookmark is what survives a restart; the plain URL
+    // stops being readable as soon as the picker's grant lapses.
+    if let bookmark = try? url.bookmarkData(
+        options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil)
+    {
+        return bookmark.base64EncodedString()
+    }
+    NSLog("flequit: could not bookmark the selected document; using the raw url")
+    return url.absoluteString
+}
+
 private func presentPicker(
     _ makeController: @escaping () -> UIDocumentPickerViewController,
     _ callback: @escaping DocumentCallback,
-    _ context: UnsafeMutableRawPointer?
+    _ context: UnsafeMutableRawPointer?,
+    makeReference: @escaping (URL) -> String? = documentReference
 ) -> Int32 {
     onMainSync {
         guard let presenter = topViewController() else {
@@ -267,7 +276,8 @@ private func presentPicker(
             return bridgeFailed
         }
         let controller = makeController()
-        let delegate = DocumentPickerDelegate(callback: callback, context: context)
+        let delegate = DocumentPickerDelegate(
+            callback: callback, context: context, makeReference: makeReference)
         controller.delegate = delegate
         presenter.present(controller, animated: true)
         return bridgeOK
@@ -379,6 +389,266 @@ public func flequitIosWriteDocument(
 @_cdecl("flequit_ios_free")
 public func flequitIosFree(_ bytes: UnsafeMutablePointer<UInt8>?, _ length: Int) {
     bytes?.deallocate()
+}
+
+// MARK: - Picked folders
+//
+// Rust remembers a folder by a short id; the security-scoped bookmark behind it
+// lives in the user defaults, because iOS asks for a new one now and then.
+// Paths are relative to the picked folder and separated by "/".
+
+private let folderPrefix = "folder:"
+private let folderNotFound: Int32 = 2
+/// How long the app behind a folder may take before an access is given up. A
+/// file that is still only in the cloud is downloaded within this time.
+private let coordinationTimeout: TimeInterval = 30
+
+private func bookmarkKey(_ reference: String) -> String { "flequit.bookmark.\(reference)" }
+
+private func saveBookmark(_ url: URL, as reference: String) -> Bool {
+    do {
+        let bookmark = try url.bookmarkData(
+            options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil)
+        UserDefaults.standard.set(bookmark, forKey: bookmarkKey(reference))
+        return true
+    } catch {
+        NSLog("flequit: could not bookmark the selected folder: \(error)")
+        return false
+    }
+}
+
+private func folderReference(_ url: URL) -> String? {
+    let isScoped = url.startAccessingSecurityScopedResource()
+    defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
+    let reference = folderPrefix + UUID().uuidString
+    return saveBookmark(url, as: reference) ? reference : nil
+}
+
+/// Runs `body` with access to the folder. Fails when the user took the access
+/// away or the folder is gone.
+private func withFolder(
+    _ pointer: UnsafePointer<CChar>?, _ body: (URL) throws -> Int32
+) -> Int32 {
+    guard let reference = string(from: pointer),
+        let bookmark = UserDefaults.standard.data(forKey: bookmarkKey(reference))
+    else {
+        NSLog("flequit: unknown folder")
+        return bridgeFailed
+    }
+    do {
+        var isStale = false
+        let url = try URL(
+            resolvingBookmarkData: bookmark, options: [], relativeTo: nil,
+            bookmarkDataIsStale: &isStale)
+        guard url.startAccessingSecurityScopedResource() else {
+            NSLog("flequit: no access to the folder any more")
+            return bridgeFailed
+        }
+        defer { url.stopAccessingSecurityScopedResource() }
+        if isStale { _ = saveBookmark(url, as: reference) }
+        return try body(url)
+    } catch {
+        NSLog("flequit: folder access failed: \(error)")
+        return bridgeFailed
+    }
+}
+
+/// Runs `body` while a coordinator holds the file, and gives up after
+/// `coordinationTimeout`.
+private func coordinated<T>(
+    _ start: (NSFileCoordinator, NSErrorPointer, @escaping (URL) -> Void) -> Void,
+    _ body: @escaping (URL) throws -> T
+) throws -> T {
+    let coordinator = NSFileCoordinator()
+    let timeout = DispatchWorkItem { coordinator.cancel() }
+    DispatchQueue.global().asyncAfter(deadline: .now() + coordinationTimeout, execute: timeout)
+    defer { timeout.cancel() }
+
+    var coordinationError: NSError?
+    var result: Result<T, Error>?
+    start(coordinator, &coordinationError) { url in
+        result = Result { try body(url) }
+    }
+    if let coordinationError { throw coordinationError }
+    guard let result else { throw CocoaError(.userCancelled) }
+    return try result.get()
+}
+
+private func coordinatedRead<T>(_ url: URL, _ body: @escaping (URL) throws -> T) throws -> T {
+    try coordinated(
+        { coordinator, error, accessor in
+            coordinator.coordinate(
+                readingItemAt: url, options: [], error: error, byAccessor: accessor)
+        }, body)
+}
+
+private func coordinatedWrite(
+    _ url: URL, _ options: NSFileCoordinator.WritingOptions, _ body: @escaping (URL) throws -> Void
+) throws {
+    try coordinated(
+        { coordinator, error, accessor in
+            coordinator.coordinate(
+                writingItemAt: url, options: options, error: error, byAccessor: accessor)
+        }, body)
+}
+
+private func isMissing(_ error: Error) -> Bool {
+    let code = (error as? CocoaError)?.code
+    return code == .fileReadNoSuchFile || code == .fileNoSuchFile
+}
+
+/// Hands `data` to Rust, which copies it and then calls `flequit_ios_free`.
+private func handOut(
+    _ data: Data,
+    _ outBytes: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?,
+    _ outLength: UnsafeMutablePointer<Int>?
+) -> Int32 {
+    guard let outBytes, let outLength else { return bridgeFailed }
+    let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: max(data.count, 1))
+    data.copyBytes(to: buffer, count: data.count)
+    outBytes.pointee = buffer
+    outLength.pointee = data.count
+    return bridgeOK
+}
+
+private let listedKeys: [URLResourceKey] = [
+    .isDirectoryKey, .fileSizeKey, .contentModificationDateKey,
+]
+
+private func contents(of directory: URL) throws -> [URL] {
+    try coordinatedRead(directory) { url in
+        try FileManager.default.contentsOfDirectory(
+            at: url, includingPropertiesForKeys: listedKeys)
+    }
+}
+
+private func appendListing(of directory: URL, path: String, to listing: inout String) throws {
+    for item in try contents(of: directory) {
+        var name = item.lastPathComponent
+        // iCloud Drive shows a file it has not downloaded as ".name.icloud".
+        let isPlaceholder = name.hasPrefix(".") && name.hasSuffix(".icloud")
+        if isPlaceholder {
+            name = String(name.dropFirst().dropLast(".icloud".count))
+        }
+        if name.contains("\n") { continue }
+        let itemPath = path + "/" + name
+        let values = try? item.resourceValues(forKeys: Set(listedKeys))
+        if values?.isDirectory == true {
+            try appendListing(of: item, path: itemPath, to: &listing)
+            continue
+        }
+        // -1 stands for unknown. A placeholder has its own size, not the file's.
+        let size = isPlaceholder ? -1 : values?.fileSize ?? -1
+        var modified: Int64 = -1
+        if !isPlaceholder, let date = values?.contentModificationDate {
+            modified = Int64(date.timeIntervalSince1970 * 1000)
+        }
+        listing += "\(size)\t\(modified)\t\(itemPath)\n"
+    }
+}
+
+/// `startAt` is unused; it keeps the signature of the other pickers.
+@_cdecl("flequit_ios_pick_folder")
+public func flequitIosPickFolder(
+    _ startAt: UnsafePointer<CChar>?,
+    _ callback: @escaping DocumentCallback,
+    _ context: UnsafeMutableRawPointer?
+) -> Int32 {
+    presentPicker(
+        { UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false) },
+        callback, context, makeReference: folderReference)
+}
+
+@_cdecl("flequit_ios_folder_name")
+public func flequitIosFolderName(
+    _ folder: UnsafePointer<CChar>?,
+    _ outBytes: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?,
+    _ outLength: UnsafeMutablePointer<Int>?
+) -> Int32 {
+    withFolder(folder) { url in
+        handOut(Data(url.lastPathComponent.utf8), outBytes, outLength)
+    }
+}
+
+/// One "size \t modified \t path" line for every file below `path`.
+@_cdecl("flequit_ios_list_folder")
+public func flequitIosListFolder(
+    _ folder: UnsafePointer<CChar>?,
+    _ path: UnsafePointer<CChar>?,
+    _ outBytes: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?,
+    _ outLength: UnsafeMutablePointer<Int>?
+) -> Int32 {
+    guard let path = string(from: path) else { return bridgeFailed }
+    return withFolder(folder) { url in
+        // The picked folder itself has to answer, or everything in it would
+        // look deleted.
+        var directory = url
+        for part in path.split(separator: "/") {
+            let next = try contents(of: directory).first { $0.lastPathComponent == part }
+            guard let next else { return handOut(Data(), outBytes, outLength) }
+            directory = next
+        }
+        var listing = ""
+        try appendListing(of: directory, path: path, to: &listing)
+        return handOut(Data(listing.utf8), outBytes, outLength)
+    }
+}
+
+@_cdecl("flequit_ios_read_folder_file")
+public func flequitIosReadFolderFile(
+    _ folder: UnsafePointer<CChar>?,
+    _ path: UnsafePointer<CChar>?,
+    _ outBytes: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?,
+    _ outLength: UnsafeMutablePointer<Int>?
+) -> Int32 {
+    guard let path = string(from: path) else { return bridgeFailed }
+    return withFolder(folder) { url in
+        do {
+            let data = try coordinatedRead(url.appendingPathComponent(path)) {
+                try Data(contentsOf: $0)
+            }
+            return handOut(data, outBytes, outLength)
+        } catch where isMissing(error) {
+            return folderNotFound
+        }
+    }
+}
+
+@_cdecl("flequit_ios_write_folder_file")
+public func flequitIosWriteFolderFile(
+    _ folder: UnsafePointer<CChar>?,
+    _ path: UnsafePointer<CChar>?,
+    _ bytes: UnsafePointer<UInt8>?,
+    _ length: Int
+) -> Int32 {
+    guard let path = string(from: path), let bytes else { return bridgeFailed }
+    let data = Data(bytes: bytes, count: length)
+    return withFolder(folder) { url in
+        let file = url.appendingPathComponent(path)
+        try coordinatedWrite(file, .forReplacing) { target in
+            try FileManager.default.createDirectory(
+                at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: target, options: .atomic)
+        }
+        return bridgeOK
+    }
+}
+
+@_cdecl("flequit_ios_remove_folder_file")
+public func flequitIosRemoveFolderFile(
+    _ folder: UnsafePointer<CChar>?, _ path: UnsafePointer<CChar>?
+) -> Int32 {
+    guard let path = string(from: path) else { return bridgeFailed }
+    return withFolder(folder) { url in
+        do {
+            try coordinatedWrite(url.appendingPathComponent(path), .forDeleting) {
+                try FileManager.default.removeItem(at: $0)
+            }
+        } catch where isMissing(error) {
+            // Removing a missing file succeeds.
+        }
+        return bridgeOK
+    }
 }
 
 // MARK: - Lifecycle
