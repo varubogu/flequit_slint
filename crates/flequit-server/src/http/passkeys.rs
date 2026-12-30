@@ -231,7 +231,7 @@ pub async fn log_in(
         }
         app.store.note_passkey_use(passkey.id, counter).await?;
         destination
-            .arrive_with(&app, passkey.account, Some(passkey.id))
+            .arrive_with(&app, text, passkey.account, Some(passkey.id))
             .await
     }
     .await;

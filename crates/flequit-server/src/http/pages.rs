@@ -186,14 +186,20 @@ impl Destination {
     }
 
     /// ログインし終えた人を送り出す
-    pub async fn arrive(&self, app: &Shared, account: Uuid) -> Result<Response, StoreError> {
-        self.arrive_with(app, account, None).await
+    pub async fn arrive(
+        &self,
+        app: &Shared,
+        text: &Text,
+        account: Uuid,
+    ) -> Result<Response, StoreError> {
+        self.arrive_with(app, text, account, None).await
     }
 
     /// `passkey` でログインし終えた人を送り出す
     pub async fn arrive_with(
         &self,
         app: &Shared,
+        text: &Text,
         account: Uuid,
         passkey: Option<Uuid>,
     ) -> Result<Response, StoreError> {
@@ -205,7 +211,7 @@ impl Destination {
                     .ok_or_else(|| StoreError::Corrupt("a login leads nowhere".into()))?;
                 let grant = authorization.grant(app, account, passkey);
                 let code = app.store.create_authorization_code(&grant).await?;
-                Ok(return_to_app(redirect, &code, &authorization.state))
+                Ok(return_to_app(text, redirect, &code, &authorization.state))
             }
             Self::Account => account::open(app, account).await,
         }
@@ -266,7 +272,7 @@ pub async fn login(
             .filter(|_| is_right)
             .ok_or(StoreError::BadCredentials)?;
         app.store.clear_attempts(&email).await?;
-        destination.arrive(&app, account.id).await
+        destination.arrive(&app, text, account.id).await
     }
     .await;
     match outcome {
@@ -341,7 +347,7 @@ pub async fn register(
     }
     .await;
     match outcome {
-        Ok(code) => return_to_app(redirect, &code, &fields.authorization.state),
+        Ok(code) => return_to_app(text, redirect, &code, &fields.authorization.state),
         Err(error) => register_page(
             text,
             &app,
@@ -419,12 +425,30 @@ pub fn accept<T>(
     form.ok().filter(|_| is_ours).map(|Form(fields)| fields)
 }
 
-fn return_to_app(mut redirect: Url, code: &str, state: &str) -> Response {
+/// コードを持ってアプリへ戻す
+///
+/// モバイルのアプリは、直前に人の操作が無いと開かないブラウザがある（外部の IdP から戻ったとき等）。画面に
+/// ボタンも出し、自動で戻れなくても進めるようにする。
+fn return_to_app(text: &Text, mut redirect: Url, code: &str, state: &str) -> Response {
+    let is_mobile = redirect.as_str() == APP_REDIRECT;
     redirect
         .query_pairs_mut()
         .append_pair("code", code)
         .append_pair("state", state);
-    Redirect::to(redirect.as_str()).into_response()
+    if !is_mobile {
+        return Redirect::to(redirect.as_str()).into_response();
+    }
+    let link = format!(
+        r#"<p>{}</p><p><a class="button" href="{}">{}</a></p>"#,
+        text.logged_in,
+        escape(redirect.as_str()),
+        text.return_to_app
+    );
+    let mut response = page(StatusCode::OK, text, text.login, &link);
+    if let Ok(refresh) = HeaderValue::from_str(&format!("0; url={redirect}")) {
+        response.headers_mut().insert(header::REFRESH, refresh);
+    }
+    response
 }
 
 /// 画面に出す失敗。状態と、文
@@ -598,6 +622,7 @@ label{display:block;margin-top:1rem}\
 input{display:block;box-sizing:border-box;width:100%;font:inherit;padding:.5rem;margin-top:.25rem}\
 input[type=checkbox]{display:inline;width:auto;margin:0 .5rem 0 0}\
 button{font:inherit;width:100%;padding:.6rem;margin-top:1.5rem}\
+.button{display:block;padding:.6rem;text-align:center;border:1px solid;border-radius:4px}\
 .or{text-align:center;margin:1.5rem 0 0}\
 ul{list-style:none;padding:0}\
 li{display:flex;gap:1rem;align-items:center;justify-content:space-between;margin-top:.5rem;overflow-wrap:anywhere}\

@@ -117,14 +117,16 @@ client_secret_file = "secret"
 
 const test = async (browser, server, appPort) => {
   const appCallback = `http://127.0.0.1:${appPort}/callback`;
-  const loginPage = `${server}/v1/auth/authorize?${new URLSearchParams({
-    redirect_uri: appCallback,
-    state: "state",
-    code_challenge: crypto.createHash("sha256").update("v").digest("base64url"),
-    code_challenge_method: "S256",
-    device_id: crypto.randomUUID(),
-    device_name: "Browser test",
-  })}`;
+  const loginPageFor = (redirect) =>
+    `${server}/v1/auth/authorize?${new URLSearchParams({
+      redirect_uri: redirect,
+      state: "state",
+      code_challenge: crypto.createHash("sha256").update("v").digest("base64url"),
+      code_challenge_method: "S256",
+      device_id: crypto.randomUUID(),
+      device_name: "Browser test",
+    })}`;
+  const loginPage = loginPageFor(appCallback);
   const open = async (options = {}) => {
     const context = await browser.newContext({
       viewport: { width: 420, height: 900 },
@@ -252,6 +254,22 @@ const test = async (browser, server, appPort) => {
   await other.getByRole("button").click();
   await arrives(other);
 
+  console.log("a phone goes back to the app by itself, or with a button");
+  const phone = await open({ locale: "ja-JP" });
+  const navigations = [];
+  const watcher = await phone.context().newCDPSession(phone);
+  await watcher.send("Page.enable");
+  watcher.on("Page.frameRequestedNavigation", ({ url }) => navigations.push(url));
+  await phone.goto(loginPageFor("com.varubogu.flequit:/callback"));
+  await button(phone, "Example Corp でログイン").click();
+  const back = phone.getByRole("link", { name: "Flequit に戻る" });
+  await back.waitFor();
+  await shoot(phone, "phone-ja");
+  const address = await back.getAttribute("href");
+  assert.match(address, /^com\.varubogu\.flequit:\/callback\?code=[^&]+&state=state$/);
+  await phone.waitForTimeout(500);
+  assert.ok(navigations.includes(address), `opens the app by itself: ${navigations}`);
+
   console.log("without scripts the other ways still work");
   const plain = await open({ javaScriptEnabled: false });
   await plain.goto(loginPage);
@@ -259,7 +277,7 @@ const test = async (browser, server, appPort) => {
   await button(plain, "Continue with Example Corp").click();
   await arrives(plain);
 
-  for (const each of [page, other, plain]) assert.deepEqual(each.problems, []);
+  for (const each of [page, other, phone, plain]) assert.deepEqual(each.problems, []);
 };
 
 const main = async () => {
