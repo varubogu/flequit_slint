@@ -4,14 +4,15 @@
 //! on (`failed`) are listed here with their last error, and can be put back.
 //! Whether a change may be put back is decided below the facade: one that a
 //! later, already-applied change would be overwritten by is left alone and
-//! counted separately.
+//! counted separately. Those are fixed by matching the sync history to the data
+//! saved on this device instead.
 
 use std::sync::Arc;
 
 use flequit_core::InfrastructureRepositoriesTrait;
 use flequit_core::facades::sync_diagnostics_facades;
 use flequit_core::ports::infrastructure_repositories::{
-    FailedSyncChange, SyncQueueSummary, SyncRequeueReport,
+    FailedSyncChange, SyncQueueSummary, SyncRepairReport, SyncRequeueReport,
 };
 use flequit_platform::runtime::Handle;
 use flequit_types::errors::service_error::ServiceError;
@@ -28,6 +29,12 @@ const FAILED_PAGE: u64 = 50;
 /// Upper bound for "Retry all". The queue keeps failed rows until requeued, so
 /// this only guards against a runaway table.
 const REQUEUE_ALL_LIMIT: u64 = 10_000;
+
+/// What the last button press did, shown under the buttons.
+enum Outcome {
+    Requeued(SyncRequeueReport),
+    Repaired(SyncRepairReport),
+}
 
 /// What the section shows, read off the UI thread.
 struct SyncStatus {
@@ -93,6 +100,20 @@ pub(super) fn bind<R>(
             });
         });
     }
+
+    {
+        let weak = window.as_weak();
+        let repositories = Arc::clone(repositories);
+        let runtime = runtime.clone();
+        actions.on_repair_failed_sync_changes(move || {
+            start_loading(&weak);
+            let weak = weak.clone();
+            let repositories = Arc::clone(&repositories);
+            runtime.spawn(async move {
+                repair(&weak, repositories.as_ref(), timezone).await;
+            });
+        });
+    }
 }
 
 /// Requeues `id`, or every failed change when `None`, then re-reads the queue.
@@ -115,7 +136,7 @@ async fn requeue<R>(
         Err(error) => Err(error),
     };
     let report = match report {
-        Ok(report) => Some(report),
+        Ok(report) => Some(Outcome::Requeued(report)),
         Err(error) => {
             tracing::warn!(%error, "failed to requeue failed Automerge sync changes");
             report_error(weak, "storage.failed");
@@ -124,6 +145,23 @@ async fn requeue<R>(
     };
     let status = read_status(repositories).await;
     publish_status(weak, status, report, timezone);
+}
+
+/// Matches the sync history to the saved data where changes failed, then re-reads the queue.
+async fn repair<R>(weak: &Weak<AppWindow>, repositories: &R, timezone: DisplayTimezone)
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    let outcome = match sync_diagnostics_facades::repair_failed_sync_changes(repositories).await {
+        Ok(report) => Some(Outcome::Repaired(report)),
+        Err(error) => {
+            tracing::warn!(%error, "failed to repair failed Automerge sync changes");
+            report_error(weak, "storage.failed");
+            None
+        }
+    };
+    let status = read_status(repositories).await;
+    publish_status(weak, status, outcome, timezone);
 }
 
 async fn read_status<R>(repositories: &R) -> Result<SyncStatus, ServiceError>
@@ -149,7 +187,7 @@ fn start_loading(weak: &Weak<AppWindow>) {
 fn publish_status(
     weak: &Weak<AppWindow>,
     status: Result<SyncStatus, ServiceError>,
-    report: Option<SyncRequeueReport>,
+    outcome: Option<Outcome>,
     timezone: DisplayTimezone,
 ) {
     let status = status.map_err(|error| {
@@ -159,10 +197,19 @@ fn publish_status(
         let display = display_settings(&window, timezone);
         let settings = window.global::<SettingsState>();
         settings.set_sync_loading(false);
-        if let Some(report) = report {
-            settings.set_sync_has_requeue_result(true);
-            settings.set_sync_requeued_count(count(report.requeued.len()));
-            settings.set_sync_superseded_count(count(report.superseded.len()));
+        if let Some(outcome) = outcome {
+            settings.set_sync_has_requeue_result(matches!(outcome, Outcome::Requeued(_)));
+            settings.set_sync_has_repair_result(matches!(outcome, Outcome::Repaired(_)));
+            match outcome {
+                Outcome::Requeued(report) => {
+                    settings.set_sync_requeued_count(count(report.requeued.len()));
+                    settings.set_sync_superseded_count(count(report.superseded.len()));
+                }
+                Outcome::Repaired(report) => {
+                    settings.set_sync_repaired_count(count(report.repaired.len()));
+                    settings.set_sync_not_repaired_count(count(report.not_repaired.len()));
+                }
+            }
         }
         let Ok(status) = status else {
             settings.set_sync_load_failed(true);

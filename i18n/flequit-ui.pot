@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-12-28 16:26+0000\n"
+"POT-Creation-Date: 2026-12-30 02:01+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1673,6 +1673,28 @@ msgstr ""
 msgctxt "Settings"
 msgid ""
 "Not queued because newer changes to the same data were already added: {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/data-sync-settings.slint
+msgctxt "Settings"
+msgid ""
+"Changes that cannot be queued again can be fixed by adding what is saved on "
+"this device now to the sync history."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/data-sync-settings.slint
+msgctxt "Settings"
+msgid "Fix with saved data"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/data-sync-settings.slint
+msgctxt "Settings"
+msgid "Fixed with saved data: {0}"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/data-sync-settings.slint
+msgctxt "Settings"
+msgid "Could not be fixed: {0}. Try again after the next sync."
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/data-sync-settings.slint

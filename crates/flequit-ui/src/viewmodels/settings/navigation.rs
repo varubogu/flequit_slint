@@ -22,6 +22,7 @@ pub(super) fn bind(window: &AppWindow) {
             settings.set_show_account(true);
             settings.set_show_data_sync(true);
             settings.set_sync_has_requeue_result(false);
+            settings.set_sync_has_repair_result(false);
         }
     });
 

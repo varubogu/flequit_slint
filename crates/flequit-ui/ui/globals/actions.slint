@@ -254,6 +254,8 @@ export global Actions {
     // Puts failed sync changes back in the queue, keeping the apply order intact.
     callback requeue-failed-sync-change(string /* queue row id */);
     callback requeue-all-failed-sync-changes();
+    // Matches the sync history to what is saved on this device, wherever changes failed.
+    callback repair-failed-sync-changes();
     // Switches the UI language and persists the choice.
     callback update-language(string /* locale tag */);
     callback update-week-start(string /* week_start */);
