@@ -303,6 +303,8 @@ Gradle が Java（`FlequitActivity` と予約通知）のコンパイルと APK 
 | 予約通知とフォルダの読み書き（Java）のテスト | `cd mobile/android && ./gradlew testDebugUnitTest` |
 | インストール | `cd mobile/android && ./gradlew installDebug` |
 | ログ確認 | `adb logcat -s flequit` |
+| 手元のサーバにつなぐ | `adb reverse tcp:8080 tcp:8080` の後、アプリで `http://127.0.0.1:8080` を入れる |
+| ログインから戻る動きだけを試す | `adb shell am start -a android.intent.action.VIEW -d "com.varubogu.flequit:/callback?code=x"`（読み飛ばされ、ログに出る） |
 
 > `--features android` は Android ターゲット指定と併用でしか通らない。
 > `slint::android` 自体が `target_os = "android"` で閉じているため。
