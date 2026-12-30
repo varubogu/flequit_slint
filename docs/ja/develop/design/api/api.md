@@ -33,7 +33,7 @@ Flequit の同期サーバ（認証、②の結び付け、端末の承認、置
 | エンドポイント | 説明 | 主リクエスト | 主レスポンス |
 | --- | --- | --- | --- |
 | `GET /v1/auth/methods` | 使えるログイン方法 | - | `password`（bool）, `passkey`（bool）, `providers[]`（設定した IdP の名前） |
-| `GET /v1/auth/authorize` | ログイン画面（ブラウザで開く） | `redirect_uri`, `state`, `code_challenge`, `code_challenge_method=S256`, `device_id`（サーバとのつながりごとの ID）, `device_name` | `redirect_uri?code=…&state=…` へリダイレクト |
+| `GET /v1/auth/authorize` | ログイン画面（ブラウザで開く） | `redirect_uri`, `state`, `code_challenge`, `code_challenge_method=S256`, `device_id`（サーバとのつながりごとの ID）, `device_name` | `redirect_uri?code=…&state=…` へリダイレクト。モバイルの戻り先（`com.varubogu.flequit:/callback`）へは、そこへ戻るボタンのある画面 |
 | `GET /v1/auth/register` | アカウントを作る画面（ログイン画面から移る） | `authorize` と同じ | 同上 |
 | `GET /v1/auth/reset-password` | パスワードの再設定の画面（管理者が URL を出す） | `token` | - |
 | `POST /v1/auth/external/{IdP の名前}` | IdP でのログインを始める（ログイン画面のボタン） | `authorize` と同じ値、または `destination=account` | IdP へリダイレクト |

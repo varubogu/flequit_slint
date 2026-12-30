@@ -6,7 +6,7 @@
 
 - 決定日: 2026-12-19
 - 状態: ①②の登録と署名は実装済み。サーバのログイン（メールアドレス + パスワード、外部の IdP、パスキー）は
-  デスクトップのアプリから使える。モバイルと Web からのログインは未実装（GitHub Issue #49）。サーバでの同期の設計は
+  デスクトップとモバイルのアプリ、Web から使える（モバイルは実機では未確認）。サーバでの同期の設計は
   [`server-sync.md`](./server-sync.md)（2026-12-25）
 
 ## 方針
@@ -88,15 +88,22 @@
 | 実行環境 | リダイレクト先 | 備考 |
 | --- | --- | --- |
 | Desktop | `http://127.0.0.1:{空いているポート}/callback` | アプリがループバックで一時的に待ち受け、コードを受けたら閉じる |
-| Android | App Links（`https://` の検証済みリンク） | 検証できないセルフホストのサーバではカスタムスキーム `com.varubogu.flequit:/callback` |
-| iOS | ASWebAuthenticationSession + ユニバーサルリンク | 同上。カスタムスキームを予備にする |
+| Android | カスタムスキーム `com.varubogu.flequit:/callback` | 既定のブラウザで開き、`FlequitActivity` の `onNewIntent` で受け取る |
+| iOS | 同じカスタムスキーム | ASWebAuthenticationSession がアプリの中に画面を出し、戻り先も自分で受け取る |
 | Web | 同じタブへのリダイレクト | 下記 |
 
-- ブラウザを開くのは `flequit-platform` の `open_url`。ループバックの待ち受けとモバイルのリンク受け取りも
-  `flequit-platform` に置き、core と UI は「認可コードが届いた」というイベントだけを受ける
-- サーバは上の表の戻り先だけを受け付ける。ループバックは IP アドレスの `/callback` に限り、ポートは問わない。
-  App Links とユニバーサルリンクは、モバイルを作るときに足す
-- `state` と PKCE の `code_verifier` はメモリにだけ持ち、1 回の試行で捨てる
+- App Links とユニバーサルリンクは使わない。どちらもサーバのホスト名をアプリのビルド時に決める必要があり、だれでも
+  自分のサーバを立てられる形と合わない。決まったホスト名の公式サーバを始めるなら、そのときに足す
+- カスタムスキームは、Android ではほかのアプリも名乗れる。コードを横取りされても `code_verifier` が無ければトークンに
+  換えられず、偽のアドレスを渡されても `state` が合わなければ読み飛ばして待ち続ける
+- 待ち受けは `flequit-infrastructure-remote`、ブラウザを開くことと、カスタムスキームの受け取りは `flequit-platform`
+  （`login_redirect` / `open_login`）に置く。戻ったアドレスが自分のログインのものかは `flequit-infrastructure-remote` が
+  確かめる
+- サーバは上の表の戻り先だけを受け付ける。ループバックは IP アドレスの `/callback` に限り、ポートは問わない
+- カスタムスキームへはリダイレクトせず、「Flequit に戻る」のボタンのある画面を挟み、そこから自動でも戻す。直前に人の操作が
+  無いとアプリを開かないブラウザがあり（外部の IdP から戻ったとき等）、リダイレクトだけでは止まってしまうため
+- `state` と PKCE の `code_verifier` はメモリにだけ持ち、1 回の試行で捨てる。Android がログインの間にアプリを終了させたら、
+  戻った後にログインをやり直す
 
 ### トークン
 
@@ -252,7 +259,7 @@
 | --- | --- | --- | --- | --- |
 | 資格情報ストア（`Capability::CredentialStore`。デスクトップは実装済み、Android / iOS はビルドの確認のみ） | Windows 資格情報マネージャー / macOS キーチェーン / Linux Secret Service | Android Keystore で包んだ値 | キーチェーン | なし（クッキー） |
 | OS 認証（`Capability::OsAuthentication`。未実装） | Windows Hello / Touch ID。Linux は無し | BiometricPrompt | LocalAuthentication | なし |
-| 認可コードの受け取り（`Capability::BrowserLogin`。デスクトップだけ実装済み。待ち受けは `flequit-infrastructure-remote`） | ループバックの待ち受け | App Links / カスタムスキーム | ASWebAuthenticationSession | 同じタブのリダイレクト |
+| 認可コードの受け取り（`Capability::BrowserLogin`。Android / iOS は実機では未確認） | ループバックの待ち受け（`flequit-infrastructure-remote`） | カスタムスキーム | ASWebAuthenticationSession | 同じタブのリダイレクト |
 
 ## 決めていないこと
 

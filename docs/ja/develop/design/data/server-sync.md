@@ -23,7 +23,7 @@ API の一覧は [`../api/api.md`](../api/api.md) を参照。
 | クレート | 内容 | 依存 |
 | --- | --- | --- |
 | `flequit-sync` | 端末とサーバの共通部分。API の型、荷、アクセスの一覧、封（暗号化）の形 | `flequit-types`・`flequit-model`・`flequit-infrastructure-automerge`（署名） |
-| `flequit-infrastructure-remote` | 端末側の HTTP クライアントと、ブラウザでのログイン（ループバックでの受け取り） | `flequit-sync`・`flequit-web-api`（ブラウザの承認の型） |
+| `flequit-infrastructure-remote` | 端末側の HTTP クライアントと、ブラウザでのログイン（ループバックでの受け取りと、戻ったアドレスの確認） | `flequit-sync`・`flequit-web-api`（ブラウザの承認の型） |
 | `flequit-server` | サーバの実行ファイル `flequit-server` | `flequit-sync`・`flequit-infrastructure-automerge` |
 
 - 2 台の同期と 3 人の共有の自動テストは `flequit-sync-tests`（公開しない）に置く。アプリ側とサーバの両方に依存するテストは、
@@ -327,7 +327,6 @@ API の一覧は [`../api/api.md`](../api/api.md) を参照。
 - 端末が信頼するのは公開の認証局の証明書だけ。自分で作った認証局の証明書を使うサーバへはつながらない
 - 起点が分からないメンバーは一覧に入れられず、サーバでは読めない（同期フォルダより前に作った古いメンバーの記録）
 - サーバにだけある鍵の項目は同期の終わりに手元へ保存する。その鍵で署名された変更は次の同期で取り込まれる
-- アプリからのログインはデスクトップだけ（`Capability::BrowserLogin`）
 
 ## 決めていないこと
 
