@@ -19,6 +19,7 @@ chmod -R a+rX "$dir"
 cat >"$dir/override.yaml" <<EOF
 services:
   server:
+    image: flequit-server
     ports: ["127.0.0.1::8080"]
     volumes: ["$dir/config:/etc/flequit:ro"]
 EOF

@@ -1,10 +1,14 @@
 name: Container
 
 # The image of the sync server. It takes long to build, because it compiles the
-# web page too, so only changes to how it is built start this. It is not
-# published anywhere.
+# web page too, so only changes to how it is built and version tags start this.
+#
+# Only pushing a tag such as v0.1.0 publishes it, to ghcr.io. Pull requests,
+# merges and starting this by hand build and test it, and publish nothing.
 on:
   workflow_dispatch:
+  push:
+    tags: ["v*"]
   pull_request:
     paths:
       - deploy/server/**
@@ -12,11 +16,44 @@ on:
       - scripts/test-server-container.sh
       - .github/workflows/container.yml
 
+env:
+  IMAGE: ghcr.io/varubogu/flequit-server
+
 jobs:
   server:
     name: Sync server
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v7
-      - run: docker build -f deploy/server/Dockerfile -t flequit-server .
+      # Before the long build: a wrong tag would publish a wrong version.
+      - name: Compare the tag with the version in Cargo.toml
+        if: github.event_name == 'push'
+        run: |
+          version="$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' Cargo.toml)"
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but Cargo.toml says $version"
+            exit 1
+          fi
+      - run: |
+          docker build -f deploy/server/Dockerfile -t flequit-server \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" .
       - run: ./scripts/test-server-container.sh
+      # The very image that was tested. A pre-release (v0.2.0-beta.1) does not
+      # become `latest`.
+      - name: Publish
+        if: github.event_name == 'push'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          tags=("$version")
+          if [[ "$version" != *-* ]]; then tags+=(latest); fi
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
+          for tag in "${tags[@]}"; do
+            docker tag flequit-server "$IMAGE:$tag"
+            docker push "$IMAGE:$tag"
+          done
