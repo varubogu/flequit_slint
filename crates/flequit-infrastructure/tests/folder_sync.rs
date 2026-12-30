@@ -212,6 +212,24 @@ async fn two_devices_sync_a_project_both_ways_after_approval() -> TestResult {
 }
 
 #[tokio::test]
+async fn projects_from_before_joining_are_still_written_as_their_own_user() -> TestResult {
+    let (a, b, _folder, joined) = paired("own_users").await?;
+    let own = account_facades::load_own_users(&b.repositories)
+        .await?
+        .expect("registered users");
+    assert_eq!(own.default_user(), joined);
+    let [_, before] = own.registered() else {
+        panic!("B keeps the user it had before joining");
+    };
+
+    let old = b.project_owned_by(*before).await?.expect("B's own project");
+    let shared = a.project_owned_by(joined).await?.expect("A's project");
+    assert_eq!(own.in_project(&old.id), *before);
+    assert_eq!(own.in_project(&shared.id), joined);
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_device_that_is_not_approved_has_its_changes_held_back() -> TestResult {
     let (a_dir, b_dir, folder) = dirs("unapproved")?;
     let a = device(&a_dir).await?;

@@ -197,7 +197,7 @@ fn plan_toggle(
             timezone,
             now,
             next_sibling_index(project, habit),
-            state.current_user?,
+            state.user_in(&project.id)?,
         )?)),
     };
     Some((days.mark(day), step))
@@ -392,6 +392,7 @@ fn show_mark(window: &AppWindow, task_id: &str, day: NaiveDate, done: bool) {
 #[cfg(test)]
 mod tests {
     use chrono::TimeZone;
+    use flequit_core::services::own_user_service::OwnUsers;
     use flequit_model::models::task_projects::recurrence_rule::RecurrenceRule;
     use flequit_model::types::datetime_calendar_types::RecurrenceUnit;
     use flequit_model::types::id_types::{RecurrenceRuleId, UserId};
@@ -459,7 +460,7 @@ mod tests {
         let tasks = vec![done(15), done(16), run.clone(), rent];
         SharedState {
             trees: vec![project_named("Work", vec![list_named("Inbox", tasks)])],
-            current_user: Some(UserId::new()),
+            own_users: Some(OwnUsers::single(UserId::new())),
             ..SharedState::default()
         }
     }

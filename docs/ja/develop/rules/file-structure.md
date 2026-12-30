@@ -103,10 +103,13 @@
 │   ├── android/                     # Gradle + cargo-ndk
 │   └── ios/                         # XcodeGen 設定・Info.plist
 ├── web/                             # wasm の配信ディレクトリ（index.html + pkg/）
+├── deploy/
+│   └── server/                      # 同期サーバのコンテナ（イメージ、Compose、Caddy、設定の見本）
 ├── scripts/
 │   ├── check-crate-deps.sh          # 依存方向・cfg 隔離・依存ツリーが 1 つであることの検証
 │   ├── test-server-postgres.sh      # 同期サーバのテスト（PostgreSQL 込み）
 │   ├── test-server-browser.cjs      # 同期サーバのログインを本物のブラウザで確かめる
+│   ├── test-server-container.sh     # 同期サーバのイメージを起動して確かめる
 │   ├── test-prepare.sh              # テスト用 SQLite DB / ディレクトリ準備
 │   └── sync-agent-skills.sh         # エージェント設定の同期
 ├── plans/                           # 移植計画・設計判断の記録
