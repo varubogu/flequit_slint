@@ -28,8 +28,8 @@ use sea_orm::{ConnectionTrait, Database};
 use serde_json::json;
 
 use accounts::{
-    an_email_address_changes_alone, deleting_an_account_leaves_nothing_behind,
-    projects_of_others_outlive_an_account,
+    a_phone_goes_back_with_a_button, an_email_address_changes_alone,
+    deleting_an_account_leaves_nothing_behind, projects_of_others_outlive_an_account,
 };
 use browsers::{
     a_browser_is_approved_from_a_device, a_browser_is_approved_with_the_recovery_key,
@@ -97,6 +97,7 @@ on_both_databases!(
     a_passkey_is_only_good_where_it_was_asked_for,
     a_server_can_do_without_passwords,
     operators_see_and_sign_out_accounts,
+    a_phone_goes_back_with_a_button,
     an_email_address_changes_alone,
     deleting_an_account_leaves_nothing_behind,
     projects_of_others_outlive_an_account,
