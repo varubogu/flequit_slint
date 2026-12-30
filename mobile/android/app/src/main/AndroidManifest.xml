@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- The sync server. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Runtime-requested on API 33+; harmless on older releases. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
@@ -44,6 +47,18 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- Where the login page of a sync server leads back to
+                 (LOGIN_REDIRECT in crates/flequit-platform/src/login.rs). Not an
+                 App Link: those need the server's host here, and everyone can
+                 run their own. Another app that takes this address cannot use
+                 the code in it (PKCE). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.varubogu.flequit" />
             </intent-filter>
         </activity>
 

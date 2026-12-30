@@ -43,6 +43,10 @@ impl ServerLogin for NoLogin {
     fn hides_content(&self) -> bool {
         match self.0 {}
     }
+
+    fn accept(&mut self, _address: &str) -> bool {
+        match self.0 {}
+    }
 }
 
 impl WebRepositories {
@@ -74,6 +78,7 @@ impl ServerSyncPort for WebRepositories {
         _url: &str,
         _device_id: &DeviceId,
         _device_name: &str,
+        _redirect: Option<&str>,
     ) -> ServerResult<NoLogin> {
         only_in_the_app()
     }

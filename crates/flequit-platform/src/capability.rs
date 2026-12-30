@@ -40,7 +40,7 @@ pub enum Capability {
     /// for secrets such as signing keys. Never emulated with a plain file.
     CredentialStore,
     /// Logging in to a sync server in the browser, which comes back to the app
-    /// through a loopback address. Mobile needs an app link instead.
+    /// through a loopback address or [`crate::Platform::open_login`].
     BrowserLogin,
     /// Everything is kept on a sync server and nothing on this device. Logging
     /// in happens before the UI starts. Only in a browser.

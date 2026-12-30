@@ -32,6 +32,7 @@ pub mod file_dialog;
 pub mod folder_store;
 pub mod lifecycle;
 pub mod logging;
+pub mod login;
 pub mod notification;
 pub mod paths;
 pub mod platform;
@@ -44,6 +45,7 @@ pub use file_dialog::{FileFilter, FileHandle};
 pub use folder_store::{FolderEntry, FolderStore};
 pub use lifecycle::{LifecycleEvent, LifecycleHub, LifecycleObserver};
 pub use logging::{LogLineEmitter, SystemLogWriter};
+pub use login::{LoginReturnSender, LoginReturns};
 pub use notification::{
     NotificationId, NotificationRequest, PermissionState, ScheduledNotification,
 };
@@ -233,6 +235,30 @@ pub trait Platform: Send + Sync {
 
     /// Opens a URL in the default browser.
     fn open_url(&self, url: &str) -> PlatformResult<()>;
+
+    /// The address a login page has to lead to so that [`Self::open_login`]
+    /// gets the answer; `None` where the caller listens on a loopback address
+    /// and opens the page with [`Self::open_url`].
+    ///
+    /// Only where [`Capability::BrowserLogin`] is supported.
+    fn login_redirect(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// Opens a login page and returns the addresses it leads to. A login opened
+    /// earlier ends.
+    ///
+    /// Only where [`Self::login_redirect`] is `Some`.
+    fn open_login(&self, page: &str) -> PlatformResult<LoginReturns> {
+        let _ = page;
+        Err(PlatformError::Unsupported("coming back from a login page"))
+    }
+
+    /// What people know this device by, such as its model; `None` when the
+    /// system does not tell.
+    fn device_name(&self) -> Option<String> {
+        None
+    }
 
     /// Opens a path with the OS default application.
     fn open_path(&self, path: &std::path::Path) -> PlatformResult<()>;

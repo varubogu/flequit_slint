@@ -73,6 +73,10 @@ impl ServerLogin for RemoteLogin {
     fn hides_content(&self) -> bool {
         self.content() == ContentMode::Sealed
     }
+
+    fn accept(&mut self, address: &str) -> bool {
+        self.attempt.accept(address)
+    }
 }
 
 /// 開いている更新の通知
@@ -119,13 +123,14 @@ impl ServerSessions {
         url: &str,
         device_id: &DeviceId,
         device_name: &str,
+        redirect: Option<&str>,
     ) -> Result<RemoteLogin, ServerSyncError> {
         let client = Client::new(ServerUrl::parse(url).map_err(remote)?);
         let connection = ServerConnection {
             url: client.server().as_str().to_string(),
             device_id: *device_id,
         };
-        let attempt = LoginAttempt::start(client, device_id.0, device_name)
+        let attempt = LoginAttempt::start(client, device_id.0, device_name, redirect)
             .await
             .map_err(remote)?;
         Ok(RemoteLogin {

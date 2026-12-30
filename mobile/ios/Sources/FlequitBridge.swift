@@ -1,3 +1,4 @@
+import AuthenticationServices
 import Foundation
 import Security
 import UIKit
@@ -78,6 +79,17 @@ private func topViewController() -> UIViewController? {
 @_cdecl("flequit_ios_form_factor")
 public func flequitIosFormFactor() -> Int32 {
     Int32(UIDevice.current.userInterfaceIdiom.rawValue)
+}
+
+/// iOS 16 and later answer with the model ("iPhone") instead of the user's name
+/// for the device.
+@_cdecl("flequit_ios_device_name")
+public func flequitIosDeviceName(
+    _ outBytes: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?,
+    _ outLength: UnsafeMutablePointer<Int>?
+) -> Int32 {
+    let name = onMainSync { UIDevice.current.name }
+    return handOut(Data(name.utf8), outBytes, outLength)
 }
 
 // MARK: - Notifications
@@ -184,9 +196,100 @@ public func flequitIosOpenURL(_ url: UnsafePointer<CChar>?) -> Int32 {
     }
 }
 
+// MARK: - Login page
+
+public typealias LoginCallback = @convention(c) (
+    UnsafeMutableRawPointer?, UnsafePointer<CChar>?
+) -> Void
+
+/// The scheme of `LOGIN_REDIRECT` in `crates/flequit-platform/src/login.rs`. The
+/// session catches it by itself, so Info.plist does not declare it and no other
+/// app can take the answer.
+private let loginScheme = "com.varubogu.flequit"
+
+/// Shows a login page over the app and reports the address it leads to, or null
+/// when the user closes it. Reports exactly once, unless `start` returns false.
+/// Used only on the main thread.
+private final class LoginSession: NSObject, ASWebAuthenticationPresentationContextProviding {
+    /// Keeps the session alive while its page is open.
+    private static var current: LoginSession?
+
+    private let callback: LoginCallback
+    private let context: UnsafeMutableRawPointer?
+    private let anchor: ASPresentationAnchor
+    private var session: ASWebAuthenticationSession?
+    private var isDone = false
+
+    init(
+        callback: @escaping LoginCallback, context: UnsafeMutableRawPointer?,
+        anchor: ASPresentationAnchor
+    ) {
+        self.callback = callback
+        self.context = context
+        self.anchor = anchor
+    }
+
+    func start(_ page: URL) -> Bool {
+        if let earlier = LoginSession.current {
+            earlier.session?.cancel()
+            earlier.report(nil)
+        }
+        let session = ASWebAuthenticationSession(url: page, callbackURLScheme: loginScheme) {
+            address, error in
+            if let error, (error as? ASWebAuthenticationSessionError)?.code != .canceledLogin {
+                NSLog("flequit: the login page failed: \(error)")
+            }
+            DispatchQueue.main.async { self.report(address) }
+        }
+        session.presentationContextProvider = self
+        self.session = session
+        LoginSession.current = self
+        if session.start() { return true }
+        // Rust takes `context` back, so a late completion must not report.
+        isDone = true
+        LoginSession.current = nil
+        return false
+    }
+
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        anchor
+    }
+
+    private func report(_ address: URL?) {
+        guard !isDone else { return }
+        isDone = true
+        if LoginSession.current === self { LoginSession.current = nil }
+        session = nil
+        guard let address else {
+            callback(context, nil)
+            return
+        }
+        address.absoluteString.withCString { callback(context, $0) }
+    }
+}
+
+@_cdecl("flequit_ios_open_login")
+public func flequitIosOpenLogin(
+    _ page: UnsafePointer<CChar>?,
+    _ callback: @escaping LoginCallback,
+    _ context: UnsafeMutableRawPointer?
+) -> Int32 {
+    guard let text = string(from: page), let target = URL(string: text) else {
+        return bridgeFailed
+    }
+    return onMainSync {
+        guard let anchor = topViewController()?.view.window else {
+            NSLog("flequit: no window to show the login page over")
+            return bridgeFailed
+        }
+        let login = LoginSession(callback: callback, context: context, anchor: anchor)
+        return login.start(target) ? bridgeOK : bridgeFailed
+    }
+}
+
 // MARK: - Document picker
 
-typealias DocumentCallback = @convention(c) (
+public typealias DocumentCallback = @convention(c) (
     UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UnsafePointer<CChar>?
 ) -> Void
 
