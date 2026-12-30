@@ -549,6 +549,7 @@ where
         ui.set_multi_window(caps.has(Capability::MultiWindow));
         ui.set_os_trash(caps.has(Capability::OsTrash));
         ui.set_arbitrary_file_path(caps.has(Capability::ArbitraryFilePath));
+        ui.set_folder_picker(caps.has(Capability::FolderPicker));
         ui.set_local_notification(caps.has(Capability::LocalNotification));
         ui.set_file_picker(caps.has(Capability::FilePicker));
         ui.set_background_sync(caps.has(Capability::BackgroundSync));

@@ -2575,6 +2575,11 @@ msgstr "Dropbox や OneDrive など、クラウドストレージが同期する
 
 #: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
+msgid "On phones and tablets, not every cloud storage app lets other apps use its folders. If you cannot choose yours, use an app that keeps a folder on this device in sync."
+msgstr "スマートフォンやタブレットでは、ほかのアプリにフォルダを使わせないクラウドストレージのアプリもあります。使いたいフォルダを選べないときは、この端末の中のフォルダを同期するアプリを使ってください。"
+
+#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+msgctxt "Settings"
 msgid "Sync folders are not available on this device yet."
 msgstr "この端末ではまだ同期フォルダを使えません。"
 
