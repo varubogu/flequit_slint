@@ -170,6 +170,23 @@ public func flequitIosCancelNotification(_ identifier: UnsafePointer<CChar>?) ->
     return bridgeOK
 }
 
+/// Hands out the identifiers of the notifications still waiting to be shown,
+/// one per line.
+@_cdecl("flequit_ios_pending_notifications")
+public func flequitIosPendingNotifications(
+    _ outBytes: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?,
+    _ outLength: UnsafeMutablePointer<Int>?
+) -> Int32 {
+    let semaphore = DispatchSemaphore(value: 0)
+    var identifiers: [String] = []
+    UNUserNotificationCenter.current().getPendingNotificationRequests { requests in
+        identifiers = requests.map(\.identifier)
+        semaphore.signal()
+    }
+    semaphore.wait()
+    return handOut(Data(identifiers.joined(separator: "\n").utf8), outBytes, outLength)
+}
+
 // MARK: - URLs
 
 @_cdecl("flequit_ios_open_url")
