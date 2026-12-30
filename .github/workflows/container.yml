@@ -1,0 +1,22 @@
+name: Container
+
+# The image of the sync server. It takes long to build, because it compiles the
+# web page too, so only changes to how it is built start this. It is not
+# published anywhere.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - deploy/server/**
+      - scripts/build-web-font.py
+      - scripts/test-server-container.sh
+      - .github/workflows/container.yml
+
+jobs:
+  server:
+    name: Sync server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -f deploy/server/Dockerfile -t flequit-server .
+      - run: ./scripts/test-server-container.sh

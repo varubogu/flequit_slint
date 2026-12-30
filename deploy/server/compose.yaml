@@ -1,0 +1,42 @@
+# The sync server behind Caddy, which gets the TLS certificate by itself.
+# How to start it: docs/ja/develop/commands.md.
+
+name: flequit
+
+services:
+  server:
+    image: flequit-server
+    build:
+      context: ../..
+      dockerfile: deploy/server/Dockerfile
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      # The folder, not the file: editors replace the file, and a mounted file
+      # would stay the old one until a restart.
+      - ./config:/etc/flequit:ro
+      - data:/data
+      # Apart from the data, so that a copy of the data does not hold its key.
+      - keys:/keys
+
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [server]
+    environment:
+      FLEQUIT_DOMAIN: ${FLEQUIT_DOMAIN:?write FLEQUIT_DOMAIN=sync.example.com to .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+
+volumes:
+  data:
+  keys:
+  certificates:
