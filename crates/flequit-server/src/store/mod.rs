@@ -3,6 +3,7 @@
 //! SQLite と PostgreSQL で同じコードが動く。書き込みは置き場ごとに直列化する（[`lock_space`]）。
 //! ログインしているか、端末が承認済みかは、呼び出す側が確かめてから [`Principal`] を渡す。
 
+mod account_removal;
 mod accounts;
 mod browsers;
 mod calendar_feeds;

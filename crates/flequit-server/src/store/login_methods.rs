@@ -193,6 +193,22 @@ impl Store {
         Ok(())
     }
 
+    /// パスワードでログインするときのメールアドレスを変える。パスワードの無いアカウントなら `NotAllowed`
+    pub async fn change_email(&self, account: Uuid, email: &str) -> Result<(), StoreError> {
+        let txn = self.db.begin().await?;
+        if lock_account(&txn, account).await?.password_hash.is_none() {
+            return Err(StoreError::NotAllowed("the account has no password"));
+        }
+        login_account::Entity::update_many()
+            .col_expr(login_account::Column::Email, email.into())
+            .filter(login_account::Column::Id.eq(account))
+            .exec(&txn)
+            .await
+            .map_err(|error| taken(error, "email"))?;
+        txn.commit().await?;
+        Ok(())
+    }
+
     pub async fn add_passkey(
         &self,
         account: Uuid,

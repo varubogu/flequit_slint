@@ -176,6 +176,8 @@ pub async fn router(
         .route("/v1/auth/passkey/options", post(passkeys::login_options))
         .route("/account", get(account::view))
         .route("/account/leave", post(account::leave))
+        .route("/account/email", post(account::change_email))
+        .route("/account/delete", post(account::delete))
         .route("/account/password", post(account::set_password))
         .route("/account/password/remove", post(account::remove_password))
         .route("/account/providers/{provider}", post(account::add_provider))

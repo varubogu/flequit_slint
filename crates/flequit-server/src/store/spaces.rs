@@ -352,7 +352,10 @@ pub(super) async fn write_access(
     Ok(())
 }
 
-async fn readers(db: &impl ConnectionTrait, space: SpaceId) -> Result<Vec<Principal>, StoreError> {
+pub(super) async fn readers(
+    db: &impl ConnectionTrait,
+    space: SpaceId,
+) -> Result<Vec<Principal>, StoreError> {
     space_member::Entity::find()
         .filter(space_member::Column::SpaceId.eq(space.0))
         .filter(space_member::Column::HasLeft.eq(false))
