@@ -105,22 +105,52 @@ jobs:
       #   if: matrix.target == 'aarch64-apple-ios'
       #   run: cargo check --target ${{ matrix.target }} -p flequit-app --features ${{ matrix.features }}
 
-  # Web (wasm32) is paused until a preview is published. The browser build is
-  # a UI shell on sample data (see web/README.md), not a shipped target.
-  # Re-enable by uncommenting this job. Install the cross target on the
-  # toolchain in rust-toolchain.toml; dtolnay/rust-toolchain's `targets:`
-  # input attaches std to stable only.
-  # web:
-  #   name: Web (wasm32)
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - uses: actions/checkout@v7
-  #     - uses: ./.github/actions/setup-linux-deps
-  #     - uses: dtolnay/rust-toolchain@stable
-  #     - name: Install cross-compilation target
-  #       run: |
-  #         channel=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' rust-toolchain.toml)
-  #         test -n "$channel"
-  #         rustup toolchain install "$channel" --target wasm32-unknown-unknown
-  #     - uses: Swatinem/rust-cache@v2
-  #     - run: cargo build --release -p flequit-web --target wasm32-unknown-unknown --features wasm
+  # The web page is what a sync server serves, so this builds it like the image
+  # of the server does (deploy/server/Dockerfile) and then uses it in a real
+  # browser, against a real server on the runner.
+  web:
+    name: Web (wasm32)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-linux-deps
+      - uses: dtolnay/rust-toolchain@stable
+      # On the pinned toolchain, for the same reason as in the mobile job.
+      - name: Install cross-compilation target
+        run: |
+          channel=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          rustup toolchain install "$channel" --target wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+
+      # Outside the checkout, which has no package.json. NODE_PATH is where the
+      # scripts find it.
+      - name: Install Playwright
+        run: |
+          npm install --prefix "$RUNNER_TEMP/playwright" playwright@1.63.0
+          "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps --only-shell chromium
+          echo "NODE_PATH=$RUNNER_TEMP/playwright/node_modules" >> "$GITHUB_ENV"
+
+      # First what does not need the page, as compiling that takes longest.
+      - name: Build the sync server
+        run: cargo build --locked -p flequit-server -p flequit-sync-tests --bin flequit-server --example web_preview
+      - name: Log in to the sync server
+        run: node scripts/test-server-browser.cjs
+
+      - name: Build the page
+        run: cargo build --locked --release -p flequit-web --target wasm32-unknown-unknown --features wasm
+      # The tool has to be exactly the version of the library.
+      - name: Generate the JavaScript glue
+        run: |
+          version=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          test -n "$version"
+          cargo install wasm-bindgen-cli --version "$version" --locked
+          wasm-bindgen --target web --no-typescript --out-dir web/pkg \
+            target/wasm32-unknown-unknown/release/flequit_web.wasm
+      - name: Build the Japanese font
+        run: |
+          python3 -m venv "$RUNNER_TEMP/fonttools"
+          "$RUNNER_TEMP/fonttools/bin/pip" install fonttools==4.69.1
+          "$RUNNER_TEMP/fonttools/bin/python" scripts/build-web-font.py
+      - name: Use the page
+        run: node scripts/test-web-browser.cjs

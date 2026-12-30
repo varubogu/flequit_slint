@@ -161,5 +161,6 @@ Android の `versionCode` / iOS の `CFBundleVersion` はビルド時に導出�
 | `deps` | `./scripts/check-crate-deps.sh`, `cargo audit` |
 | `i18n` | `.pot` 差分チェック、未翻訳エントリ数の集計 |
 | `build-mobile` | Android / iOS のクロスコンパイル確認 |
+| `web` | Web 版のビルドと、本物のブラウザでのログイン・承認の確認 |
 | `container` | 同期サーバのイメージの作成と起動の確認（作り方を変えた PR と手動だけ） |
 | `package` | タグ push 時に各 OS のインストーラを生成 |

@@ -190,6 +190,7 @@ Svelte 版で必要だった `setTranslationService()` 相当の仕組みは存�
 | デスクトップ（Windows/macOS/Linux） | CI で `cargo test -j 4` を実行 |
 | Android | CI でクロスコンパイル確認 + エミュレータで主要シナリオ |
 | iOS | CI でクロスコンパイル確認（実行は手動） |
+| Web | CI でビルドし、Chromium でログインと承認を確認（`scripts/test-web-browser.cjs`） |
 | プラットフォーム抽象化 | `MockPlatform` による単体テスト |
 
 `flequit-platform` の各実装は、共通の trait に対する
