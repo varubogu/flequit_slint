@@ -17,7 +17,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use flequit_core::InfrastructureRepositoriesTrait;
 use flequit_core::ports::infrastructure_repositories::{
-    FailedSyncChange, SyncDiagnosticsPort, SyncQueueSummary, SyncRequeueReport,
+    FailedSyncChange, SyncDiagnosticsPort, SyncQueueSummary, SyncRepairReport, SyncRequeueReport,
 };
 use flequit_model::models::task_projects::project::Project;
 use flequit_model::models::task_projects::recurrence_rule::RecurrenceRule;
@@ -169,6 +169,10 @@ impl SyncDiagnosticsPort for WebRepositories {
 
     async fn requeue_failed_sync_changes(&self, _ids: &[i64]) -> Result<SyncRequeueReport> {
         Ok(SyncRequeueReport::default())
+    }
+
+    async fn repair_failed_sync_changes(&self) -> Result<SyncRepairReport> {
+        Ok(SyncRepairReport::default())
     }
 }
 

@@ -9,25 +9,34 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use flequit_core::facades::task_facades;
 use flequit_core::ports::infrastructure_repositories::{
-    SyncDiagnosticsPort, SyncQueueSummary, SyncRequeueReport, TagBookmarkRepositoryPort,
-    TransactionalDeletionPort, TransactionalRestorePort,
+    SyncDiagnosticsPort, SyncQueueSummary, SyncRepairReport, SyncRequeueReport,
+    TagBookmarkRepositoryPort, TransactionalDeletionPort, TransactionalRestorePort,
 };
 use flequit_infrastructure::automerge_sync::worker::backoff_after;
 use flequit_infrastructure::automerge_sync::{AutomergeChange, ProjectChange, TrashChange};
 use flequit_infrastructure::{InfrastructureRepositories, UnifiedConfig};
+use flequit_infrastructure_automerge::infrastructure::document::Document;
+use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
 use flequit_infrastructure_sqlite::infrastructure::automerge_sync_queue::NewSyncQueueEntry;
 use flequit_infrastructure_sqlite::models::automerge_sync_queue::SyncQueueStatus;
 use flequit_model::models::task_projects::{
     project::Project,
+    recurrence_rule::RecurrenceRule,
+    tag::Tag,
     task::{PartialTask, Task},
     task_list::TaskList,
 };
 use flequit_model::models::user_preferences::tag_bookmark::TagBookmark;
-use flequit_model::types::id_types::{ProjectId, TagBookmarkId, TagId, TaskId, TaskListId, UserId};
+use flequit_model::models::users::user::User;
+use flequit_model::types::datetime_calendar_types::{DayOfWeek, RecurrenceUnit};
+use flequit_model::types::id_types::{
+    ProjectId, RecurrenceRuleId, TagBookmarkId, TagId, TaskId, TaskListId, UserId,
+};
 use flequit_model::types::project_types::ProjectStatus;
 use flequit_model::types::task_types::TaskStatus;
 use flequit_repository::project_repository_trait::ProjectRepository;
 use flequit_repository::repositories::base_repository_trait::Repository;
+use flequit_repository::repositories::project_relation_repository_trait::ProjectRelationRepository;
 use flequit_testing::TestPathGenerator;
 use flequit_types::errors::repository_error::RepositoryError;
 
@@ -588,6 +597,238 @@ async fn a_superseded_change_stays_failed_after_cleanup() -> TestResult {
     let report = repositories.requeue_failed_sync_changes(&[ids[0]]).await?;
 
     assert_eq!(report.superseded, [ids[0]]);
+    Ok(())
+}
+
+async fn project_document(
+    repositories: &InfrastructureRepositories,
+    project_id: &ProjectId,
+) -> Result<Document, Box<dyn Error>> {
+    Ok(repositories
+        .automerge_sync()
+        .unwrap()
+        .targets()
+        .document(&DocumentType::Project(*project_id))
+        .await?)
+}
+
+/// 未処理の行のうち `skipped` 番目だけを諦め、残りを反映する
+async fn give_up_on(repositories: &InfrastructureRepositories, skipped: usize) -> TestResult {
+    let ids = pending_ids(repositories).await?;
+    let processor = repositories.automerge_sync().unwrap();
+    processor
+        .queue()
+        .repository()
+        .mark_failed(ids[skipped], "disk full")
+        .await?;
+    processor.process_pending().await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_superseded_change_is_repaired_from_the_saved_data() -> TestResult {
+    let repositories = setup("a_superseded_change_is_repaired").await?;
+    let f = fixture();
+    let project_id = f.project.id;
+    save_fixture(&repositories, &f).await?;
+    let processor = repositories.automerge_sync().unwrap();
+    processor.process_pending().await?;
+
+    let list = TaskList {
+        name: "改名".to_string(),
+        ..f.task_list.clone()
+    };
+    let now = Utc::now();
+    repositories
+        .task_lists
+        .save(&project_id, &list, &f.user_id, &now)
+        .await?;
+    let mut task = f.task.clone();
+    task.title = "後の変更".to_string();
+    repositories
+        .tasks
+        .save(&project_id, &task, &f.user_id, &now)
+        .await?;
+    give_up_on(&repositories, 0).await?;
+    let lists = processor
+        .targets()
+        .projects()
+        .get_task_lists(&project_id)
+        .await?;
+    assert_eq!(lists[0].name, "リスト", "the rename never arrived");
+
+    let report = repositories.repair_failed_sync_changes().await?;
+
+    assert_eq!(report.repaired, [format!("project:{project_id}")]);
+    assert!(report.not_repaired.is_empty());
+    let lists = processor
+        .targets()
+        .projects()
+        .get_task_lists(&project_id)
+        .await?;
+    assert_eq!(lists[0].name, "改名");
+    assert_eq!(lists[0].updated_by, f.user_id);
+    assert_eq!(count(&repositories, SyncQueueStatus::Failed).await, 0);
+    assert_eq!(
+        repositories.repair_failed_sync_changes().await?,
+        SyncRepairReport::default(),
+        "nothing is left to repair"
+    );
+    Ok(())
+}
+
+/// 消したことが届いていなければ、Automerge でもゴミ箱に入れる。無かったことにして生き返らせない
+#[tokio::test]
+async fn a_failed_deletion_is_repaired_as_a_deletion() -> TestResult {
+    let repositories = setup("a_failed_deletion_is_repaired").await?;
+    let f = fixture();
+    let project_id = f.project.id;
+    save_fixture(&repositories, &f).await?;
+    let processor = repositories.automerge_sync().unwrap();
+    processor.process_pending().await?;
+    repositories
+        .delete_task_transactionally(&project_id, &f.task.id, &f.user_id, &Utc::now())
+        .await?;
+    give_up_on(&repositories, 0).await?;
+
+    repositories.repair_failed_sync_changes().await?;
+
+    let tasks = processor
+        .targets()
+        .projects()
+        .get_tasks(&project_id)
+        .await?;
+    assert!(tasks[0].deleted);
+    assert_eq!(count(&repositories, SyncQueueStatus::Failed).await, 0);
+    Ok(())
+}
+
+/// ふだんの反映と同じ内容なら、違いは無いはず。余計な変更を書くと、ほかの人の記録を書き直してしまう
+#[tokio::test]
+async fn repairing_a_document_that_is_already_right_writes_nothing() -> TestResult {
+    let repositories = setup("repairing_a_right_document").await?;
+    let mut f = fixture();
+    let project_id = f.project.id;
+    f.task.reminders = vec![f.timestamp - chrono::Duration::hours(1), f.timestamp];
+    f.task.is_archived = true;
+    f.task_list.is_archived = true;
+    f.task.plan_start_date = Some(f.timestamp);
+    save_fixture(&repositories, &f).await?;
+    let (user, now) = (&f.user_id, &f.timestamp);
+    let assignee = User {
+        id: *user,
+        handle_id: "assignee".to_string(),
+        display_name: "担当".to_string(),
+        email: None,
+        avatar_url: None,
+        bio: None,
+        timezone: None,
+        is_active: true,
+        created_at: *now,
+        updated_at: *now,
+        deleted: false,
+        updated_by: *user,
+        signing_root: None,
+        signing_keys: Vec::new(),
+    };
+    repositories.users.save(&assignee, user, now).await?;
+    let child = child_of(&f.task, "子");
+    repositories
+        .tasks
+        .save(&project_id, &child, user, now)
+        .await?;
+    let tag = Tag {
+        id: TagId::new(),
+        name: "タグ".to_string(),
+        color: Some("#ff0000".to_string()),
+        order_index: Some(1),
+        created_at: *now,
+        updated_at: *now,
+        deleted: false,
+        updated_by: *user,
+    };
+    repositories.tags.save(&project_id, &tag, user, now).await?;
+    repositories
+        .task_tags
+        .add(&project_id, &f.task.id, &tag.id, user, now)
+        .await?;
+    let rule = RecurrenceRule {
+        id: RecurrenceRuleId::new(),
+        unit: RecurrenceUnit::Week,
+        interval: 2,
+        days_of_week: Some(vec![DayOfWeek::Monday]),
+        details: None,
+        adjustment: None,
+        end_date: Some(*now),
+        max_occurrences: Some(3),
+        created_at: *now,
+        updated_at: *now,
+        deleted: false,
+        updated_by: *user,
+    };
+    repositories
+        .recurrence_rules
+        .save(&project_id, &rule, user, now)
+        .await?;
+    repositories
+        .task_recurrences
+        .add(&project_id, &f.task.id, &rule.id, user, now)
+        .await?;
+    repositories
+        .task_assignments
+        .add(&project_id, &child.id, user, user, now)
+        .await?;
+    let ids = pending_ids(&repositories).await?;
+    let processor = repositories.automerge_sync().unwrap();
+    let report = processor.process_pending().await?;
+    assert_eq!((report.failed, report.retried), (0, 0));
+    for id in ids {
+        processor
+            .queue()
+            .repository()
+            .mark_failed(id, "applied after all")
+            .await?;
+    }
+    let document = project_document(&repositories, &project_id).await?;
+    let before = document.heads();
+
+    let report = repositories.repair_failed_sync_changes().await?;
+
+    assert!(report.not_repaired.is_empty(), "{report:?}");
+    assert_eq!(document.heads(), before);
+    assert_eq!(count(&repositories, SyncQueueStatus::Failed).await, 0);
+    Ok(())
+}
+
+/// 作成そのものが届いていない文書は、中身の無いところから作る
+#[tokio::test]
+async fn a_document_that_never_arrived_is_repaired() -> TestResult {
+    let repositories = setup("a_document_that_never_arrived").await?;
+    let f = fixture();
+    let project_id = f.project.id;
+    save_fixture(&repositories, &f).await?;
+    let processor = repositories.automerge_sync().unwrap();
+    for id in pending_ids(&repositories).await? {
+        processor
+            .queue()
+            .repository()
+            .mark_failed(id, "disk full")
+            .await?;
+    }
+
+    let report = repositories.repair_failed_sync_changes().await?;
+
+    assert_eq!(report.repaired, [format!("project:{project_id}")]);
+    let projects = processor.targets().projects();
+    let project = projects
+        .get_project(&project_id.to_string())
+        .await?
+        .expect("the project arrived");
+    assert_eq!(project.owner_id, Some(f.user_id));
+    assert_eq!(
+        projects.get_tasks(&project_id).await?[0].title,
+        f.task.title
+    );
     Ok(())
 }
 

@@ -8,7 +8,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use flequit_core::ports::infrastructure_repositories::{
     FailedSyncChange, InfrastructureRepositoriesTrait, SyncDiagnosticsPort, SyncQueueSummary,
-    SyncRequeueReport, TransactionalDeletionPort, TransactionalRestorePort,
+    SyncRepairReport, SyncRequeueReport, TransactionalDeletionPort, TransactionalRestorePort,
 };
 use flequit_infrastructure_sqlite::infrastructure::database_manager::DatabaseManager;
 use flequit_infrastructure_sqlite::infrastructure::user_preferences::tag_bookmark::TagBookmarkLocalSqliteRepository;
@@ -201,6 +201,11 @@ impl SyncDiagnosticsPort for MockInfrastructureRepositories {
             not_failed: ids.to_vec(),
             ..SyncRequeueReport::default()
         })
+    }
+
+    async fn repair_failed_sync_changes(&self) -> Result<SyncRepairReport, RepositoryError> {
+        self.log_call("repair_failed_sync_changes");
+        Ok(SyncRepairReport::default())
     }
 }
 

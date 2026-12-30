@@ -354,3 +354,57 @@ async fn an_unfinished_rebuild_is_done_by_the_next_sync() -> TestResult {
     assert!(!mark.exists(), "the mark goes once the rebuild is done");
     Ok(())
 }
+
+/// 反映を諦めた手元の変更と、ほかの端末の変更が重なっても、どちらも消えない
+///
+/// B は、待っている変更があるうちに A の変更を取り込む。その変更を諦めると、SQLite には A の変更が無く、
+/// Automerge には B の変更が無い状態になる。
+#[tokio::test]
+async fn a_failed_change_survives_a_change_from_another_device() -> TestResult {
+    let (a, b, _folder, user) = paired("failed_change").await?;
+    let project = a.project_owned_by(user).await?.expect("A's project");
+    let on_b = b
+        .repositories
+        .projects
+        .find_by_id(&project.id)
+        .await?
+        .expect("project on B");
+    let mut described = on_b.clone();
+    described.description = Some("written on B".to_string());
+    b.repositories
+        .projects
+        .save(&described, &user, &Utc::now())
+        .await?;
+    let queue = b.repositories.automerge_sync().expect("a queue").queue();
+    let row = queue.repository().find_pending_after(0, 10).await?[0].id;
+    queue
+        .repository()
+        .record_failure(row, "disk full", Utc::now() + chrono::Duration::hours(1))
+        .await?;
+
+    a.rename(&project, "From A").await?;
+    a.sync().await?;
+    let report = b.sync().await?;
+    assert_eq!(report.rebuilt_projects, [], "B's change is still waiting");
+    assert_ne!(
+        b.project_name(&project.id).await?.as_deref(),
+        Some("From A")
+    );
+
+    queue.repository().mark_failed(row, "disk full").await?;
+    let report = b.sync().await?;
+    assert_eq!(report.rebuilt_projects, [project.id]);
+    let report = a.sync().await?;
+    assert_eq!(report.quarantined_changes, 0, "B signed what it repaired");
+    for device in [&a, &b] {
+        let project = device
+            .repositories
+            .projects
+            .find_by_id(&project.id)
+            .await?
+            .expect("the project");
+        assert_eq!(project.name, "From A");
+        assert_eq!(project.description.as_deref(), Some("written on B"));
+    }
+    Ok(())
+}

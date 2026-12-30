@@ -28,7 +28,7 @@ use super::state::{self, ServerState, SpaceState};
 use super::{clear_dir, is_owned, signed_id};
 use crate::folder_sync::{Quarantine, evaluate_key_list};
 use crate::infrastructure_repositories::InfrastructureRepositories;
-use crate::infrastructure_repositories::folder_sync::{Incoming, project_owner};
+use crate::infrastructure_repositories::folder_sync::{Incoming, not_configured, project_owner};
 
 /// 1 度の同期で繰り返す回数の上限。置き場を作った後、別の端末に先を越された後、受け取ったもので
 /// 新しい人や置き場を知った後に、もう 1 度行う
@@ -967,6 +967,12 @@ impl InfrastructureRepositories {
     ) -> Result<(), ServerSyncError> {
         let me = run.identity.user_id;
         let document = self.document(&target.doc_type).await?;
+        // 反映の途中で先頭を読むと、まだ署名の無い変更を送り終えたと覚えてしまう
+        let processor = self
+            .unified_manager
+            .automerge_sync()
+            .ok_or_else(not_configured)?;
+        let pass = processor.hold().await;
         let heads = document.heads();
         let is_sent = state
             .spaces
@@ -983,6 +989,7 @@ impl InfrastructureRepositories {
             signing.ensure_adopted_by_owner(&document, &me);
         }
         let missing = self.missing(target, only, known).await?;
+        drop(pass);
         for signer in missing.signers.iter().filter(|signer| **signer != me) {
             self.introduce(run, signer).await?;
         }

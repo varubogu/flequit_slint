@@ -2,6 +2,9 @@
 //!
 //! 取り込んだ後の作り直しは、書き込みが重なるとやめる。次の同期で新しい変更が無くてもやり直せるよう、
 //! 作り直しが済むまで残す。
+//!
+//! 印には、取り込む前の文書の先頭（heads）を書く。SQLite にはそこまでの内容しか無いので、反映を諦めた変更を
+//! SQLite の内容で直すとき（`automerge_sync::repair`）は、その時点との違いを書く。
 
 use std::collections::HashSet;
 use std::fs;
@@ -9,10 +12,14 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
+use flequit_infrastructure_automerge::signatures::ChangeHash;
 use flequit_model::types::id_types::ProjectId;
 use flequit_types::errors::repository_error::RepositoryError;
 
-use super::io;
+use super::{io, write_atomic};
+
+/// 先頭を書いた印の 1 行目。以前の版の印は空のファイルだった
+const BASE_HEADER: &str = "base";
 
 pub(crate) struct RebuildMark {
     path: PathBuf,
@@ -29,11 +36,29 @@ impl RebuildMark {
         }
     }
 
-    pub(crate) fn set(&self) -> Result<(), RepositoryError> {
-        if let Some(dir) = self.path.parent() {
-            fs::create_dir_all(dir).map_err(io)?;
+    /// すでに印があれば、初めの先頭を残す
+    pub(crate) fn set(&self, base: &[ChangeHash]) -> Result<(), RepositoryError> {
+        if self.is_set() {
+            return Ok(());
         }
-        fs::write(&self.path, []).map_err(io)
+        let mut text = format!("{BASE_HEADER}\n");
+        for hash in base {
+            text.push_str(&hex::encode(hash));
+            text.push('\n');
+        }
+        write_atomic(&self.path, text.as_bytes())
+    }
+
+    /// 取り込む前の文書の先頭。以前の版が付けた印には無い
+    pub(crate) fn base(&self) -> Option<Vec<ChangeHash>> {
+        let text = fs::read_to_string(&self.path).ok()?;
+        let mut lines = text.lines();
+        if lines.next() != Some(BASE_HEADER) {
+            return None;
+        }
+        lines
+            .map(|line| hex::decode(line).ok()?.try_into().ok())
+            .collect()
     }
 
     pub(crate) fn is_set(&self) -> bool {

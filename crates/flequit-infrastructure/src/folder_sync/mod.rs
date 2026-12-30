@@ -234,6 +234,8 @@ pub(crate) async fn import_document(
     let mut applied = 0;
     let mut quarantined: HashMap<[u8; 32], QuarantinedChange> = HashMap::new();
     let mut seen_any = false;
+    let mark = RebuildMark::new(&base, doc_type);
+    let was_marked = mark.is_set();
     for peer in peers {
         let path = peer.join(&filename);
         let Ok(bytes) = fs::read(&path) else {
@@ -252,6 +254,8 @@ pub(crate) async fn import_document(
                 }
             }
         }
+        // 取り込む前に付ける。取り込んだ内容が SQLite に無いことを、いつ見ても分かるようにする
+        mark.set(&document.heads())?;
         let report = document
             .import_verified(
                 &combined,
@@ -268,8 +272,8 @@ pub(crate) async fn import_document(
     if !seen_any {
         return Ok((0, 0));
     }
-    if applied > 0 {
-        RebuildMark::new(&base, doc_type).set()?;
+    if applied == 0 && !was_marked {
+        mark.clear()?;
     }
     // 依存先が届いていない変更は、取り込みの結果に現れない。届くまで隔離しておく
     for change in candidates {

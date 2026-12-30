@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use tokio::sync::{Mutex, watch};
+use tokio::sync::{Mutex, MutexGuard, watch};
 use tokio::task::JoinHandle;
 
 use flequit_core::ports::infrastructure_repositories::{
@@ -103,9 +103,25 @@ impl AutomergeSyncProcessor {
         &self.queue
     }
 
+    /// 返した値を持つ間、キューの反映を止める
+    ///
+    /// 反映は、文書を書いてから署名の記録を足す。文書の先頭と署名の記録を組で読むときや、文書へ直接書くときに
+    /// 使う。持ったまま [`Self::process_pending`] や [`Self::flush_document`] を呼ぶと戻らない。
+    pub(crate) async fn hold(&self) -> MutexGuard<'_, ()> {
+        self.pass_lock.lock().await
+    }
+
     /// 期限の来た未処理の行をすべて id 順に適用する
     pub async fn process_pending(&self) -> Result<SyncPassReport, RepositoryError> {
-        let _pass = self.pass_lock.lock().await;
+        let pass = self.hold().await;
+        self.process_pending_held(&pass).await
+    }
+
+    /// [`Self::hold`] を持ったまま [`Self::process_pending`] を行う
+    pub(super) async fn process_pending_held(
+        &self,
+        _pass: &MutexGuard<'_, ()>,
+    ) -> Result<SyncPassReport, RepositoryError> {
         let repository = self.queue.repository();
         let mut report = SyncPassReport::default();
         // 先行する行がまだ終わっていないドキュメント。後続の行を追い越させない

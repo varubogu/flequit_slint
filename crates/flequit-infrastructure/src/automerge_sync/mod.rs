@@ -17,6 +17,7 @@
 pub mod apply;
 pub mod change;
 pub mod queue;
+mod repair;
 pub mod worker;
 
 pub use apply::AutomergeSyncTargets;

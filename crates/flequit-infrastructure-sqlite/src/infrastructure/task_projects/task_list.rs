@@ -29,6 +29,27 @@ impl TaskListLocalSqliteRepository {
         Self { db_manager }
     }
 
+    /// 指定プロジェクトの全タスクリストの ID。アーカイブしたものも含む
+    pub async fn find_ids_by_project_id(
+        &self,
+        project_id: &ProjectId,
+    ) -> Result<Vec<TaskListId>, RepositoryError> {
+        let db_manager = self.db_manager.read().await;
+        let db = db_manager
+            .get_connection()
+            .await
+            .map_err(RepositoryError::from)?;
+        let models = TaskListEntity::find()
+            .filter(Column::ProjectId.eq(project_id.to_string()))
+            .all(db)
+            .await
+            .map_err(|e| RepositoryError::from(SQLiteError::from(e)))?;
+        Ok(models
+            .into_iter()
+            .map(|model| TaskListId::from(model.id))
+            .collect())
+    }
+
     pub async fn find_by_project(
         &self,
         project_id: &ProjectId,
