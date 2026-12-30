@@ -13,7 +13,10 @@
 //! - lifecycle transitions, which arrive in `onPause` / `onResume` /
 //!   `onTrimMemory`.
 //!
-//! Both are bridged by `mobile/android/app/src/main/java/com/varubogu/flequit/FlequitActivity.java`,
+//! Scheduled reminders cannot either: they fire when this process is gone. The
+//! Java side (`Reminders.java`, `ReminderReceiver.java`) keeps and shows them.
+//!
+//! All are bridged by `mobile/android/app/src/main/java/com/varubogu/flequit/FlequitActivity.java`,
 //! which calls the `Java_com_varubogu_flequit_FlequitActivity_*` functions at the
 //! bottom of this file. An APK built against a plain `NativeActivity` has no
 //! such methods, so those calls fail and are reported as
@@ -26,7 +29,7 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use chrono::{DateTime, Utc};
-use jni::objects::{Global, JByteArray, JClass, JObject, JString, JValue, Reference};
+use jni::objects::{Global, JByteArray, JClass, JObject, JObjectArray, JString, JValue, Reference};
 use jni::signature::{RuntimeFieldSignature, RuntimeMethodSignature};
 use jni::strings::JNIString;
 use jni::{Env, EnvUnowned, JavaVM, Outcome};
@@ -34,17 +37,9 @@ use jni::{Env, EnvUnowned, JavaVM, Outcome};
 use crate::{
     AppPaths, Capabilities, Capability, FileFilter, FileHandle, FormFactor, LifecycleEvent,
     LifecycleHub, LifecycleObserver, NotificationId, NotificationRequest, PermissionState,
-    Platform, PlatformError, PlatformResult,
+    Platform, PlatformError, PlatformResult, ScheduledNotification,
 };
 
-/// Channel the reminder notifications are posted to.
-///
-/// Android remembers the user's per-channel preferences, so the id must stay
-/// stable across releases.
-const NOTIFICATION_CHANNEL_ID: &str = "flequit.reminders";
-const NOTIFICATION_CHANNEL_NAME: &str = "Reminders";
-/// `NotificationManager.IMPORTANCE_DEFAULT`.
-const IMPORTANCE_DEFAULT: i32 = 3;
 /// `PackageManager.PERMISSION_GRANTED`.
 const PERMISSION_GRANTED: i32 = 0;
 /// `Build.VERSION_CODES.TIRAMISU`, the first release that gates notifications.
@@ -227,6 +222,23 @@ fn java_string<'local>(env: &mut Env<'local>, value: &str) -> jni::errors::Resul
     env.new_string(value)
 }
 
+fn java_string_array<'local, 'value>(
+    env: &mut Env<'local>,
+    values: impl ExactSizeIterator<Item = &'value str>,
+) -> jni::errors::Result<JObjectArray<'local>> {
+    let element_class = JNIString::new("java/lang/String");
+    let array = env.new_object_array(values.len() as i32, &element_class, JObject::null())?;
+    for (index, value) in values.enumerate() {
+        let value = java_string(env, value)?;
+        array.set_element(env, index, &value)?;
+    }
+    Ok(array)
+}
+
+fn scheduled_id(request: &NotificationRequest, scheduled_at: &DateTime<Utc>) -> NotificationId {
+    NotificationId::scheduled(request.payload.as_deref().unwrap_or_default(), scheduled_at)
+}
+
 fn notification_manager<'local>(
     env: &mut Env<'local>,
     activity: &JObject<'_>,
@@ -312,7 +324,6 @@ pub struct AndroidPlatform {
     capabilities: Capabilities,
     paths: AppPaths,
     form_factor: FormFactor,
-    scheduled_notifications: Mutex<HashMap<NotificationId, tokio::task::JoinHandle<()>>>,
 }
 
 impl AndroidPlatform {
@@ -331,7 +342,6 @@ impl AndroidPlatform {
             // A device we cannot measure is treated as the smaller class, so the
             // layout errs towards fitting rather than overflowing.
             form_factor: form_factor().unwrap_or(FormFactor::Phone),
-            scheduled_notifications: Mutex::new(HashMap::new()),
         })
     }
 
@@ -373,93 +383,6 @@ impl AndroidPlatform {
         // The sender is dropped without a value when the activity is recreated
         // mid-pick, which is indistinguishable from the user cancelling.
         Ok(receiver.await.unwrap_or(None))
-    }
-
-    fn post_notification(request: &NotificationRequest, tag: &str) -> PlatformResult<()> {
-        with_env("post notification", |env, activity| {
-            let manager = notification_manager(env, activity)?;
-
-            // Creating a channel that already exists is a no-op, so this is
-            // cheaper than tracking whether it has been done and it survives the
-            // user clearing app data.
-            let channel_id = java_string(env, NOTIFICATION_CHANNEL_ID)?;
-            let channel_name = java_string(env, NOTIFICATION_CHANNEL_NAME)?;
-            let channel = java_new(
-                env,
-                "android/app/NotificationChannel",
-                "(Ljava/lang/String;Ljava/lang/CharSequence;I)V",
-                &[
-                    JValue::Object(&channel_id),
-                    JValue::Object(&channel_name),
-                    JValue::Int(IMPORTANCE_DEFAULT),
-                ],
-            )?;
-            java_call(
-                env,
-                &manager,
-                "createNotificationChannel",
-                "(Landroid/app/NotificationChannel;)V",
-                &[JValue::Object(&channel)],
-            )?;
-
-            let builder = java_new(
-                env,
-                "android/app/Notification$Builder",
-                "(Landroid/content/Context;Ljava/lang/String;)V",
-                &[JValue::Object(activity), JValue::Object(&channel_id)],
-            )?;
-            let title = java_string(env, &request.title)?;
-            java_call(
-                env,
-                &builder,
-                "setContentTitle",
-                "(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;",
-                &[JValue::Object(&title)],
-            )?;
-            let body = java_string(env, &request.body)?;
-            java_call(
-                env,
-                &builder,
-                "setContentText",
-                "(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;",
-                &[JValue::Object(&body)],
-            )?;
-            java_call(
-                env,
-                &builder,
-                "setAutoCancel",
-                "(Z)Landroid/app/Notification$Builder;",
-                &[JValue::Bool(true)],
-            )?;
-            // A framework drawable, so a notification renders correctly before
-            // the app ships icon resources of its own.
-            let icon = java_static_field(env, "android/R$drawable", "ic_dialog_info", "I")?.i()?;
-            java_call(
-                env,
-                &builder,
-                "setSmallIcon",
-                "(I)Landroid/app/Notification$Builder;",
-                &[JValue::Int(icon)],
-            )?;
-            let notification =
-                java_call(env, &builder, "build", "()Landroid/app/Notification;", &[])?.l()?;
-
-            // Tagging by our own id lets a reminder replace its previous post
-            // instead of stacking duplicates.
-            let tag = java_string(env, tag)?;
-            java_call(
-                env,
-                &manager,
-                "notify",
-                "(Ljava/lang/String;ILandroid/app/Notification;)V",
-                &[
-                    JValue::Object(&tag),
-                    JValue::Int(0),
-                    JValue::Object(&notification),
-                ],
-            )?;
-            Ok(())
-        })
     }
 }
 
@@ -645,7 +568,23 @@ impl Platform for AndroidPlatform {
 
     async fn notify(&self, request: NotificationRequest) -> PlatformResult<NotificationId> {
         let id = NotificationId(request.payload.clone().unwrap_or_default());
-        Self::post_notification(&request, &id.0)?;
+        with_env("post notification", |env, activity| {
+            let tag = java_string(env, &id.0)?;
+            let title = java_string(env, &request.title)?;
+            let body = java_string(env, &request.body)?;
+            java_call(
+                env,
+                activity,
+                "showReminder",
+                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+                &[
+                    JValue::Object(&tag),
+                    JValue::Object(&title),
+                    JValue::Object(&body),
+                ],
+            )?;
+            Ok(())
+        })?;
         Ok(id)
     }
 
@@ -654,53 +593,79 @@ impl Platform for AndroidPlatform {
         request: NotificationRequest,
         scheduled_at: DateTime<Utc>,
     ) -> PlatformResult<NotificationId> {
-        // In-process only: Android kills the process at will, and a reminder
-        // whose time arrives after that is lost. Moving this to AlarmManager is
-        // tracked in plans/plan.md.
-        let payload = request.payload.clone().unwrap_or_default();
-        let id = NotificationId::scheduled(&payload, &scheduled_at);
-        let delay = scheduled_at
-            .signed_duration_since(Utc::now())
-            .to_std()
-            .unwrap_or_default();
-        let tag = id.0.clone();
-        let handle = tokio::spawn(async move {
-            tokio::time::sleep(delay).await;
-            if let Err(error) = Self::post_notification(&request, &tag) {
-                tracing::warn!(%error, "scheduled notification failed");
-            }
-        });
-
-        let mut scheduled = self
-            .scheduled_notifications
-            .lock()
-            .expect("scheduled notifications poisoned");
-        scheduled.retain(|_, handle| !handle.is_finished());
-        if let Some(previous) = scheduled.insert(id.clone(), handle) {
-            previous.abort();
-        }
+        // `AlarmManager` owns the timer, so the reminder still fires after
+        // Android has killed the process.
+        let id = scheduled_id(&request, &scheduled_at);
+        with_env("schedule notification", |env, activity| {
+            let tag = java_string(env, &id.0)?;
+            let title = java_string(env, &request.title)?;
+            let body = java_string(env, &request.body)?;
+            java_call(
+                env,
+                activity,
+                "scheduleReminder",
+                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)V",
+                &[
+                    JValue::Object(&tag),
+                    JValue::Object(&title),
+                    JValue::Object(&body),
+                    JValue::Long(scheduled_at.timestamp_millis()),
+                ],
+            )?;
+            Ok(())
+        })?;
         Ok(id)
     }
 
-    async fn cancel_notification(&self, id: &NotificationId) -> PlatformResult<()> {
-        if let Some(handle) = self
-            .scheduled_notifications
-            .lock()
-            .expect("scheduled notifications poisoned")
-            .remove(id)
-        {
-            handle.abort();
-        }
+    async fn replace_scheduled_notifications(
+        &self,
+        notifications: Vec<ScheduledNotification>,
+    ) -> PlatformResult<()> {
+        let ids: Vec<NotificationId> = notifications
+            .iter()
+            .map(|notification| scheduled_id(&notification.request, &notification.scheduled_at))
+            .collect();
+        let times: Vec<i64> = notifications
+            .iter()
+            .map(|notification| notification.scheduled_at.timestamp_millis())
+            .collect();
+        with_env("replace scheduled notifications", |env, activity| {
+            let ids = java_string_array(env, ids.iter().map(|id| id.0.as_str()))?;
+            let titles = java_string_array(
+                env,
+                notifications.iter().map(|each| each.request.title.as_str()),
+            )?;
+            let bodies = java_string_array(
+                env,
+                notifications.iter().map(|each| each.request.body.as_str()),
+            )?;
+            let at_millis = env.new_long_array(times.len())?;
+            at_millis.set_region(env, 0, &times)?;
+            java_call(
+                env,
+                activity,
+                "replaceReminders",
+                "([Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;[J)V",
+                &[
+                    JValue::Object(&ids),
+                    JValue::Object(&titles),
+                    JValue::Object(&bodies),
+                    JValue::Object(&at_millis),
+                ],
+            )?;
+            Ok(())
+        })
+    }
 
+    async fn cancel_notification(&self, id: &NotificationId) -> PlatformResult<()> {
         with_env("cancel notification", |env, activity| {
-            let manager = notification_manager(env, activity)?;
             let tag = java_string(env, &id.0)?;
             java_call(
                 env,
-                &manager,
-                "cancel",
-                "(Ljava/lang/String;I)V",
-                &[JValue::Object(&tag), JValue::Int(0)],
+                activity,
+                "cancelReminder",
+                "(Ljava/lang/String;)V",
+                &[JValue::Object(&tag)],
             )?;
             Ok(())
         })

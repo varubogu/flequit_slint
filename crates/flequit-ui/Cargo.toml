@@ -29,6 +29,7 @@ slint = { workspace = true, features = ["unstable-winit-030"] }
 slint-build.workspace = true
 
 [dev-dependencies]
+async-trait.workspace = true
 pretty_assertions.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "time"] }

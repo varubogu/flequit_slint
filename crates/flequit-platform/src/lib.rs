@@ -42,7 +42,9 @@ pub use error::{PlatformError, PlatformResult};
 pub use file_dialog::{FileFilter, FileHandle};
 pub use lifecycle::{LifecycleEvent, LifecycleHub, LifecycleObserver};
 pub use logging::{LogLineEmitter, SystemLogWriter};
-pub use notification::{NotificationId, NotificationRequest, PermissionState};
+pub use notification::{
+    NotificationId, NotificationRequest, PermissionState, ScheduledNotification,
+};
 pub use paths::AppPaths;
 pub use theme::{SystemTheme, SystemThemeWatcher};
 
@@ -139,6 +141,27 @@ pub trait Platform: Send + Sync {
         request: NotificationRequest,
         scheduled_at: DateTime<Utc>,
     ) -> PlatformResult<NotificationId>;
+
+    /// Makes `notifications` the scheduled ones, withdrawing any other.
+    ///
+    /// For backends where scheduled notifications outlive the process: tasks
+    /// that changed elsewhere would otherwise still fire. The default only
+    /// registers the given ones, and logs each that fails.
+    async fn replace_scheduled_notifications(
+        &self,
+        notifications: Vec<ScheduledNotification>,
+    ) -> PlatformResult<()> {
+        for notification in notifications {
+            let payload = notification.request.payload.clone();
+            if let Err(error) = self
+                .schedule_notification(notification.request, notification.scheduled_at)
+                .await
+            {
+                tracing::warn!(%error, ?payload, "failed to schedule a notification");
+            }
+        }
+        Ok(())
+    }
 
     /// Cancels a previously scheduled notification.
     async fn cancel_notification(&self, id: &NotificationId) -> PlatformResult<()>;

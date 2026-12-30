@@ -40,6 +40,12 @@ android {
     sourceSets["main"].jniLibs.srcDirs("src/main/jniLibs")
 }
 
+dependencies {
+    // Runs the reminder code against a simulated Android, without a device.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.18.1")
+}
+
 /**
  * Builds the Rust cdylib for every packaged ABI.
  *

@@ -16,6 +16,13 @@ pub struct NotificationRequest {
     pub payload: Option<String>,
 }
 
+/// A notification to display at a future time.
+#[derive(Debug, Clone)]
+pub struct ScheduledNotification {
+    pub request: NotificationRequest,
+    pub scheduled_at: DateTime<Utc>,
+}
+
 /// Handle to a delivered or scheduled notification.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct NotificationId(pub String);
