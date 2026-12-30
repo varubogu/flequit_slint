@@ -1,0 +1,10 @@
+# Only what the image is built from.
+*
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!crates
+!i18n
+!web
+!scripts/build-web-font.py
+web/pkg
