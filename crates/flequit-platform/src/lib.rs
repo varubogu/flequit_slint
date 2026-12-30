@@ -29,6 +29,7 @@
 pub mod capability;
 pub mod error;
 pub mod file_dialog;
+pub mod folder_store;
 pub mod lifecycle;
 pub mod logging;
 pub mod notification;
@@ -40,6 +41,7 @@ pub mod theme;
 pub use capability::{Capabilities, Capability, FormFactor};
 pub use error::{PlatformError, PlatformResult};
 pub use file_dialog::{FileFilter, FileHandle};
+pub use folder_store::{FolderEntry, FolderStore};
 pub use lifecycle::{LifecycleEvent, LifecycleHub, LifecycleObserver};
 pub use logging::{LogLineEmitter, SystemLogWriter};
 pub use notification::{
@@ -173,11 +175,23 @@ pub trait Platform: Send + Sync {
 
     /// Opens a folder picker and returns the chosen directory.
     ///
-    /// Only where [`Capability::ArbitraryFilePath`] is supported; mobile
-    /// platforms hand out document handles, not paths. Returns `Ok(None)` when
-    /// the user cancels.
+    /// Only where [`Capability::FolderPicker`] is supported. The app keeps
+    /// access to the folder after a restart. Where [`Self::folder_store`] is
+    /// `Some`, the result is a reference for it and not a path in the file
+    /// system. Returns `Ok(None)` when the user cancels.
     async fn pick_folder(&self) -> PlatformResult<Option<std::path::PathBuf>> {
         Err(PlatformError::Unsupported("folder picker"))
+    }
+
+    /// How to reach the files in picked folders where they have no path;
+    /// `None` where [`Self::pick_folder`] returns real paths.
+    fn folder_store(&self) -> Option<Arc<dyn FolderStore>> {
+        None
+    }
+
+    /// What to call a picked folder in the UI. Never empty.
+    fn folder_name(&self, folder: &std::path::Path) -> String {
+        folder.to_string_lossy().into_owned()
     }
 
     /// Opens a save dialog.

@@ -27,6 +27,7 @@ Query before calling; hide the UI affordance when unavailable.
 | `MultiWindow` | yes | no | no |
 | `OsTrash` | yes | no | no |
 | `ArbitraryFilePath` | yes | no | no |
+| `FolderPicker` | yes | yes | yes |
 | `LocalNotification` | yes | yes | yes |
 | `FilePicker` | yes | yes | yes |
 | `BackgroundSync` | yes | limited | limited |
@@ -49,6 +50,9 @@ Mobile keeps everything inside the app sandbox.
 Mobile file pickers return URIs / security-scoped handles, not paths.
 The API returns a `FileHandle` abstraction; read and write through it.
 Do not assume `PathBuf` is available for user-selected files.
+
+A picked folder is a real path only where `Platform::folder_store()` is `None`.
+Elsewhere, read and write the files in it through that `FolderStore`.
 
 ## Notifications
 

@@ -24,7 +24,7 @@ cd mobile/android
 ## Test
 
 ```sh
-./gradlew testDebugUnitTest    # the Java reminder code, on a simulated Android
+./gradlew testDebugUnitTest    # the Java code, on a simulated Android
 ```
 
 ## Run
@@ -42,6 +42,7 @@ adb logcat -s flequit          # the tag the platform log sink writes under
 | Entry point (`android_main`) | `crates/flequit-app/src/entry_android.rs` |
 | Paths, notifications, intents | `crates/flequit-platform/src/platform/android.rs` |
 | SAF picker + lifecycle glue | `app/src/main/java/com/varubogu/flequit/FlequitActivity.java` |
+| Files in a picked sync folder | `SyncFolders.java`, next to it |
 | Scheduled reminders | `Reminders.java` and `ReminderReceiver.java`, next to it |
 
 `FlequitActivity` exists because the Storage Access Framework and the activity

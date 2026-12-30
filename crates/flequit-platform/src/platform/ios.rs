@@ -25,10 +25,11 @@ use std::sync::{Arc, OnceLock};
 
 use chrono::{DateTime, Utc};
 
+use crate::folder_store::{folder_reference, parse_listing};
 use crate::{
-    AppPaths, Capabilities, Capability, FileFilter, FileHandle, FormFactor, LifecycleEvent,
-    LifecycleHub, LifecycleObserver, NotificationId, NotificationRequest, PermissionState,
-    Platform, PlatformError, PlatformResult,
+    AppPaths, Capabilities, Capability, FileFilter, FileHandle, FolderEntry, FolderStore,
+    FormFactor, LifecycleEvent, LifecycleHub, LifecycleObserver, NotificationId,
+    NotificationRequest, PermissionState, Platform, PlatformError, PlatformResult,
 };
 
 /// Bridge status codes. Anything other than [`BRIDGE_OK`] is a failure the
@@ -79,6 +80,35 @@ unsafe extern "C" {
         out_len: *mut usize,
     ) -> c_int;
     fn flequit_ios_write_document(reference: *const c_char, bytes: *const u8, len: usize) -> c_int;
+    fn flequit_ios_pick_folder(
+        start_at: *const c_char,
+        callback: DocumentCallback,
+        context: *mut c_void,
+    ) -> c_int;
+    fn flequit_ios_folder_name(
+        folder: *const c_char,
+        out_bytes: *mut *mut u8,
+        out_len: *mut usize,
+    ) -> c_int;
+    fn flequit_ios_list_folder(
+        folder: *const c_char,
+        path: *const c_char,
+        out_bytes: *mut *mut u8,
+        out_len: *mut usize,
+    ) -> c_int;
+    fn flequit_ios_read_folder_file(
+        folder: *const c_char,
+        path: *const c_char,
+        out_bytes: *mut *mut u8,
+        out_len: *mut usize,
+    ) -> c_int;
+    fn flequit_ios_write_folder_file(
+        folder: *const c_char,
+        path: *const c_char,
+        bytes: *const u8,
+        len: usize,
+    ) -> c_int;
+    fn flequit_ios_remove_folder_file(folder: *const c_char, path: *const c_char) -> c_int;
     fn flequit_ios_free(bytes: *mut u8, len: usize);
     fn flequit_ios_read_secret(
         name: *const c_char,
@@ -91,6 +121,8 @@ unsafe extern "C" {
 
 /// The Keychain has no item under that name.
 const SECRET_NOT_FOUND: c_int = 2;
+/// The picked folder has no such file.
+const FILE_NOT_FOUND: c_int = 2;
 
 fn bridge_error(operation: &'static str, code: c_int) -> PlatformError {
     if code == BRIDGE_MISSING {
@@ -112,6 +144,28 @@ fn c_string(value: &str) -> PlatformResult<CString> {
             "text passed to the ios bridge contains a NUL byte",
         ),
     })
+}
+
+/// Runs a bridge call that hands out a buffer, and copies it. The bridge writes
+/// the buffer only when it returns [`BRIDGE_OK`]; the status is returned otherwise.
+fn copy_from_bridge(
+    call: impl FnOnce(*mut *mut u8, *mut usize) -> c_int,
+) -> Result<Vec<u8>, c_int> {
+    let mut bytes: *mut u8 = std::ptr::null_mut();
+    let mut len: usize = 0;
+    let code = call(&mut bytes, &mut len);
+    if code != BRIDGE_OK {
+        return Err(code);
+    }
+    if bytes.is_null() {
+        return Ok(Vec::new());
+    }
+    // SAFETY: the bridge reports a buffer of `len` initialised bytes that stays
+    // alive until `flequit_ios_free`, called right after the copy.
+    let contents = unsafe { std::slice::from_raw_parts(bytes, len) }.to_vec();
+    // SAFETY: the pointer and length are exactly what the bridge handed out.
+    unsafe { flequit_ios_free(bytes, len) };
+    Ok(contents)
 }
 
 fn lifecycle_hub() -> &'static LifecycleHub {
@@ -221,6 +275,7 @@ impl IosPlatform {
             capabilities: Capabilities::from_supported([
                 Capability::LocalNotification,
                 Capability::FilePicker,
+                Capability::FolderPicker,
                 Capability::BackgroundSync,
                 Capability::CredentialStore,
             ]),
@@ -411,6 +466,35 @@ impl Platform for IosPlatform {
         .await
     }
 
+    async fn pick_folder(&self) -> PlatformResult<Option<PathBuf>> {
+        let picked = present_picker(flequit_ios_pick_folder, "", "pick folder").await?;
+        Ok(picked.and_then(|handle| match handle {
+            FileHandle::Opaque { reference, .. } => Some(PathBuf::from(reference)),
+            FileHandle::Path(_) => None,
+        }))
+    }
+
+    fn folder_store(&self) -> Option<Arc<dyn FolderStore>> {
+        Some(Arc::new(BookmarkedFolders))
+    }
+
+    fn folder_name(&self, folder: &Path) -> String {
+        folder_reference(folder)
+            .and_then(c_string)
+            .ok()
+            .and_then(|reference| {
+                copy_from_bridge(|bytes, len| {
+                    // SAFETY: the string outlives the call and both
+                    // out-parameters are valid for writes.
+                    unsafe { flequit_ios_folder_name(reference.as_ptr(), bytes, len) }
+                })
+                .ok()
+            })
+            .and_then(|name| String::from_utf8(name).ok())
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| folder.to_string_lossy().into_owned())
+    }
+
     async fn read_file(&self, handle: &FileHandle) -> PlatformResult<Vec<u8>> {
         let FileHandle::Opaque { reference, .. } = handle else {
             let path = handle
@@ -491,6 +575,73 @@ impl Platform for IosPlatform {
             path: Some(path.to_path_buf()),
             source,
         })
+    }
+}
+
+// --- picked folders --------------------------------------------------------
+
+/// Folders picked with the document picker. The bridge keeps a security-scoped
+/// bookmark for each and coordinates every access with the app that provides
+/// the folder, which also downloads files that are only in the cloud.
+struct BookmarkedFolders;
+
+fn folder_arguments(folder: &Path, path: &str) -> PlatformResult<(CString, CString)> {
+    Ok((c_string(folder_reference(folder)?)?, c_string(path)?))
+}
+
+impl FolderStore for BookmarkedFolders {
+    fn list(&self, folder: &Path, path: &str) -> PlatformResult<Vec<FolderEntry>> {
+        let (folder, path) = folder_arguments(folder, path)?;
+        let listing = copy_from_bridge(|bytes, len| {
+            // SAFETY: both strings outlive the call and both out-parameters are
+            // valid for writes.
+            unsafe { flequit_ios_list_folder(folder.as_ptr(), path.as_ptr(), bytes, len) }
+        })
+        .map_err(|code| bridge_error("list folder", code))?;
+        Ok(parse_listing(&String::from_utf8_lossy(&listing)))
+    }
+
+    fn read(&self, folder: &Path, path: &str) -> PlatformResult<Option<Vec<u8>>> {
+        let (folder, path) = folder_arguments(folder, path)?;
+        let contents = copy_from_bridge(|bytes, len| {
+            // SAFETY: both strings outlive the call and both out-parameters are
+            // valid for writes.
+            unsafe { flequit_ios_read_folder_file(folder.as_ptr(), path.as_ptr(), bytes, len) }
+        });
+        match contents {
+            Ok(contents) => Ok(Some(contents)),
+            Err(FILE_NOT_FOUND) => Ok(None),
+            Err(code) => Err(bridge_error("read folder file", code)),
+        }
+    }
+
+    fn write(&self, folder: &Path, path: &str, contents: &[u8]) -> PlatformResult<()> {
+        let (folder, path) = folder_arguments(folder, path)?;
+        // SAFETY: the strings and the slice outlive the call, which only reads them.
+        let code = unsafe {
+            flequit_ios_write_folder_file(
+                folder.as_ptr(),
+                path.as_ptr(),
+                contents.as_ptr(),
+                contents.len(),
+            )
+        };
+        if code == BRIDGE_OK {
+            Ok(())
+        } else {
+            Err(bridge_error("write folder file", code))
+        }
+    }
+
+    fn remove(&self, folder: &Path, path: &str) -> PlatformResult<()> {
+        let (folder, path) = folder_arguments(folder, path)?;
+        // SAFETY: both strings outlive the call.
+        let code = unsafe { flequit_ios_remove_folder_file(folder.as_ptr(), path.as_ptr()) };
+        if code == BRIDGE_OK {
+            Ok(())
+        } else {
+            Err(bridge_error("remove folder file", code))
+        }
     }
 }
 
