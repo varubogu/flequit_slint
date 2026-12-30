@@ -29,3 +29,12 @@ config.local.toml
 
 # Browser build output
 /web/pkg/
+
+# Settings of a server that runs from this checkout
+/deploy/server/.env
+/deploy/server/config/*
+!/deploy/server/config/flequit-server.example.toml
+
+# Copies of its data and key, made as the documentation says
+/deploy/server/*.tar
+/deploy/server/*.key

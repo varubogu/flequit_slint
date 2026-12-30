@@ -105,6 +105,65 @@ storage_limit_mb = 1024                # 1 人が保存できる量（MB）。�
 - `content` は使い始めた後でも変えられる（次の項）
 - PostgreSQL を使う実行ファイルは `--features postgres` を付けてビルドする
 
+### コンテナで動かす
+
+`deploy/server/` に、画面のファイルも入ったイメージの定義と、TLS の証明書を自動で取る Caddy を前に置いた構成がある。
+Docker（Compose 付き）と、サーバを指すドメイン名が要る。80 番と 443 番を外から届くようにしておく。
+イメージはまだどこにも公開していないので、リポジトリから作る。画面のコンパイルに約 8 GB のメモリが要る。
+
+```bash
+cd deploy/server
+echo "FLEQUIT_DOMAIN=sync.example.com" > .env
+cp config/flequit-server.example.toml config/flequit-server.toml   # public_url を同じドメインにする
+docker compose build
+docker compose run --rm --no-deps server generate-key /keys/storage.key   # 初めの 1 度だけ
+docker compose up -d
+docker compose exec server flequit-server invite                   # 管理者のコマンドはどれもこの形
+```
+
+| 場所（コンテナの中） | 中身 |
+| --- | --- |
+| `/etc/flequit` | 設定ファイルと IdP の秘密。手元の `config/` を読み取り専用で見せる |
+| `/data`（ボリューム `data`） | SQLite のデータベース |
+| `/keys`（ボリューム `keys`） | 保存時の鍵。データの写しに混ざらないよう分けてある |
+
+- サーバはユーザー 65532 で動く。`config/` に置く秘密のファイルは、このユーザーが読めるようにする
+  （`sudo chown 65532 google.secret && sudo chmod 400 google.secret`）
+- 設定を変えたら `docker compose restart server`
+- 新しい版にする: リポジトリを更新し、`docker compose build` と `docker compose up -d`。表の更新は起動のときに行う
+- `docker compose down` ではデータは残る。**`--volumes` を付けると、データも鍵も消える**
+- PostgreSQL を使う: イメージは対応済み。接続先を書いたファイルを `config/` に置き、`database_url` の代わりに
+  `database_url_file` を書く
+- すでに中継があるときは、`server` に `ports: ["127.0.0.1:8080:8080"]` を足し、`docker compose up -d server` で
+  サーバだけを起動する。中継の設定は「前段に中継を置く」
+- 平文の `http` ではコンテナのサーバは起動しない。手元で試すだけなら `cargo run` を使う
+
+バックアップ（SQLite）。鍵は初めに 1 度、別の場所へ写しておく。鍵が無いとデータベースは開けない。
+ファイルの持ち主ごと残すため、`tar` にまとめる。
+
+```bash
+docker compose cp server:/keys/storage.key ./storage.key
+docker compose stop server
+docker run --rm -v flequit_data:/data busybox tar -C /data -c . > data.tar
+docker compose start server
+```
+
+戻すときは、サーバを止め、**今のデータを消して**入れ替え、`after-restore` を済ませてから起動する。
+
+```bash
+docker compose stop server
+docker run --rm -i -v flequit_data:/data busybox sh -c 'rm -rf /data/* && tar -C /data -x' < data.tar
+docker compose run --rm --no-deps server after-restore
+docker compose start server
+```
+
+イメージのテストは、リポジトリの一番上のフォルダで行う。CI では、イメージの作り方を変えた PR でだけ走る。
+
+```bash
+docker build -f deploy/server/Dockerfile -t flequit-server .
+./scripts/test-server-container.sh
+```
+
 ### 外部のログインとパスキー
 
 設定ファイルに、使う IdP を並べる。仕組みは [`external-login.md`](design/data/external-login.md)。

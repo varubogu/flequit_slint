@@ -1,0 +1,11 @@
+# Copy to flequit-server.toml. All settings: docs/ja/develop/commands.md
+
+# The same host name as FLEQUIT_DOMAIN in .env. Changing it later makes every
+# registered passkey useless.
+public_url = "https://sync.example.com"
+listen = "0.0.0.0:8080"
+database_url = "sqlite:///data/server.db"
+storage_key_file = "/keys/storage.key"
+registration = "invite"
+content = "readable"
+web = "/usr/share/flequit/web"

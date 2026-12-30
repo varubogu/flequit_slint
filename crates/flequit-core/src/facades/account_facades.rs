@@ -1,5 +1,5 @@
 use crate::InfrastructureRepositoriesTrait;
-use crate::services::account_service;
+use crate::services::{account_service, own_user_service};
 use flequit_model::models::accounts::account::{Account, PartialAccount};
 use flequit_model::types::id_types::{AccountId, UserId};
 use flequit_types::errors::service_error::ServiceError;
@@ -58,6 +58,16 @@ where
         Err(ServiceError::ValidationError(message)) => Err(ServiceError::ValidationError(message)),
         Err(error) => Err(error),
     }
+}
+
+/// 登録した②と、プロジェクトごとの「自分」。登録が無ければ `None`
+pub async fn load_own_users<R>(
+    repositories: &R,
+) -> Result<Option<own_user_service::OwnUsers>, ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    own_user_service::load_own_users(repositories).await
 }
 
 /// 現在の①に登録した②を、表示する順に返す
