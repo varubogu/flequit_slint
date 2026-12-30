@@ -33,6 +33,7 @@
 | グローバルショートカット | `Capability::GlobalHotkey` |
 | アプリ内自動アップデート | `Capability::SelfUpdate`（ストア配布版では無効） |
 | エクスポート先の指定 | `Capability::ArbitraryFilePath` |
+| 同期フォルダ、共有フォルダ | `Capability::FolderPicker` |
 | インストール済みフォントの一覧 | `Capability::FontEnumeration`（無い場合は `default` / `system` のみ） |
 
 詳細は [プラットフォーム抽象化](../../../platform/platform-abstraction.md) を参照。
