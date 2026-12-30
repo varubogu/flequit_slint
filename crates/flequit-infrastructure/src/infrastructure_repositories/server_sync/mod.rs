@@ -550,11 +550,7 @@ impl ServerSyncPort for InfrastructureRepositories {
         store: &S,
     ) -> Result<ServerSyncReport, ServerSyncError> {
         // 受け取る前に、手元の書き込みを Automerge へ反映し終える（残っていると作り直せない）
-        self.unified_manager
-            .automerge_sync()
-            .ok_or_else(not_configured)?
-            .process_pending()
-            .await?;
+        self.apply_local_changes().await?;
         let run = Run {
             identity,
             me: principal(identity)?,

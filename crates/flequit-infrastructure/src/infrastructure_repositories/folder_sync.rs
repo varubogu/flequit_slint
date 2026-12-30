@@ -75,7 +75,7 @@ impl InfrastructureRepositories {
                 .unified_manager
                 .sqlite_repositories()
                 .ok_or_else(not_configured)?,
-            queue: processor.queue().repository(),
+            processor,
         })
     }
 
@@ -407,12 +407,8 @@ impl FolderSyncPort for InfrastructureRepositories {
             .document_manager()
             .ok_or_else(not_configured)?
             .clone();
-        let processor = self
-            .unified_manager
-            .automerge_sync()
-            .ok_or_else(not_configured)?;
         // 書き出す前に、手元の書き込みを Automerge へ反映し終える
-        processor.process_pending().await?;
+        self.apply_local_changes().await?;
 
         let folder = SyncFolder::new(&request.folder);
         let device_dir = folder.device_dir(&request.device_id);
@@ -681,6 +677,7 @@ impl FolderSyncPort for InfrastructureRepositories {
         processor
             .flush_document(&project_document_key(project_id))
             .await?;
+        let _pass = processor.hold().await;
         let document = documents
             .lock()
             .await

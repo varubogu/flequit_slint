@@ -9,6 +9,7 @@ use std::sync::Arc;
 use tokio::sync::Mutex;
 
 use flequit_infrastructure_automerge::infrastructure::accounts::account::AccountLocalAutomergeRepository;
+use flequit_infrastructure_automerge::infrastructure::document::Document;
 use flequit_infrastructure_automerge::infrastructure::document_manager::{
     DocumentManager, DocumentType,
 };
@@ -117,6 +118,32 @@ impl AutomergeSyncTargets {
             self.signing.after_apply(document, before);
         }
         Ok(())
+    }
+
+    /// 文書。無ければ空の文書を作る
+    pub async fn document(&self, doc_type: &DocumentType) -> Result<Document, RepositoryError> {
+        Ok(self
+            .document_manager
+            .lock()
+            .await
+            .get_or_create(doc_type)
+            .await?)
+    }
+
+    /// `write` で文書へ直接書いた変更に署名する。`write` が失敗しても、途中まで書いた分に署名する
+    pub(super) async fn sign_written<T>(
+        &self,
+        document: &Document,
+        write: impl Future<Output = Result<T, RepositoryError>>,
+    ) -> Result<T, RepositoryError> {
+        let before = self.signing.before_apply(document);
+        let result = write.await;
+        self.signing.after_apply(document, before);
+        result
+    }
+
+    pub(super) fn accounts(&self) -> &AccountLocalAutomergeRepository {
+        &self.accounts
     }
 
     async fn apply_unsigned(&self, change: &AutomergeChange) -> Result<(), RepositoryError> {

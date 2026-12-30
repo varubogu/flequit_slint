@@ -177,6 +177,14 @@ pub struct SyncRequeueReport {
     pub not_failed: Vec<i64>,
 }
 
+/// `failed` の変更を、保存済みの内容で直した結果。どちらも反映先のドキュメント
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SyncRepairReport {
+    pub repaired: Vec<String>,
+    /// 直せなかった。`failed` のまま残る
+    pub not_repaired: Vec<String>,
+}
+
 /// Automerge 同期キューの診断と、反映を諦めた変更の再投入
 ///
 /// Automerge ストレージを使わない構成ではキューが無い。そのとき
@@ -196,6 +204,9 @@ pub trait SyncDiagnosticsPort: Send + Sync {
         &self,
         ids: &[i64],
     ) -> Result<SyncRequeueReport, RepositoryError>;
+
+    /// `failed` の行のあるドキュメントを、この端末に保存してある今の内容に合わせ、その行を片付ける
+    async fn repair_failed_sync_changes(&self) -> Result<SyncRepairReport, RepositoryError>;
 }
 
 #[async_trait]
