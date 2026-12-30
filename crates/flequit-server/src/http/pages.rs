@@ -596,6 +596,7 @@ body{font:16px/1.6 system-ui,sans-serif;max-width:22rem;margin:12vh auto;padding
 h1{font-size:1.4rem}\
 label{display:block;margin-top:1rem}\
 input{display:block;box-sizing:border-box;width:100%;font:inherit;padding:.5rem;margin-top:.25rem}\
+input[type=checkbox]{display:inline;width:auto;margin:0 .5rem 0 0}\
 button{font:inherit;width:100%;padding:.6rem;margin-top:1.5rem}\
 .or{text-align:center;margin:1.5rem 0 0}\
 ul{list-style:none;padding:0}\

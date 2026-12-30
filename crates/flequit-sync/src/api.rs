@@ -393,6 +393,9 @@ pub struct PushItems {
     pub items: Vec<WireItem>,
 }
 
+/// 荷を拒んだ理由: 置き場の持ち主が、保存量の上限に達している
+pub const OVER_LIMIT: &str = "over_limit";
+
 #[derive(Serialize, Deserialize, Debug)]
 pub struct PushResults {
     /// 送った順

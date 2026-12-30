@@ -3,6 +3,7 @@
 //! 秘密の値は直接書かず、それを入れたファイルの場所を書く。相対パスは設定ファイルのフォルダから数える。
 
 use std::net::SocketAddr;
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
@@ -14,6 +15,14 @@ use url::Url;
 use crate::providers::{ClientSecret, Provider, ProviderKind, is_loopback, is_trustworthy};
 use crate::secret::random_bytes;
 use crate::store::StorageKey;
+
+/// 保存量を数える単位
+pub const MB: u64 = 1024 * 1024;
+
+/// 人に見せる保存量
+pub fn megabytes(bytes: u64) -> String {
+    format!("{:.1} MB", bytes as f64 / MB as f64)
+}
 
 #[derive(Debug, Error)]
 pub enum ConfigError {
@@ -78,6 +87,8 @@ pub struct Config {
     pub content: ContentMode,
     /// ブラウザの画面のファイルがあるフォルダ。あれば、ブラウザから使えるようにする。中身を読める方式でだけ働く
     pub web: Option<PathBuf>,
+    /// 1 人が預けられるバイト数。無ければ限りが無い
+    pub storage_limit: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -92,6 +103,7 @@ struct File {
     #[serde(default = "default_content")]
     content: ContentMode,
     web: Option<PathBuf>,
+    storage_limit_mb: Option<NonZeroU32>,
     #[serde(default)]
     registration: Registration,
     #[serde(default = "default_password_login")]
@@ -236,6 +248,7 @@ impl Config {
             },
             content: file.content,
             web: file.web.map(|web| folder.join(web)),
+            storage_limit: file.storage_limit_mb.map(|mb| u64::from(mb.get()) * MB),
         })
     }
 }
@@ -300,7 +313,17 @@ mod tests {
         assert_eq!(config.login.registration, Registration::Invite);
         assert_eq!(config.content, ContentMode::Readable);
         assert!(config.web.is_none());
+        assert_eq!(config.storage_limit, None);
         assert!(config.listen.ip().is_loopback());
+    }
+
+    #[test]
+    fn the_storage_limit_is_in_megabytes() {
+        let config = load(
+            "public_url = \"https://sync.example\"\ndatabase_url = \"a\"\n\
+             storage_key_file = \"storage.key\"\nstorage_limit_mb = 200\n",
+        );
+        assert_eq!(config.unwrap().storage_limit, Some(200 * 1024 * 1024));
     }
 
     #[test]
@@ -325,6 +348,7 @@ mod tests {
         for line in [
             "database_url = \"a\"\ndatabase_url_file = \"database\"",
             "database_url = \"a\"\ncontent = \"hidden\"",
+            "database_url = \"a\"\nstorage_limit_mb = 0",
             "database_url = \"a\"\nregistraton = \"open\"",
         ] {
             assert!(load(&format!("{rest}{line}\n")).is_err(), "{line}");

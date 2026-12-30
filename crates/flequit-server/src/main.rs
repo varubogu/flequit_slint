@@ -5,7 +5,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use clap::{Parser, Subcommand};
-use flequit_server::config::{Config, ConfigError, generate_storage_key};
+use flequit_server::config::{Config, ConfigError, generate_storage_key, megabytes};
 use flequit_server::http;
 use flequit_server::page_files::{PageError, PageFiles};
 use flequit_server::store::{
@@ -47,13 +47,22 @@ enum Command {
     Invite,
     /// Print a link that sets a new password, once, within a day.
     ResetPassword { email: String },
-    /// List the accounts and how they log in.
+    /// List the accounts, how much each one keeps here and how they log in.
     Accounts,
     /// Sign out every device of an account. Use it when an identity provider has closed the account:
     /// the server does not notice by itself. It does not stop the person from logging in again.
     SignOut {
         /// The email address, the name at the identity provider or the ID, as `accounts` lists them.
         account: String,
+    },
+    /// Delete an account with everything it owns on this server. Data on devices with the app stays
+    /// there. This cannot be undone.
+    DeleteAccount {
+        /// The email address, the name at the identity provider or the ID, as `accounts` lists them.
+        account: String,
+        /// Delete it even if it owns projects that others take part in. Those stop syncing for them.
+        #[arg(long)]
+        with_shared_projects: bool,
     },
     /// Run once after restoring a backup, before `serve`: devices then sync from the start.
     AfterRestore,
@@ -112,6 +121,19 @@ enum Failure {
     UnknownAccount,
     #[error("several accounts have this name; use the ID that `flequit-server accounts` lists")]
     AmbiguousAccount,
+    #[error(
+        "the account owns {0} projects that others take part in; ask the person to hand them over, or \
+         add --with-shared-projects to delete them too"
+    )]
+    SharedProjects(usize),
+}
+
+async fn only_account(store: &Store, name: &str) -> Result<Uuid, Failure> {
+    match store.accounts_named(name).await?[..] {
+        [] => Err(Failure::UnknownAccount),
+        [id] => Ok(id),
+        _ => Err(Failure::AmbiguousAccount),
+    }
 }
 
 fn ways(methods: &LoginMethods) -> String {
@@ -159,7 +181,9 @@ async fn run(config: &Path, command: Command) -> Result<(), Failure> {
         return Ok(());
     }
     let config = Config::load(config)?;
-    let mut store = Store::connect(&config.database_url, config.storage_key.clone()).await?;
+    let mut store = Store::connect(&config.database_url, config.storage_key.clone())
+        .await?
+        .with_storage_limit(config.storage_limit);
     match command {
         Command::Serve => return serve(config, store).await,
         Command::Invite => println!("{}", store.create_invite().await?),
@@ -179,14 +203,27 @@ async fn run(config: &Path, command: Command) -> Result<(), Failure> {
         }
         Command::Accounts => {
             for account in store.accounts().await? {
-                println!("{}  {}", account.id, ways(&account.methods));
+                let used = megabytes(account.stored_bytes);
+                println!("{}  {used}  {}", account.id, ways(&account.methods));
             }
         }
-        Command::SignOut { account } => match store.accounts_named(&account).await?[..] {
-            [] => return Err(Failure::UnknownAccount),
-            [id] => println!("signed out {} devices", store.sign_out(id).await?),
-            _ => return Err(Failure::AmbiguousAccount),
-        },
+        Command::SignOut { account } => {
+            let id = only_account(&store, &account).await?;
+            println!("signed out {} devices", store.sign_out(id).await?);
+        }
+        Command::DeleteAccount {
+            account,
+            with_shared_projects,
+        } => {
+            let id = only_account(&store, &account).await?;
+            match store.shared_projects(id).await? {
+                count if count > 0 && !with_shared_projects => {
+                    return Err(Failure::SharedProjects(count));
+                }
+                _ => store.delete_account(id, with_shared_projects).await?,
+            }
+            println!("deleted {id}");
+        }
         Command::AfterRestore => println!("{}", store.renew_id().await?),
         Command::Content(command) => content(&config, &store, command).await?,
         Command::GenerateKey { .. } => {}

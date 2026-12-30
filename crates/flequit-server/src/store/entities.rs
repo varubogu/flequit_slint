@@ -64,6 +64,9 @@ entity!(space, "spaces", {
     last_seq: i64,
     access_seq: Option<i64>,
     created_at: i64,
+    payer_user_id: Option<Uuid>,
+    payer_root: Option<Vec<u8>>,
+    stored_bytes: i64,
 });
 
 entity!(access_list, "access_lists", {

@@ -34,7 +34,7 @@ fn batch(changes: Vec<WebChange>) -> WebBatch {
     }
 }
 
-async fn delegate(store: &Store, person: &Person) {
+pub async fn delegate(store: &Store, person: &Person) {
     let key = store.web_key(&person.principal).await.unwrap();
     let approval = KeyEntry::add(
         person.principal.user,

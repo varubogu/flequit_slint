@@ -142,6 +142,7 @@ pub(in crate::viewmodels::app) fn ui_error(error: ServerSyncError) -> UiError {
         ServerSyncError::InviteUnusable => "server.invite-unusable",
         ServerSyncError::OtherServer(_) => "server.other-server",
         ServerSyncError::ContentChanged => "server.content-changed",
+        ServerSyncError::Full => "server.full",
         ServerSyncError::Refused(_) | ServerSyncError::NotThere(_) | ServerSyncError::Outdated => {
             "server.refused"
         }
@@ -331,17 +332,22 @@ where
     if is_undone {
         // The change is gone from the screen as well, which only the user can
         // answer. The next ones are not held back.
-        report_error(&context.weak, "server.change-refused");
+        let code = match report.is_full {
+            true => "server.change-full",
+            false => "server.change-refused",
+        };
+        report_error(&context.weak, code);
         runs(context).note_success();
     } else if report.refused.is_some() {
         runs(context).note_failure();
     } else {
         runs(context).note_success();
     }
-    let problem = if report.refused.is_some() && !is_undone {
-        "server.refused"
-    } else {
-        ""
+    let problem = match &report.refused {
+        Some(_) if is_undone => "",
+        Some(_) if report.is_full => "server.full",
+        Some(_) => "server.refused",
+        None => "",
     };
     let applied = report.received.applied_changes as i32;
     let held = report.received.quarantined_changes as i32;

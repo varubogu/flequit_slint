@@ -18,7 +18,8 @@ use super::entities::{item, item_body, space, space_member};
 use super::notices::Topic;
 use super::principals::{holders_of, key_list};
 use super::spaces::{current_access, role_in};
-use super::{StorageKey, Store, StoreError, fixed, from_db, lock_space, now_ms, to_db};
+use super::usage::room_for;
+use super::{StorageKey, Store, StoreError, cipher, fixed, from_db, lock_space, now_ms, to_db};
 
 /// 送られた荷 1 つの結果
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -46,6 +47,8 @@ pub enum RejectReason {
     WrongMode,
     /// 本体を封じた鍵が、今の世代のものでない
     OldKey,
+    /// 置き場の持ち主が、保存量の上限に達している
+    OverLimit,
     /// 記録と本体が合わない、別の文書の記録など
     Malformed(String),
 }
@@ -96,7 +99,7 @@ impl Store {
         items: &[Item],
     ) -> Result<Vec<PushOutcome>, StoreError> {
         let txn = self.db.begin().await?;
-        let mut intake = Intake::open(&txn, &self.key, space, actor).await?;
+        let mut intake = self.open_intake(&txn, space, actor).await?;
         let mut outcomes = Vec::with_capacity(items.len());
         for item in items {
             outcomes.push(match intake.already_stored(item).await? {
@@ -126,11 +129,12 @@ impl Store {
         items: &[Item],
     ) -> Result<(), StoreError> {
         let txn = self.db.begin().await?;
-        let mut intake = Intake::open(&txn, &self.key, space, actor).await?;
+        let mut intake = self.open_intake(&txn, space, actor).await?;
         intake.start_leaving()?;
         let refuse = |reason: &RejectReason| match reason {
             RejectReason::OldKey => StoreError::OldKey,
             RejectReason::WrongMode => StoreError::OtherMode,
+            RejectReason::OverLimit => StoreError::OverLimit,
             reason => StoreError::Invalid(format!("item: {reason:?}")),
         };
         let own = intake.key_list(actor).await?;
@@ -231,6 +235,16 @@ impl Store {
         }
     }
 
+    /// 置き場をロックし、荷を入れられるようにする
+    pub(super) async fn open_intake<'a>(
+        &'a self,
+        txn: &'a DatabaseTransaction,
+        space: SpaceId,
+        actor: &Principal,
+    ) -> Result<Intake<'a>, StoreError> {
+        Intake::open(txn, &self.key, self.storage_limit, space, actor).await
+    }
+
     pub(super) fn restore(
         &self,
         space: SpaceId,
@@ -307,6 +321,15 @@ pub(super) fn new_body(
     })
 }
 
+/// 荷を保存するのに使うバイト数。記録と、保存する形の本体
+fn size_of(item: &Item) -> i64 {
+    let body = match &item.body {
+        ItemBody::Readable(bytes) => bytes.len() + cipher::OVERHEAD,
+        ItemBody::Sealed { bytes, .. } => bytes.len(),
+    };
+    i64::try_from(item.record.to_json_line().len() + body).unwrap_or(i64::MAX)
+}
+
 /// サーバが代わりに署名するもの
 pub(super) enum Signed<'a> {
     Change(&'a Change),
@@ -314,7 +337,7 @@ pub(super) enum Signed<'a> {
     History(&'a [ChangeHash]),
 }
 
-/// 1 つの置き場へ荷を入れている間の状態。置き場は [`Intake::open`] から確定までロックされている
+/// 1 つの置き場へ荷を入れている間の状態。置き場は [`Store::open_intake`] から確定までロックされている
 pub(super) struct Intake<'a> {
     txn: &'a DatabaseTransaction,
     storage_key: &'a StorageKey,
@@ -322,6 +345,8 @@ pub(super) struct Intake<'a> {
     row: space::Model,
     role: MemberRole,
     is_leaving: bool,
+    /// 置き場の持ち主が、あと何バイト預けられるか。限りが無ければ `None`
+    room: Option<i64>,
     /// 今の世代。封をしない置き場では `None`
     epoch: Option<u32>,
     /// 鍵ごとの、最後に預かった記録
@@ -330,9 +355,10 @@ pub(super) struct Intake<'a> {
 }
 
 impl<'a> Intake<'a> {
-    pub(super) async fn open(
+    async fn open(
         txn: &'a DatabaseTransaction,
         storage_key: &'a StorageKey,
+        limit: Option<u64>,
         space: SpaceId,
         actor: &Principal,
     ) -> Result<Self, StoreError> {
@@ -344,6 +370,10 @@ impl<'a> Intake<'a> {
             .await?
             .and_then(|list| list.access.key_epoch)
             .map(|key| key.epoch);
+        let room = match limit {
+            Some(limit) => room_for(txn, &row, limit).await?,
+            None => None,
+        };
         Ok(Self {
             txn,
             storage_key,
@@ -351,6 +381,7 @@ impl<'a> Intake<'a> {
             row,
             role,
             is_leaving: false,
+            room,
             epoch,
             last_records: HashMap::new(),
             key_lists: HashMap::new(),
@@ -365,7 +396,13 @@ impl<'a> Intake<'a> {
             ));
         }
         self.is_leaving = true;
+        self.ignore_limit();
         Ok(())
+    }
+
+    /// 以後の荷を、上限によらず預かる
+    pub(super) fn ignore_limit(&mut self) {
+        self.room = None;
     }
 
     /// 同じ鍵・同じ連番の記録をすでに預かっていれば、その結果
@@ -421,6 +458,11 @@ impl<'a> Intake<'a> {
             && let Err(error) = item.check_readable()
         {
             return Ok(Some(RejectReason::Malformed(error.to_string())));
+        }
+        if self.room.is_some_and(|room| room < size_of(item)) {
+            // 1 つ入らなかったら、続く小さな荷も入れない
+            self.room = Some(0);
+            return Ok(Some(RejectReason::OverLimit));
         }
         Ok(None)
     }
@@ -500,6 +542,9 @@ impl<'a> Intake<'a> {
         item_body::Entity::insert(new_body(self.storage_key, self.space, seq, item)?)
             .exec_without_returning(self.txn)
             .await?;
+        let size = size_of(item);
+        self.row.stored_bytes += size;
+        self.room = self.room.map(|room| room - size);
         self.last_records.insert(record.key, Some(record.clone()));
         from_db(seq)
     }
@@ -530,10 +575,11 @@ impl<'a> Intake<'a> {
         Ok(reason)
     }
 
-    /// 最後の通し番号を書く。確定は呼び出した側で行う
+    /// 最後の通し番号と大きさを書く。確定は呼び出した側で行う
     pub(super) async fn finish(self) -> Result<(), StoreError> {
         space::Entity::update_many()
             .col_expr(space::Column::LastSeq, self.row.last_seq.into())
+            .col_expr(space::Column::StoredBytes, self.row.stored_bytes.into())
             .filter(space::Column::Id.eq(self.space.0))
             .exec(self.txn)
             .await?;

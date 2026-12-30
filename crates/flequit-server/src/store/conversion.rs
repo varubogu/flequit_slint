@@ -1079,7 +1079,7 @@ impl Store {
             .filter(space::Column::Id.eq(row.id))
             .exec(txn)
             .await?;
-        write_access(txn, &list).await?;
+        write_access(txn, &list, &list.access.owner).await?;
         if work.target == ContentMode::Sealed {
             // サーバが読める写しを残さない。戻したときは、荷からもう一度組み立てる
             forget_assembled(txn, work.space).await?;

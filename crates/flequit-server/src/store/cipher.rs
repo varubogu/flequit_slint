@@ -9,6 +9,10 @@ use super::StoreError;
 use crate::secret::random_bytes;
 
 const NONCE_LEN: usize = 12;
+const TAG_LEN: usize = 16;
+
+/// 暗号化で増えるバイト数
+pub(super) const OVERHEAD: usize = NONCE_LEN + TAG_LEN;
 
 /// 保存時の鍵（AES-256-GCM）。データベースとは別に保管する
 #[derive(Clone)]
@@ -67,6 +71,7 @@ mod tests {
     fn a_value_opens_only_with_its_key_in_its_place() {
         let key = StorageKey::from_bytes(&[1; 32]);
         let bytes = key.encrypt(b"row 1", b"secret").unwrap();
+        assert_eq!(bytes.len(), b"secret".len() + OVERHEAD);
         assert_eq!(key.decrypt(b"row 1", &bytes).unwrap(), b"secret");
         assert!(key.decrypt(b"row 2", &bytes).is_err());
         assert!(

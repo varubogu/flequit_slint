@@ -20,6 +20,7 @@ use super::pages::{
 };
 use super::text::Text;
 use super::{App, Shared, browser, external, passkeys};
+use crate::config::megabytes;
 use crate::password;
 use crate::store::{Method, Purpose, StoreError, normalize_email};
 
@@ -152,6 +153,18 @@ async fn render(
         );
     }
     let passkey = passkeys::add_form(text, app);
+    if let Some(email) = methods.email.as_deref().filter(|_| app.login.has_passwords) {
+        let _ = write!(
+            additions,
+            r#"<h2>{title}</h2><form method="post" action="/account/email">
+<label>{label}<input type="email" name="email" value="{email}" autocomplete="email" required></label>
+<p class="note">{note}</p><button>{title}</button></form>"#,
+            title = text.change_email,
+            label = text.email,
+            email = escape(email),
+            note = text.change_email_note,
+        );
+    }
     if app.login.has_passwords {
         let title = match methods.email {
             Some(_) => text.change_password,
@@ -160,16 +173,29 @@ async fn render(
         let _ = write!(
             additions,
             r#"<h2>{title}</h2><form method="post" action="/account/password">
-<label>{label}<input type="email" name="email" value="{email}" autocomplete="username" required></label>
+<label>{label}<input type="email" name="email" value="{email}" autocomplete="username" {lock} required></label>
 {password}<button>{title}</button></form>"#,
             label = text.email,
+            // アドレスだけを変える欄が別にある
+            lock = if methods.email.is_some() {
+                "readonly"
+            } else {
+                ""
+            },
             email = escape(methods.email.as_deref().unwrap_or_default()),
             password = new_password_field(text, text.new_password),
         );
     }
+    let used = megabytes(app.store.stored_bytes(account).await?);
+    let storage = match app.store.storage_limit() {
+        Some(limit) => text.storage_of.replace("{limit}", &megabytes(limit)),
+        None => text.storage.to_string(),
+    }
+    .replace("{used}", &used);
+    let deletion = deletion_form(text, app.store.shared_projects(account).await?);
     let body = format!(
-        r#"{message}<p class="note">{time}</p><h2>{title}</h2><ul>{rows}</ul>{additions}{passkey}
-<form method="post" action="/account/leave"><button>{leave}</button></form>"#,
+        r#"{message}<p class="note">{time}</p><p>{storage}</p><h2>{title}</h2><ul>{rows}</ul>{additions}{passkey}
+<form method="post" action="/account/leave"><button>{leave}</button></form>{deletion}"#,
         time = text.account_time,
         title = text.methods,
         leave = text.log_out,
@@ -179,6 +205,63 @@ async fn render(
     } else {
         page_with_passkeys(app, status, text, text.account, &body)
     })
+}
+
+fn deletion_form(text: &Text, shared_projects: usize) -> String {
+    let form = match shared_projects {
+        0 => format!(
+            r#"<form method="post" action="/account/delete">
+<label><input type="checkbox" name="confirm" value="yes" required>{}</label><button>{}</button></form>"#,
+            text.delete_confirm, text.delete_account
+        ),
+        count => format!("<p>{}</p>", shared_note(text, count)),
+    };
+    format!(
+        r#"<h2>{}</h2><p class="note">{}</p>{form}"#,
+        text.delete_account, text.delete_note
+    )
+}
+
+fn shared_note(text: &Text, count: usize) -> String {
+    text.delete_shared.replace("{count}", &count.to_string())
+}
+
+#[derive(Deserialize)]
+pub struct DeletionFields {
+    #[serde(default)]
+    confirm: String,
+}
+
+/// アカウントを消す。ほかの人が参加しているプロジェクトを所有している間は断る
+pub async fn delete(
+    State(App(app)): State<App>,
+    AccountUser(account): AccountUser,
+    headers: HeaderMap,
+    form: Result<Form<DeletionFields>, FormRejection>,
+) -> Response {
+    let text = Text::of(&headers);
+    if form.is_ok_and(|Form(fields)| fields.confirm != "yes") {
+        let problem = (StatusCode::BAD_REQUEST, text.delete_unconfirmed.to_string());
+        return show(&app, &headers, Some(problem)).await;
+    }
+    let result = async {
+        app.store.delete_account(account, false).await?;
+        let body = format!("<p>{}</p>", text.deleted);
+        let mut response = page(StatusCode::OK, text, text.deleted_title, &body);
+        browser::write(&app, &mut response, browser::ACCOUNT, "", 0)?;
+        Ok(response)
+    }
+    .await;
+    let problem = match result {
+        Ok(response) => return response,
+        // 理由と件数は、ページの中に出ている
+        Err(StoreError::NotAllowed(_)) => match app.store.shared_projects(account).await {
+            Ok(count) => (StatusCode::CONFLICT, shared_note(text, count)),
+            Err(error) => describe(text, error, text.add_expired),
+        },
+        Err(error) => describe(text, error, text.add_expired),
+    };
+    show(&app, &headers, Some(problem)).await
 }
 
 pub async fn leave(
@@ -232,6 +315,32 @@ pub async fn set_password(
     }
     .await;
     finish(&app, &headers, result).await
+}
+
+#[derive(Deserialize)]
+pub struct EmailFields {
+    email: String,
+}
+
+pub async fn change_email(
+    State(App(app)): State<App>,
+    AccountUser(account): AccountUser,
+    headers: HeaderMap,
+    form: Result<Form<EmailFields>, FormRejection>,
+) -> Response {
+    let text = Text::of(&headers);
+    let Some(fields) = form.ok().filter(|_| app.login.has_passwords) else {
+        return refused(text);
+    };
+    let result = match normalize_email(&fields.email) {
+        Some(email) => app.store.change_email(account, &email).await,
+        None => Err(StoreError::Invalid(text.email_malformed.into())),
+    };
+    match result {
+        // パスワードを外した後に、前から開いていた欄を送った
+        Err(StoreError::NotAllowed(_)) => refused(text),
+        result => finish(&app, &headers, result).await,
+    }
 }
 
 async fn remove(app: &Shared, headers: &HeaderMap, account: Uuid, method: Method) -> Response {

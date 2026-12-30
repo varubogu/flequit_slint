@@ -1,6 +1,7 @@
 //! ログイン、②の登録、端末の承認のテスト。HTTP の要求から、両方のデータベースで確かめる
 //! （走らせ方は `tests/store/main.rs` を参照）
 
+mod accounts;
 mod browsers;
 mod client;
 mod events;
@@ -26,6 +27,10 @@ use flequit_sync::{
 use sea_orm::{ConnectionTrait, Database};
 use serde_json::json;
 
+use accounts::{
+    an_email_address_changes_alone, deleting_an_account_leaves_nothing_behind,
+    projects_of_others_outlive_an_account,
+};
 use browsers::{
     a_browser_is_approved_from_a_device, a_browser_is_approved_with_the_recovery_key,
     a_browser_reaches_nothing_but_its_own_api, a_known_passkey_approves_a_browser,
@@ -92,6 +97,9 @@ on_both_databases!(
     a_passkey_is_only_good_where_it_was_asked_for,
     a_server_can_do_without_passwords,
     operators_see_and_sign_out_accounts,
+    an_email_address_changes_alone,
+    deleting_an_account_leaves_nothing_behind,
+    projects_of_others_outlive_an_account,
 );
 
 use web::{a_browser_api_needs_an_approved_login, the_browser_api_is_there_only_when_asked_for};

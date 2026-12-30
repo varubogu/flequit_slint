@@ -19,6 +19,7 @@ impl MigratorTrait for Migrator {
             Box::new(LoginMethodSchema),
             Box::new(WebSchema),
             Box::new(BrowserSchema),
+            Box::new(UsageSchema),
         ]
     }
 }
@@ -863,11 +864,119 @@ impl MigrationTrait for BrowserSchema {
     }
 }
 
+/// 1 人が預けている量
+struct UsageSchema;
+
+impl MigrationName for UsageSchema {
+    fn name(&self) -> &str {
+        "m20261230_000010_usage"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for UsageSchema {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        for column in [
+            // どの人の分に数えるか
+            ColumnDef::new("payer_user_id").uuid().take(),
+            ColumnDef::new("payer_root").blob().take(),
+            // 今の方式の荷の大きさ
+            integer("stored_bytes").default(0).take(),
+        ] {
+            manager
+                .alter_table(Table::alter().table("spaces").add_column(column).take())
+                .await?;
+        }
+        let db = manager.get_connection();
+        for sql in [
+            "UPDATE spaces SET payer_user_id = creator_user_id, payer_root = creator_root",
+            "UPDATE spaces SET \
+             payer_user_id = (SELECT m.user_id FROM space_members m \
+             WHERE m.space_id = spaces.id AND m.role = 'owner'), \
+             payer_root = (SELECT m.root FROM space_members m \
+             WHERE m.space_id = spaces.id AND m.role = 'owner') \
+             WHERE access_seq IS NOT NULL",
+            "UPDATE spaces SET stored_bytes = COALESCE((\
+             SELECT SUM(LENGTH(i.record) + LENGTH(b.body)) FROM items i \
+             JOIN item_bodies b ON b.space_id = i.space_id AND b.seq = i.seq \
+             WHERE i.space_id = spaces.id AND b.mode = spaces.mode), 0)",
+        ] {
+            db.execute_unprepared(sql).await?;
+        }
+        manager
+            .create_index(
+                Index::create()
+                    .name("spaces_by_payer")
+                    .table("spaces")
+                    .col("payer_user_id")
+                    .col("payer_root")
+                    .take(),
+            )
+            .await
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .drop_index(
+                Index::drop()
+                    .name("spaces_by_payer")
+                    .table("spaces")
+                    .to_owned(),
+            )
+            .await?;
+        for column in ["stored_bytes", "payer_root", "payer_user_id"] {
+            manager
+                .alter_table(Table::alter().table("spaces").drop_column(column).take())
+                .await?;
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use sea_orm_migration::sea_orm::{ConnectOptions, Database};
 
     use super::*;
+
+    /// 前からある置き場の量も数える
+    #[tokio::test]
+    async fn spaces_from_before_are_measured() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("server.db");
+        let path = path.display().to_string().replace('\\', "/");
+        let url = format!("sqlite://{path}?mode=rwc");
+        let db = Database::connect(url).await.unwrap();
+        Migrator::up(&db, Some(9)).await.unwrap();
+        for sql in [
+            // 引き継がれた置き場と、一覧がまだ無い置き場
+            "INSERT INTO spaces VALUES (x'01', x'05', 'project', 'sealed', x'0a', x'0b', 2, 1, 0)",
+            "INSERT INTO spaces VALUES (x'02', x'05', 'project', 'sealed', x'0a', x'0b', 0, NULL, 0)",
+            "INSERT INTO space_members VALUES (x'01', x'0a', x'0b', 'editor', 0)",
+            "INSERT INTO space_members VALUES (x'01', x'0c', x'0d', 'owner', 0)",
+            "INSERT INTO items VALUES (x'01', 1, x'0e', 0, 'four', 0)",
+            "INSERT INTO items VALUES (x'01', 2, x'0e', 1, 'five5', 0)",
+            "INSERT INTO item_bodies VALUES (x'01', 1, 'sealed', 1, x'0102')",
+            "INSERT INTO item_bodies VALUES (x'01', 2, 'sealed', 1, x'010203')",
+            // 変換の途中の写しは数えない
+            "INSERT INTO item_bodies VALUES (x'01', 1, 'readable', NULL, x'01020304')",
+        ] {
+            db.execute_unprepared(sql).await.unwrap();
+        }
+        Migrator::up(&db, None).await.unwrap();
+        for expected in [
+            "id = x'01' AND payer_user_id = x'0c' AND payer_root = x'0d' AND stored_bytes = 14",
+            "id = x'02' AND payer_user_id = x'0a' AND payer_root = x'0b' AND stored_bytes = 0",
+        ] {
+            let found = db
+                .execute_unprepared(&format!("UPDATE spaces SET last_seq = 9 WHERE {expected}"))
+                .await
+                .unwrap();
+            assert_eq!(found.rows_affected(), 1, "{expected}");
+        }
+        Migrator::down(&db, Some(1)).await.unwrap();
+        db.close().await.unwrap();
+    }
 
     /// 表を作り直しても、ログイン中の端末は残る
     #[tokio::test]

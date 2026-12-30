@@ -38,6 +38,7 @@ pub(super) fn remote(error: RemoteError) -> ServerSyncError {
         RemoteError::Refused { ref code, .. } => match code.as_str() {
             "GENERAL_003" => ServerSyncError::NotThere(error.to_string()),
             "SYNC_005" => ServerSyncError::ContentChanged,
+            "SYNC_009" => ServerSyncError::Full,
             "SYNC_006" | "SYNC_007" => ServerSyncError::Outdated,
             _ => ServerSyncError::Refused(error.to_string()),
         },

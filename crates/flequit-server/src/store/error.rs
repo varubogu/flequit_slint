@@ -40,6 +40,9 @@ pub enum StoreError {
     /// 変更を書ける役割でない
     #[error("the person may not write here")]
     NotAWriter,
+    /// 置き場の持ち主が、保存量の上限に達している
+    #[error("the owner of the space has used up the storage")]
+    OverLimit,
     /// Web のための鍵を、利用者がまだ認めていないか、認めるのをやめた
     #[error("the server has no approved key of the user")]
     NotDelegated,

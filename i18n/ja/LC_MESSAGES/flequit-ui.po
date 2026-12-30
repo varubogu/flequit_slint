@@ -3150,6 +3150,16 @@ msgstr "このアカウントは、この端末に登録された別のユーザ
 
 #: crates/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
+msgid "The project owner's storage on the server is full, so the change was taken back."
+msgstr "プロジェクトの所有者がサーバに保存できる量の上限に達しているため、変更を元に戻しました。"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "The project owner's storage on the server is full."
+msgstr "プロジェクトの所有者がサーバに保存できる量の上限に達しています。"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
 msgid "The server did not accept the request."
 msgstr "サーバが要求を受け付けませんでした。"
 

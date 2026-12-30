@@ -21,6 +21,9 @@ pub enum TransportError {
     NotApproved,
     #[error("the server does not have it")]
     NotFound,
+    /// 置き場の持ち主が、保存量の上限に達している
+    #[error("the owner has used up the storage on the server")]
+    Full,
     /// サーバが断った。やり直しても変わらない
     #[error("the server refused: {0}")]
     Refused(String),
@@ -29,7 +32,7 @@ pub enum TransportError {
 impl TransportError {
     /// 要求そのものが断られたか。違えば、状況が変わった後に同じ要求が通りうる
     pub(crate) fn is_final(&self) -> bool {
-        matches!(self, Self::NotFound | Self::Refused(_))
+        matches!(self, Self::NotFound | Self::Full | Self::Refused(_))
     }
 }
 
@@ -41,6 +44,7 @@ impl From<TransportError> for ServerSyncError {
             TransportError::LoginRequired => Self::LoginRequired,
             TransportError::NotApproved => Self::NotApproved,
             TransportError::NotFound => Self::NotThere(message),
+            TransportError::Full => Self::Full,
             TransportError::Refused(why) => Self::Refused(why),
         }
     }

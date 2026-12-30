@@ -190,6 +190,8 @@ export global I18n {
             : code == "server.timezone-unknown" ? @tr("Error" => "The timezone of this device is unknown. Choose one in the date and time settings first.")
             : code == "server.offline" ? @tr("Error" => "There is no connection to the server, so nothing was changed. Try again once it is back.")
             : code == "server.change-refused" ? @tr("Error" => "The server did not accept a change, so it was taken back.")
+            : code == "server.change-full" ? @tr("Error" => "The project owner's storage on the server is full, so the change was taken back.")
+            : code == "server.full" ? @tr("Error" => "The project owner's storage on the server is full.")
             : code == "server.refused" ? @tr("Error" => "The server did not accept the request.")
             : code == "" ? ""
             : @tr("Error" => "Something went wrong.");

@@ -3,6 +3,7 @@
 //! SQLite と PostgreSQL で同じコードが動く。書き込みは置き場ごとに直列化する（[`lock_space`]）。
 //! ログインしているか、端末が承認済みかは、呼び出す側が確かめてから [`Principal`] を渡す。
 
+mod account_removal;
 mod accounts;
 mod browsers;
 mod calendar_feeds;
@@ -22,6 +23,7 @@ mod readable;
 mod sessions;
 mod space_keys;
 mod spaces;
+mod usage;
 mod web;
 mod web_start;
 
@@ -75,6 +77,8 @@ pub struct Store {
     board: notices::Board,
     /// 書いている端末のセッション（[`Store::acting_in`]）
     acting: Option<Uuid>,
+    /// 1 人が預けられるバイト数。`None` なら限りが無い
+    storage_limit: Option<u64>,
 }
 
 impl Store {
@@ -109,7 +113,20 @@ impl Store {
             file,
             board: notices::Board::new(),
             acting: None,
+            storage_limit: None,
         })
+    }
+
+    /// 1 人が預けられる量を、`limit` バイトまでにする
+    pub fn with_storage_limit(self, limit: Option<u64>) -> Self {
+        Self {
+            storage_limit: limit,
+            ..self
+        }
+    }
+
+    pub fn storage_limit(&self) -> Option<u64> {
+        self.storage_limit
     }
 
     /// データベースの識別子。端末は受け取った位置をこれと組で覚え、違えば初めから受け取り直す

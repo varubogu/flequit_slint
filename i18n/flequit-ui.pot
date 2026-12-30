@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-12-30 03:18+0000\n"
+"POT-Creation-Date: 2026-12-30 07:23+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -855,6 +855,18 @@ msgstr ""
 #: crates/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
 msgid "The server did not accept a change, so it was taken back."
+msgstr ""
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid ""
+"The project owner's storage on the server is full, so the change was taken "
+"back."
+msgstr ""
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "The project owner's storage on the server is full."
 msgstr ""
 
 #: crates/flequit-ui/ui/globals/i18n.slint
