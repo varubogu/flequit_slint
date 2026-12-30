@@ -33,6 +33,8 @@ in_both_modes! {
     a_restarted_device_goes_on
     changes_are_signalled
     a_waiting_device_hears_of_its_approval
+    a_full_server_takes_the_rest_once_there_is_room
+    a_deleted_account_can_start_again
 }
 
 type Name = Option<&'static str>;
@@ -427,4 +429,53 @@ async fn a_restarted_device_goes_on(content: ContentMode) {
     b.sync().await;
     a.sync().await;
     name_on(&a, &project, Some("From B")).await;
+}
+
+async fn a_full_server_takes_the_rest_once_there_is_room(content: ContentMode) {
+    let mut server = Server::start(content).await;
+    let (a, b, project) = paired(&server).await;
+    server.stop().await;
+    server.store = server.store.clone().with_storage_limit(Some(1));
+    server.resume().await;
+    a.rename(&project, "Too much").await;
+    for _ in 0..2 {
+        let report = a.sync().await.unwrap();
+        assert!(report.is_full);
+        assert_eq!((report.sent_items, report.refused.is_some()), (0, true));
+        assert!(a.has_unsent().await);
+    }
+
+    server.stop().await;
+    server.store = server.store.clone().with_storage_limit(None);
+    server.resume().await;
+    let report = a.sync().await.unwrap();
+    assert!(!report.is_full && report.sent_items > 0);
+    b.sync().await;
+    name_on(&b, &project, Some("Too much")).await;
+}
+
+async fn a_deleted_account_can_start_again(content: ContentMode) {
+    let server = Server::start(content).await;
+    let (a, b, project) = paired(&server).await;
+    let account = server.store.accounts().await.unwrap()[0].id;
+    server.store.delete_account(account, false).await.unwrap();
+    for device in [&a, &b] {
+        let refused = device.try_sync().await;
+        assert!(matches!(refused, Err(ServerSyncError::LoginRequired)));
+        // 手元のものは残る
+        assert!(device.project_name(&project).await.is_some());
+        server_sync::sign_out(&device.repositories, &device.store)
+            .await
+            .unwrap();
+    }
+
+    let outcome = a.log_in(&server, "register").await.unwrap();
+    assert!(matches!(outcome, LoginOutcome::Linked { new_keys: None }));
+    a.put_on_server(&project, true).await;
+    a.rename(&project, "Again").await;
+    a.sync().await;
+    let outcome = b.log_in(&server, "authorize").await.unwrap();
+    assert!(matches!(outcome, LoginOutcome::Linked { new_keys: None }));
+    b.sync().await;
+    name_on(&b, &project, Some("Again")).await;
 }

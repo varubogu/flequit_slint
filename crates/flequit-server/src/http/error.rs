@@ -87,6 +87,7 @@ impl From<StoreError> for ApiError {
             StoreError::DeviceNotApproved => Self::new(StatusCode::FORBIDDEN, "AUTH_004", message),
             StoreError::NotDelegated => Self::new(StatusCode::FORBIDDEN, "AUTH_006", message),
             StoreError::NotAWriter => Self::new(StatusCode::FORBIDDEN, "SYNC_004", message),
+            StoreError::OverLimit => Self::new(StatusCode::FORBIDDEN, "SYNC_009", message),
             StoreError::AlreadyInUse(_) => Self::new(StatusCode::CONFLICT, "AUTH_005", message),
             StoreError::TooManyAttempts(_) => {
                 Self::new(StatusCode::TOO_MANY_REQUESTS, "GENERAL_005", message)

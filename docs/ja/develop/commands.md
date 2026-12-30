@@ -83,6 +83,7 @@ storage_key_file = "storage.key"
 registration = "invite"                # open / invite / closed
 content = "readable"                   # 運営者が中身を読める readable（既定）/ 読めない sealed
 web = "web"                            # ブラウザの画面のフォルダ。無ければブラウザからは使えない（readable だけ）
+storage_limit_mb = 1024                # 1 人が保存できる量（MB）。書かなければ無制限（既定）
 ```
 
 | 用途 | コマンド（`cargo run -p flequit-server --` に続けて書く） |
@@ -91,13 +92,16 @@ web = "web"                            # ブラウザの画面のフォルダ。
 | 起動 | `serve` |
 | 登録の招待コードを作る | `invite` |
 | パスワードの再設定の URL を作る | `reset-password {メールアドレス}` |
-| アカウントとログイン方法の一覧 | `accounts` |
+| アカウント、保存している量、ログイン方法の一覧 | `accounts` |
 | アカウントのすべての端末をサインアウトさせる | `sign-out {メールアドレス・IdP での名前・ID}` |
+| アカウントを、所有するデータごと消す（元に戻せない） | `delete-account {メールアドレス・IdP での名前・ID}`。ほかの人が参加しているプロジェクトも消すときは `--with-shared-projects` |
 | バックアップから戻した後、起動の前に 1 度だけ | `after-restore` |
 
 - 設定ファイルの場所は `--config` で変える
 - `web` には、[Web ビルド](#web-ビルド) で作ったものを含む `web/` フォルダを指定する。画面は `{public_url}/app/`。中身を入れ替えたら
   サーバを起動し直す
+- `storage_limit_mb` は、プロジェクトの所有者ごとに効く。数え方は
+  [`server-sync.md`](design/data/server-sync.md)「保存量の上限」
 - `content` は使い始めた後でも変えられる（次の項）
 - PostgreSQL を使う実行ファイルは `--features postgres` を付けてビルドする
 

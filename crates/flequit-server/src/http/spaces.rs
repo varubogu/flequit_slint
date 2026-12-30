@@ -4,8 +4,8 @@ use axum::extract::{Path, Query, State};
 use flequit_infrastructure_automerge::signatures::SignedDocumentId;
 use flequit_sync::api::{
     AccessLists, AddKeyWraps, CreateSpace, CreatedSpace, Done, ModeChange, ModeChangeStep,
-    PreparedChange, PushItems, PushResult, PushResults, PutAccess, ReceivedItem, ReceivedItems,
-    SpaceKeys, SpaceSummary, SyncStatus, WireItem, WireKeyWrap, WirePreviousKey,
+    OVER_LIMIT, PreparedChange, PushItems, PushResult, PushResults, PutAccess, ReceivedItem,
+    ReceivedItems, SpaceKeys, SpaceSummary, SyncStatus, WireItem, WireKeyWrap, WirePreviousKey,
 };
 use flequit_sync::{AccessList, Item, KeyWrap, SpaceId, SyncError};
 use serde::Deserialize;
@@ -148,6 +148,7 @@ fn name(reason: &RejectReason) -> &'static str {
         RejectReason::NotAWriter => "not_a_writer",
         RejectReason::WrongMode => "wrong_mode",
         RejectReason::OldKey => "old_key",
+        RejectReason::OverLimit => OVER_LIMIT,
         RejectReason::Malformed(_) => "malformed",
     }
 }

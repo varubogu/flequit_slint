@@ -20,7 +20,7 @@ use sea_orm::{
 use uuid::Uuid;
 
 use super::entities::{principal, session, space, space_member, web_key, web_write};
-use super::items::{Intake, RejectReason, Signed, note_left};
+use super::items::{RejectReason, Signed, note_left};
 use super::members::{add_request, delete_request, owner_of};
 use super::notices::Topic;
 use super::principals::{key_list, lock_principal};
@@ -89,6 +89,13 @@ impl WebBatch {
             && self.joining.is_none()
             && self.adopted.is_empty()
             && show_profile(self).is_empty()
+    }
+
+    /// 人を外すか、自分が抜ける操作。上限に達していてもできる
+    fn makes_way(&self) -> bool {
+        let leaves = matches!(self.joining, Some((_, Joining::Leave | Joining::Withdraw)));
+        let mut members = self.changes.iter().flat_map(|web| &web.members);
+        leaves || members.any(|member| matches!(member, Membership::Taken(_)))
     }
 }
 
@@ -219,6 +226,7 @@ impl Store {
             step.change = Some(change);
             step.members.extend(&web.members);
         }
+        let makes_way = batch.makes_way();
         for (space, step) in steps {
             let space = SpaceId(space);
             if step.adopted.is_some() && owner_of(&txn, space).await? != Some(*actor) {
@@ -229,7 +237,10 @@ impl Store {
                 step.adopted.map(Signed::History),
             ];
             if signed.iter().any(Option::is_some) {
-                let mut intake = Intake::open(&txn, &self.key, space, actor).await?;
+                let mut intake = self.open_intake(&txn, space, actor).await?;
+                if makes_way {
+                    intake.ignore_limit();
+                }
                 if step.joining == Some(&Joining::Leave) {
                     intake.start_leaving()?;
                 }
@@ -238,6 +249,7 @@ impl Store {
                         None => {}
                         Some(RejectReason::NotAWriter) => return Err(StoreError::NotAWriter),
                         Some(RejectReason::WrongMode) => return Err(StoreError::OtherMode),
+                        Some(RejectReason::OverLimit) => return Err(StoreError::OverLimit),
                         Some(reason) => {
                             return Err(StoreError::Invalid(format!("change: {reason:?}")));
                         }
@@ -446,7 +458,7 @@ pub(super) async fn open_space(
         content: mode,
         key_epoch: None,
     };
-    write_access(txn, &AccessList::sign(secret, None, list)?).await?;
+    write_access(txn, &AccessList::sign(secret, None, list)?, actor).await?;
     Ok(space)
 }
 
@@ -537,7 +549,7 @@ async fn change_members(
         ..current.access.clone()
     };
     let next = AccessList::sign(secret, Some(&current), next)?;
-    write_access(txn, &next).await?;
+    write_access(txn, &next, actor).await?;
     let gone = people_of(&current).filter(|person| people_of(&next).all(|other| other != *person));
     Ok(gone.map(Topic::Person).collect())
 }

@@ -47,6 +47,9 @@ pub enum ServerSyncError {
     /// 招待コードが、登録していないサーバのもの
     #[error("the invite is for another server: {0}")]
     OtherServer(String),
+    /// 置き場の持ち主が、サーバの保存量の上限に達している
+    #[error("the owner has used up the storage on the server")]
+    Full,
     /// サーバが断ったか、思わぬ応答をした
     #[error("the server refused: {0}")]
     Refused(String),
@@ -118,6 +121,8 @@ pub struct ServerSyncReport {
     pub sent_items: usize,
     /// サーバが預からなかった荷があれば、最初の理由
     pub refused: Option<String>,
+    /// 預からなかった荷に、保存量の上限によるものがある
+    pub is_full: bool,
     /// 中身を開ける鍵が、まだこの端末に届いていない置き場がある
     pub is_waiting_for_keys: bool,
 }

@@ -295,8 +295,7 @@ impl<T: Transport> Exchange<T> {
                     .with(|state| state.note_written(&request, written)),
                 Err(error) if error.is_final() => {
                     tracing::warn!(%error, "a change was turned down");
-                    self.shared
-                        .with(|state| state.note_refused(error.to_string()));
+                    self.shared.with(|state| state.note_refused(&error));
                 }
                 Err(error) => return Err(error),
             }

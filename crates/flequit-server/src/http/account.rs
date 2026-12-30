@@ -20,6 +20,7 @@ use super::pages::{
 };
 use super::text::Text;
 use super::{App, Shared, browser, external, passkeys};
+use crate::config::megabytes;
 use crate::password;
 use crate::store::{Method, Purpose, StoreError, normalize_email};
 
@@ -185,9 +186,15 @@ async fn render(
             password = new_password_field(text, text.new_password),
         );
     }
+    let used = megabytes(app.store.stored_bytes(account).await?);
+    let storage = match app.store.storage_limit() {
+        Some(limit) => text.storage_of.replace("{limit}", &megabytes(limit)),
+        None => text.storage.to_string(),
+    }
+    .replace("{used}", &used);
     let deletion = deletion_form(text, app.store.shared_projects(account).await?);
     let body = format!(
-        r#"{message}<p class="note">{time}</p><h2>{title}</h2><ul>{rows}</ul>{additions}{passkey}
+        r#"{message}<p class="note">{time}</p><p>{storage}</p><h2>{title}</h2><ul>{rows}</ul>{additions}{passkey}
 <form method="post" action="/account/leave"><button>{leave}</button></form>{deletion}"#,
         time = text.account_time,
         title = text.methods,

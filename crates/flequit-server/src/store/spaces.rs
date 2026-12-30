@@ -19,6 +19,7 @@ use super::members::delete_request;
 use super::notices::Topic;
 use super::principals::{key_list, lock_principal};
 use super::space_keys::{NewKeys, are_keys_due, replace_keys};
+use super::usage::charge_to;
 use super::{Store, StoreError, fixed, from_db, lock_space, now_ms, to_db};
 
 /// 読める置き場 1 つの様子。端末はこれを見て、受け取る荷と送る荷を決める
@@ -119,7 +120,7 @@ impl Store {
         let has_new_key = changes_key(current.as_ref(), list, keys)?;
         check_writers(&txn, &owner, list).await?;
 
-        write_access(&txn, list).await?;
+        write_access(&txn, list, actor).await?;
         if has_new_key && let Some(keys) = keys {
             replace_keys(&txn, list.access.space, &list.access.owner, keys).await?;
             forget_exposed_key(&txn, list.access.space).await?;
@@ -275,6 +276,9 @@ pub(super) async fn find_or_create(
         last_seq: Set(0),
         access_seq: Set(None),
         created_at: Set(now_ms()),
+        payer_user_id: Set(Some(creator.user.0)),
+        payer_root: Set(Some(creator.root.0.to_vec())),
+        stored_bytes: Set(0),
     })
     .exec_without_returning(txn)
     .await?;
@@ -311,10 +315,11 @@ pub(super) async fn check_writers(
     Ok(())
 }
 
-/// 確かめ終えた一覧を、今のものにする
+/// 確かめ終えた一覧を、今のものにする。`signer` は一覧に署名した人
 pub(super) async fn write_access(
     txn: &impl ConnectionTrait,
     list: &AccessList,
+    signer: &Principal,
 ) -> Result<(), StoreError> {
     let space = list.access.space;
     let seq = to_db(list.seq)?;
@@ -349,6 +354,9 @@ pub(super) async fn write_access(
         .filter(space::Column::Id.eq(space.0))
         .exec(txn)
         .await?;
+    if *signer == list.access.owner {
+        charge_to(txn, space, signer).await?;
+    }
     Ok(())
 }
 

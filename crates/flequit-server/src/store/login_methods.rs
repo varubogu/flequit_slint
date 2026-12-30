@@ -97,6 +97,8 @@ pub struct StoredPasskey {
 pub struct AccountSummary {
     pub id: Uuid,
     pub methods: LoginMethods,
+    /// 預けている量
+    pub stored_bytes: u64,
 }
 
 impl Store {
@@ -327,6 +329,7 @@ impl Store {
             let methods = passkeys.entry(row.account_id).or_default();
             methods.push(passkey_method(row));
         }
+        let mut stored = self.stored_bytes_of_all().await?;
         Ok(login_account::Entity::find()
             .order_by_asc(login_account::Column::CreatedAt)
             .order_by_asc(login_account::Column::Id)
@@ -335,6 +338,11 @@ impl Store {
             .into_iter()
             .map(|row| AccountSummary {
                 id: row.id,
+                stored_bytes: row
+                    .user_id
+                    .zip(row.root)
+                    .and_then(|person| stored.remove(&person))
+                    .unwrap_or(0),
                 methods: LoginMethods {
                     email: row.email,
                     identities: identities.remove(&row.id).unwrap_or_default(),

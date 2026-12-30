@@ -23,6 +23,7 @@ use uuid::Uuid;
 use crate::WebIdentity;
 use crate::memory::ProjectData;
 use crate::outbox::Outbox;
+use crate::transport::TransportError;
 
 /// 画面に出す、サーバとのつながりの様子
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,6 +59,7 @@ pub(crate) struct State {
     rebuilt: BTreeSet<ProjectId>,
     is_user_rebuilt: bool,
     refused: Option<String>,
+    is_full: bool,
     sent: usize,
     received: usize,
 }
@@ -115,6 +117,7 @@ impl State {
             rebuilt: BTreeSet::new(),
             is_user_rebuilt: false,
             refused: None,
+            is_full: false,
             sent: 0,
             received: 0,
         }
@@ -289,10 +292,11 @@ impl State {
     }
 
     /// 要求が断られた。元になった文書を取り直すまで、手元の中身は正しくない
-    pub fn note_refused(&mut self, why: String) {
+    pub fn note_refused(&mut self, why: &TransportError) {
         let lost = self.outbox.refuse(self.preferences());
         self.stale.extend(lost);
-        self.refused.get_or_insert(why);
+        self.is_full |= *why == TransportError::Full;
+        self.refused.get_or_insert_with(|| why.to_string());
     }
 
     pub fn set_online(&mut self, is_online: bool) {
@@ -405,6 +409,7 @@ impl State {
             },
             sent_items: std::mem::take(&mut self.sent),
             refused: self.refused.take(),
+            is_full: std::mem::take(&mut self.is_full),
             is_waiting_for_keys: false,
         }
     }

@@ -40,7 +40,7 @@ Flequit の同期サーバ（認証、②の結び付け、端末の承認、置
 | `GET /v1/auth/callback/{IdP の名前}` | IdP から戻る所 | `state`, `code` | `authorize` の戻り先かアカウントのページへリダイレクト。アカウントが無ければ、作るかを確かめる画面 |
 | `POST /v1/auth/external-register` | 確かめる画面から、アカウントを作る | `newcomer`（画面が持つ値）, `invite` | `authorize` の戻り先へリダイレクト |
 | `POST /v1/auth/passkey/options`、`POST /v1/auth/passkey`、`GET /v1/auth/passkey.js` | パスキーでのログイン（ログイン画面が使う） | - | `authorize` の戻り先かアカウントのページへリダイレクト |
-| `GET /account` | アカウントのページ（ブラウザで開く。ログインし直しを求める） | - | ログイン方法の追加と削除の画面。操作は `POST /account/…` |
+| `GET /account` | アカウントのページ（ブラウザで開く。ログインし直しを求める） | - | ログイン方法の追加と削除、メールアドレスの変更、アカウントの削除の画面。預けている量も出す。操作は `POST /account/…` |
 | `POST /v1/auth/token` | トークンの発行・更新 | `grant_type`（`authorization_code` / `refresh_token`）, `code` + `code_verifier` または `refresh_token` | `access_token`, `refresh_token`, `expires_in`, `user_id`（②を結び付けるまでは null） |
 | `POST /v1/auth/revoke` | サインアウト | `refresh_token` | - |
 | `GET /v1/auth/sessions` | ログイン中の端末とブラウザの一覧 | - | `sessions[{ id, device_id, device_name, is_browser, last_used_at, is_current }]` |
@@ -70,7 +70,7 @@ Flequit の同期サーバ（認証、②の結び付け、端末の承認、置
 
 | エンドポイント | 説明 | 主リクエスト | 主レスポンス |
 | --- | --- | --- | --- |
-| `GET /v1/server` | サーバの情報（ログイン不要） | - | 対応する同期の形式の版, 新しい置き場の方式, 登録の受け付け, 上限 |
+| `GET /v1/server` | サーバの情報（ログイン不要） | - | 対応する同期の形式の版, 新しい置き場の方式, 登録の受け付け |
 | `POST /v1/users/challenge` | ②を結び付けるための一度きりの値 | - | `nonce` |
 | `POST /v1/users/link` | ②と端末鍵を結び付ける | `user_id`, `root`, `public_key`, `nonce`, `sig`, `keys`（鍵の一覧の項目） | 次の行と同じ |
 | `GET /v1/users/me` | 自分の結び付き | - | `user_id`, `root`, `is_approved`（この端末が承認済みか）, `email`（ログインの名前。アドレスの無い人は IdP での名前かパスキーの名前） |
@@ -84,7 +84,7 @@ Flequit の同期サーバ（認証、②の結び付け、端末の承認、置
 | `DELETE /v1/spaces/{id}` | 置き場を消す（所有者だけ） | - | - |
 | `POST /v1/sync/status` | 読める置き場の様子をまとめて聞く | - | `store_id`, `content`（新しい置き場の方式）, `target`（変えようとしている先の方式）, `spaces[{ space_id, doc, kind, mode, role, last_seq, access_seq, record_seqs, member_requests, are_keys_due, change }]`（`member_requests` は参加の依頼の数。所有者にだけ知らせる。`are_keys_due` は、鍵を包み直すか足す必要があるか。`change` は方式の変更のために端末にしてほしいこと。`prepare`: 所有者の準備 / `confirm`: 写しを開けることの確認 / `renew_key`: やめた変更でサーバの知った鍵の更新） |
 | `GET /v1/spaces/{id}/items?after={番号}` | 荷を受け取る | - | `items[{ seq, record, mode, epoch, body }]`, `has_more` |
-| `POST /v1/spaces/{id}/items` | 荷を送る | `items`（全体で 64 MiB まで） | `results[]`（`stored`: 通し番号 / `rejected`: 理由。鍵の世代が古ければ `old_key`、方式が違えば `wrong_mode`） |
+| `POST /v1/spaces/{id}/items` | 荷を送る | `items`（全体で 64 MiB まで） | `results[]`（`stored`: 通し番号 / `rejected`: 理由。鍵の世代が古ければ `old_key`、方式が違えば `wrong_mode`、所有者の保存量の上限を超えれば `over_limit`） |
 | `GET /v1/spaces/{id}/access?from={連番}` | アクセスの一覧の履歴 | - | `lists` |
 | `POST /v1/spaces/{id}/access` | 新しい一覧 | `list`, `keys`（鍵の世代が変わるときだけ。`previous`: 1 つ前の世代の鍵、`wraps[{ recipient, wrap }]`） | - |
 | `POST /v1/spaces/{id}/leave` | 退出 | `items`（退出の変更までの自分の荷） | - |
@@ -173,7 +173,7 @@ Flequit の同期サーバ（認証、②の結び付け、端末の承認、置
 | 同期 | `SYNC_006` | 鍵の世代が古い（新しい鍵で封じ直す） |
 | 同期 | `SYNC_007` | アクセスの一覧が古い（取り込んで作り直す） |
 | 同期 | `SYNC_008` | 同期の形式の版が合わない |
-| 同期 | `SYNC_009` | 保存量の上限を超えた |
+| 同期 | `SYNC_009` | 置き場の所有者が保存量の上限に達している |
 | 同期 | `SYNC_010` | ブラウザの見ていた版をサーバが知らない（取り直してからやり直す） |
 | 一般 | `GENERAL_001` | サーバーエラー |
 | 一般 | `GENERAL_002` | 無効なリクエスト |

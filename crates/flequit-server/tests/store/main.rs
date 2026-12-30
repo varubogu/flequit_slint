@@ -6,6 +6,7 @@
 mod calendars;
 #[macro_use]
 mod support;
+mod usage;
 mod web;
 
 use std::collections::BTreeMap;
@@ -30,6 +31,10 @@ use calendars::{
 };
 use support::{DOC, Person, TestDatabase, Writer, all_items, push, shared_space};
 
+use usage::{
+    a_browser_meets_the_same_limit, storage_ends_at_the_limit_of_the_owner,
+    storage_is_charged_to_owners_who_agree,
+};
 use web::{
     a_delegated_key_signs_until_it_is_revoked, delegated_keys_do_not_survive_a_change_of_mode,
     only_the_owner_adopts_and_only_the_others_leave,
@@ -70,6 +75,9 @@ on_both_databases!(
     a_document_continues_from_its_copy,
     changes_wait_for_the_approval_of_their_author,
     a_document_of_another_project_is_not_read,
+    storage_ends_at_the_limit_of_the_owner,
+    storage_is_charged_to_owners_who_agree,
+    a_browser_meets_the_same_limit,
 );
 
 async fn items_come_back_in_order_and_unchanged(database: &TestDatabase) {

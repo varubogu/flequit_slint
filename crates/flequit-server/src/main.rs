@@ -5,7 +5,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use clap::{Parser, Subcommand};
-use flequit_server::config::{Config, ConfigError, generate_storage_key};
+use flequit_server::config::{Config, ConfigError, generate_storage_key, megabytes};
 use flequit_server::http;
 use flequit_server::page_files::{PageError, PageFiles};
 use flequit_server::store::{
@@ -47,7 +47,7 @@ enum Command {
     Invite,
     /// Print a link that sets a new password, once, within a day.
     ResetPassword { email: String },
-    /// List the accounts and how they log in.
+    /// List the accounts, how much each one keeps here and how they log in.
     Accounts,
     /// Sign out every device of an account. Use it when an identity provider has closed the account:
     /// the server does not notice by itself. It does not stop the person from logging in again.
@@ -181,7 +181,9 @@ async fn run(config: &Path, command: Command) -> Result<(), Failure> {
         return Ok(());
     }
     let config = Config::load(config)?;
-    let mut store = Store::connect(&config.database_url, config.storage_key.clone()).await?;
+    let mut store = Store::connect(&config.database_url, config.storage_key.clone())
+        .await?
+        .with_storage_limit(config.storage_limit);
     match command {
         Command::Serve => return serve(config, store).await,
         Command::Invite => println!("{}", store.create_invite().await?),
@@ -201,7 +203,8 @@ async fn run(config: &Path, command: Command) -> Result<(), Failure> {
         }
         Command::Accounts => {
             for account in store.accounts().await? {
-                println!("{}  {}", account.id, ways(&account.methods));
+                let used = megabytes(account.stored_bytes);
+                println!("{}  {used}  {}", account.id, ways(&account.methods));
             }
         }
         Command::SignOut { account } => {

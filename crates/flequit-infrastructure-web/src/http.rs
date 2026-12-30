@@ -35,6 +35,7 @@ pub fn failure(status: u16, text: &str) -> TransportError {
     match (status, &*code) {
         (401, _) => TransportError::LoginRequired,
         (_, "AUTH_004") => TransportError::NotApproved,
+        (_, "SYNC_009") => TransportError::Full,
         // 中継の `404` は、サーバに無いことを意味しない
         (404, "GENERAL_003") => TransportError::NotFound,
         (400..500, code) if !code.is_empty() && status != 429 => TransportError::Refused(message),
@@ -86,6 +87,7 @@ mod tests {
         let refused = TransportError::Refused("no".into());
         assert_eq!(failure(409, &said("SYNC_010")), refused);
         assert_eq!(failure(403, &said("SYNC_004")), refused);
+        assert_eq!(failure(403, &said("SYNC_009")), TransportError::Full);
         assert_eq!(failure(404, &said("GENERAL_003")), TransportError::NotFound);
         assert_eq!(failure(403, &said("AUTH_004")), TransportError::NotApproved);
         assert_eq!(

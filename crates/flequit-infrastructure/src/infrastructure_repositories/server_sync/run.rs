@@ -15,7 +15,7 @@ use flequit_infrastructure_automerge::signatures::{ChangeHash, KeyId, KeyList, S
 use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_model::types::project_types::MemberRole;
 use flequit_repository::repositories::base_repository_trait::Repository;
-use flequit_sync::api::{PushItems, PushResult, SpaceSummary, SyncStatus};
+use flequit_sync::api::{OVER_LIMIT, PushItems, PushResult, SpaceSummary, SyncStatus};
 use flequit_sync::{
     AccessList, AccessListDraft, AccessMember, ContentMode, DocumentKind, KeyRing, Principal,
 };
@@ -1009,6 +1009,7 @@ impl InfrastructureRepositories {
                     PushResult::Rejected(reason) => {
                         tracing::warn!(document = %target.doc_type.filename(), %reason, "the server did not take a record");
                         has_refused = true;
+                        report.is_full |= reason == OVER_LIMIT;
                         report.refused.get_or_insert(reason);
                     }
                 }

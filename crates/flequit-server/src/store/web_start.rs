@@ -21,7 +21,7 @@ use super::accounts::{Purpose, linked_principal, put_token, take_token};
 use super::browsers::{approve, recovery_message};
 use super::devices::{link_account, lock_account};
 use super::entities::{login_identity, principal, session};
-use super::items::{Intake, Signed};
+use super::items::Signed;
 use super::notices::Topic;
 use super::principals::insert_key_entries;
 use super::web::{insert_web_key, open_space};
@@ -187,7 +187,7 @@ impl Store {
         let mut topics = vec![Topic::Person(person), Topic::Account(session.account)];
         for document in documents {
             let space = open_space(&txn, &secret, &person, document.doc, document.kind).await?;
-            let mut intake = Intake::open(&txn, &self.key, space, &person).await?;
+            let mut intake = self.open_intake(&txn, space, &person).await?;
             if let Some(reason) = intake
                 .sign_and_store(&secret, Signed::Change(&document.change))
                 .await?

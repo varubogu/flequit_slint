@@ -195,6 +195,16 @@ const test = async (browser, server, appPort) => {
   await page.goto(`${server}/account`);
   await shoot(page, "account");
 
+  console.log("change the email address");
+  const moved = `new-${email}`;
+  const change = async (to) => {
+    await page.locator('form[action="/account/email"] input').fill(to);
+    await button(page, "Change email address").click();
+    await page.getByText(`Password: ${to}`).waitFor();
+  };
+  await change(moved);
+  await change(email);
+
   console.log("the last way to log in stays");
   for (const way of [`Password: ${email}`, `Example Corp: ${email}`]) {
     await button(page, `Remove ${way}`).click();
@@ -228,6 +238,19 @@ const test = async (browser, server, appPort) => {
   await button(other, "Example Corp でログイン").click();
   await other.getByText(`Example Corp: ${email}`).waitFor();
   await shoot(other, "account-ja");
+
+  console.log("delete the account");
+  await button(other, "アカウントを削除する").click();
+  assert.equal(await other.getByText("アカウントを削除しました").count(), 0, "it asks first");
+  await other.getByLabel("元に戻せないことを確かめました").check();
+  await button(other, "アカウントを削除する").click();
+  await other.getByRole("heading", { name: "アカウントを削除しました" }).waitFor();
+  await shoot(other, "deleted-ja");
+  await other.goto(loginPage);
+  await button(other, "Example Corp でログイン").click();
+  await other.getByText("アカウントを作る").first().waitFor();
+  await other.getByRole("button").click();
+  await arrives(other);
 
   console.log("without scripts the other ways still work");
   const plain = await open({ javaScriptEnabled: false });
