@@ -313,7 +313,7 @@ fn plan_reschedule(
         .schedule
         .period(state.task_view, today(display), week_start)?;
     let id = TaskId::try_from_str(task_id).ok()?;
-    let owner = state.project_of_task(task_id).zip(state.current_user);
+    let owner = state.task_write(task_id);
     let (_, task) = state.task_with_project(task_id)?;
     let span = task_span(task, timezone)?;
     let is_range = task.is_range_date == Some(true);
