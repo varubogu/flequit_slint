@@ -1,10 +1,10 @@
 //! Settings > Account: the public users registered on this device.
 //!
 //! This device's machine account (① in the design) holds any number of public
-//! users (②). The first of them is the default: tasks and projects are written
-//! as that user, and the sidebar's account menu shows it. Only the names can be
-//! changed for now; adding users kept in cloud storage or on a server waits for
-//! synchronisation (`plans/plan.md` 5.5).
+//! users (②). The first of them is the default: new projects belong to it, and
+//! the sidebar's account menu shows it. Writes to a project are recorded as the
+//! registered user who takes part in it. Only the names can be changed here;
+//! users are added from Settings > Data sync, by joining a sync folder or server.
 //!
 //! Design: `docs/ja/develop/design/data/authentication.md`
 
@@ -70,8 +70,27 @@ pub(super) fn bind<R>(
         });
 }
 
-/// Reads the registered users, makes the default one the author of new
-/// writes, and publishes them to the settings and the account menu.
+/// Works out which registered user is "me" in each project.
+///
+/// On failure the previous answer stays, so writes go on.
+pub(super) async fn refresh_own_users<R>(state: &Arc<Mutex<SharedState>>, repositories: &R)
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    match account_facades::load_own_users(repositories).await {
+        Ok(Some(own_users)) => {
+            state.lock().expect("shared state poisoned").own_users = Some(own_users);
+        }
+        Ok(None) => tracing::warn!("no registered user; writes will be rejected"),
+        Err(error) => {
+            let ui_error = UiError::from(error);
+            tracing::warn!(%ui_error, "failed to work out the user of each project");
+        }
+    }
+}
+
+/// Reads the registered users, works out the author of new writes, and
+/// publishes them to the settings and the account menu.
 pub(super) async fn load<R>(
     weak: &Weak<AppWindow>,
     state: &Arc<Mutex<SharedState>>,
@@ -79,6 +98,7 @@ pub(super) async fn load<R>(
 ) where
     R: InfrastructureRepositoriesTrait + Send + Sync,
 {
+    refresh_own_users(state, repositories).await;
     let registered = match account_facades::list_registered_users(repositories).await {
         Ok(registered) => registered,
         Err(error) => {
@@ -88,11 +108,9 @@ pub(super) async fn load<R>(
             return;
         }
     };
-    let Some(primary) = registered.first() else {
-        tracing::warn!("no registered user; writes will be rejected");
+    if registered.is_empty() {
         return;
-    };
-    state.lock().expect("shared state poisoned").current_user = Some(primary.registration.user_id);
+    }
 
     let items: Vec<AccountUserItem> = registered
         .iter()

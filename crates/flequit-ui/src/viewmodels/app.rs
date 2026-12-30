@@ -25,6 +25,7 @@ use flequit_core::facades::{
     initialization_facades, project_facades, recurrence_facades, tag_bookmark_facades, tag_facades,
     task_facades, task_list_facades,
 };
+use flequit_core::services::own_user_service::OwnUsers;
 use flequit_model::models::task_projects::project::ProjectTree;
 use flequit_model::models::task_projects::recurrence_rule::RecurrenceRule;
 use flequit_model::models::task_projects::tag::Tag;
@@ -217,13 +218,15 @@ struct SharedState {
     tag_names: HashMap<TagId, String>,
     /// Full tag rows grouped by their owning project.
     tags_by_project: HashMap<ProjectId, Vec<Tag>>,
-    /// Sidebar pins belonging to the current user.
+    /// Sidebar pins of every user registered on this device. Two of them may have
+    /// pinned the same tag; it is listed once.
     tag_bookmarks: Vec<TagBookmark>,
     /// What is in the detail pane's "add a tag" field, composing text included.
     /// Kept so a reload can narrow the refreshed tags the same way.
     tag_query: String,
-    /// Author recorded on every write. Resolved from the current account.
-    current_user: Option<UserId>,
+    /// The public users registered on this device, and which of them is "me" in
+    /// each project: the author recorded on every write there.
+    own_users: Option<OwnUsers>,
     /// Keeps a burst of edits from running one full reload each.
     reload: ReloadGate,
     /// Tasks created by completing a repeating task, keyed by the completed
@@ -262,6 +265,19 @@ enum SeriesStep {
 }
 
 impl SharedState {
+    /// The author recorded on writes to a project.
+    fn user_in(&self, project_id: &ProjectId) -> Option<UserId> {
+        self.own_users
+            .as_ref()
+            .map(|own| own.in_project(project_id))
+    }
+
+    /// The project a task belongs to and the author recorded on writes to it.
+    fn task_write(&self, task_id: &str) -> Option<(ProjectId, UserId)> {
+        let project_id = self.project_of_task(task_id)?;
+        Some((project_id, self.user_in(&project_id)?))
+    }
+
     /// Shows the task list as `view` and saves the choice for the next start.
     /// Returns whether it changed.
     fn switch_task_view(&mut self, view: TaskView) -> bool {
@@ -775,7 +791,11 @@ where
 
                 let (destination, user_id) = {
                     let state = state.lock().expect("shared state poisoned");
-                    (query::destination(&state, &target), state.current_user)
+                    let destination = query::destination(&state, &target);
+                    let user_id = destination
+                        .as_ref()
+                        .and_then(|destination| state.user_in(&destination.project_id));
+                    (destination, user_id)
                 };
                 let (Some(destination), Some(user_id)) = (destination, user_id) else {
                     report_error(&weak, "task.save-failed");
@@ -852,7 +872,10 @@ where
                         );
                         (tree.id, parent.id, order)
                     });
-                    (parent, state.current_user)
+                    let user_id = parent
+                        .as_ref()
+                        .and_then(|(project_id, ..)| state.user_in(project_id));
+                    (parent, user_id)
                 };
                 let (Some((project_id, parsed_parent_id, order_index)), Some(user_id)) =
                     (parent, user_id)
@@ -1602,11 +1625,11 @@ where
                 let found = {
                     let guard = state.lock().expect("shared state poisoned");
                     let task = guard.task_with_project(draft.task_id.as_str());
-                    task.map(|(_, task)| {
+                    task.map(|(project, task)| {
                         (
                             task.recurrence_rule.clone(),
                             task.plan_end_date,
-                            guard.current_user,
+                            guard.user_in(&project.id),
                         )
                     })
                 };
@@ -1649,7 +1672,10 @@ where
                     let found = guard
                         .task_with_project(&task_id)
                         .map(|(project, task)| (project.id, task.recurrence_rule.clone()));
-                    (found, guard.current_user)
+                    let user_id = found
+                        .as_ref()
+                        .and_then(|(project_id, _)| guard.user_in(project_id));
+                    (found, user_id)
                 };
                 let (Some((project_id, existing)), Some(user_id)) = (found, user_id) else {
                     tracing::error!(%task_id, "cannot save a repeat schedule: unknown project or user");
@@ -1888,7 +1914,7 @@ where
                             project.id,
                             task.title.clone(),
                             task.reminders.clone(),
-                            guard.current_user,
+                            guard.user_in(&project.id),
                         )
                     })
                 };
@@ -1983,7 +2009,11 @@ where
                 let found = {
                     let guard = state.lock().expect("shared state poisoned");
                     guard.task_with_project(&task_id).map(|(project, task)| {
-                        (project.id, task.reminders.clone(), guard.current_user)
+                        (
+                            project.id,
+                            task.reminders.clone(),
+                            guard.user_in(&project.id),
+                        )
                     })
                 };
                 let Some((project_id, mut reminders, Some(user_id))) = found else {
@@ -2055,7 +2085,7 @@ where
                 let (user_id, order_index) = {
                     let state = state.lock().expect("shared state poisoned");
                     (
-                        state.current_user,
+                        state.own_users.as_ref().map(OwnUsers::default_user),
                         next_order_index(
                             state
                                 .trees
@@ -2448,11 +2478,11 @@ where
                     return;
                 };
                 let task_id = task_id.to_string();
-                let (project_id, user_id) = {
-                    let state = state.lock().expect("shared state poisoned");
-                    (state.project_of_task(&task_id), state.current_user)
-                };
-                let (Some(project_id), Some(user_id)) = (project_id, user_id) else {
+                let write = state
+                    .lock()
+                    .expect("shared state poisoned")
+                    .task_write(&task_id);
+                let Some((project_id, user_id)) = write else {
                     report_error(&weak, "task.save-failed");
                     return;
                 };
@@ -2509,7 +2539,7 @@ where
                         report_error(&weak, "entity.not-found");
                         return;
                     }
-                    state.current_user
+                    state.user_in(&project_id)
                 };
                 let Some(user_id) = user_id else {
                     report_error(&weak, "permission.denied");
@@ -2557,20 +2587,20 @@ where
                     return;
                 };
 
-                let existing = {
+                // Whichever of my users pinned it, the pin shown is taken away.
+                let existing: Vec<TagBookmark> = {
                     let state = state.lock().expect("shared state poisoned");
                     state
                         .tag_bookmarks
                         .iter()
-                        .find(|bookmark| {
-                            bookmark.user_id == user_id
-                                && bookmark.project_id == project_id
-                                && bookmark.tag_id == tag_id
+                        .filter(|bookmark| {
+                            bookmark.project_id == project_id && bookmark.tag_id == tag_id
                         })
                         .cloned()
+                        .collect()
                 };
 
-                if bookmarked && existing.is_some() || !bookmarked && existing.is_none() {
+                if bookmarked != existing.is_empty() {
                     return;
                 }
 
@@ -2592,22 +2622,24 @@ where
                     let repositories = Arc::clone(&repositories);
                     move || async move {
                         if let Some(bookmark) = new_bookmark {
-                            tag_bookmark_facades::create_bookmark(repositories.as_ref(), &bookmark)
-                                .await
-                                .map(|_| ())
-                        } else if let Some(bookmark) = existing {
+                            return tag_bookmark_facades::create_bookmark(
+                                repositories.as_ref(),
+                                &bookmark,
+                            )
+                            .await
+                            .map(|_| ());
+                        }
+                        for bookmark in existing {
                             tag_bookmark_facades::delete_bookmark(
                                 repositories.as_ref(),
                                 &bookmark.id,
-                                &user_id,
+                                &bookmark.user_id,
                                 &project_id,
                                 &tag_id,
                             )
-                            .await
-                            .map(|_| ())
-                        } else {
-                            Ok(())
+                            .await?;
                         }
+                        Ok(())
                     }
                 });
             });
@@ -3165,19 +3197,9 @@ where
                 .flatten()
                 .map(|tag| (tag.id, tag.name.clone()))
                 .collect();
-            let user_id = state.lock().expect("shared state poisoned").current_user;
-            let tag_bookmarks = match user_id {
-                Some(user_id) => {
-                    tag_bookmark_facades::list_bookmarks_by_user(repositories.as_ref(), &user_id)
-                        .await
-                        .unwrap_or_else(|error| {
-                            let ui_error = UiError::from(error);
-                            tracing::warn!(%ui_error, "failed to load tag bookmarks");
-                            Vec::new()
-                        })
-                }
-                None => Vec::new(),
-            };
+            // A sync may have brought projects another of my users takes part in.
+            account::refresh_own_users(state, repositories.as_ref()).await;
+            let tag_bookmarks = load_bookmarks(state, repositories.as_ref()).await;
             Ok((trees, tags_by_project, tag_names, tag_bookmarks))
         }
         Err(error) => {
@@ -3235,6 +3257,32 @@ where
     }
 
     reminders
+}
+
+/// Loads the sidebar pins of every user registered on this device: their
+/// projects are all shown together.
+async fn load_bookmarks<R>(state: &Arc<Mutex<SharedState>>, repositories: &R) -> Vec<TagBookmark>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    let users = state
+        .lock()
+        .expect("shared state poisoned")
+        .own_users
+        .as_ref()
+        .map(|own| own.registered().to_vec())
+        .unwrap_or_default();
+    let mut bookmarks = Vec::new();
+    for user_id in users {
+        match tag_bookmark_facades::list_bookmarks_by_user(repositories, &user_id).await {
+            Ok(found) => bookmarks.extend(found),
+            Err(error) => {
+                let ui_error = UiError::from(error);
+                tracing::warn!(%ui_error, "failed to load tag bookmarks");
+            }
+        }
+    }
+    bookmarks
 }
 
 /// Loads every project's tags for display, task association and search.
@@ -3340,6 +3388,8 @@ fn refresh_tags(window: &AppWindow, state_arc: &Arc<Mutex<SharedState>>) {
 
     let mut bookmarks = state.tag_bookmarks.iter().collect::<Vec<_>>();
     bookmarks.sort_by_key(|bookmark| bookmark.order_index);
+    let mut listed = HashSet::new();
+    bookmarks.retain(|bookmark| listed.insert((bookmark.project_id, bookmark.tag_id)));
     let bookmarks = bookmarks
         .into_iter()
         .filter_map(|bookmark| {
@@ -3410,7 +3460,7 @@ fn project_write(
         report_error(weak, "entity.not-found");
         return None;
     }
-    let Some(user_id) = state.current_user else {
+    let Some(user_id) = state.user_in(&project_id) else {
         tracing::error!(%project_id, "cannot update a project: no current user");
         drop(state);
         report_error(weak, "permission.denied");
@@ -3475,7 +3525,7 @@ fn list_write(
         report_error(weak, "entity.not-found");
         return None;
     };
-    let Some(user_id) = state.current_user else {
+    let Some(user_id) = state.user_in(&project_id) else {
         tracing::error!(%list_id, "cannot update a task list: no current user");
         drop(state);
         report_error(weak, "permission.denied");
@@ -3794,11 +3844,11 @@ fn spawn_task_patch<R>(
 ) where
     R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
 {
-    let (project_id, user_id) = {
-        let state = state.lock().expect("shared state poisoned");
-        (state.project_of_task(&task_id), state.current_user)
-    };
-    let (Some(project_id), Some(user_id)) = (project_id, user_id) else {
+    let write = state
+        .lock()
+        .expect("shared state poisoned")
+        .task_write(&task_id);
+    let Some((project_id, user_id)) = write else {
         tracing::error!(%task_id, "cannot update a task: unknown project or user");
         rollback_task_row(weak, snapshot);
         report_error(weak, "task.save-failed");
@@ -3919,8 +3969,8 @@ fn plan_next_occurrence(
 ) -> Option<Successor> {
     let display = display_settings(window, fallback);
     let state = state.lock().expect("shared state poisoned");
-    let user_id = state.current_user?;
     let (project, task) = state.task_with_project(task_id.as_str())?;
+    let user_id = state.user_in(&project.id)?;
     // The successor joins the end of where the completed task lives.
     let order_index = next_sibling_index(project, task);
     let created = recurrence::next_task(task, Utc::now(), display.timezone, order_index, user_id)?;
@@ -3994,11 +4044,11 @@ fn spawn_completion_patch<R>(
         return;
     };
 
-    let (project_id, user_id) = {
-        let state = state.lock().expect("shared state poisoned");
-        (state.project_of_task(&task_id), state.current_user)
-    };
-    let (Some(project_id), Some(user_id)) = (project_id, user_id) else {
+    let write = state
+        .lock()
+        .expect("shared state poisoned")
+        .task_write(&task_id);
+    let Some((project_id, user_id)) = write else {
         tracing::error!(%task_id, "cannot update a task: unknown project or user");
         rollback_task_row(weak, snapshot);
         report_error(weak, "task.save-failed");
@@ -4208,7 +4258,11 @@ fn spawn_order_updates<R>(
         return;
     }
 
-    let Some(user_id) = state.lock().expect("shared state poisoned").current_user else {
+    let user_id = state
+        .lock()
+        .expect("shared state poisoned")
+        .user_in(&project_id);
+    let Some(user_id) = user_id else {
         tracing::error!("cannot reorder tasks: no current user");
         report_error(weak, "task.save-failed");
         return;
@@ -4271,12 +4325,12 @@ fn toggle_subtask_in_pane<R>(
         i32::try_from(subtasks.iter().filter(|sub| sub.completed).count()).unwrap_or(i32::MAX);
     app_state.set_selected_task(parent);
 
-    let (project_id, user_id) = {
-        let state = state.lock().expect("shared state poisoned");
-        (state.project_of_task(task_id), state.current_user)
-    };
-    let (Some(project_id), Some(user_id), Ok(parsed_id)) =
-        (project_id, user_id, TaskId::try_from_str(task_id.as_str()))
+    let write = state
+        .lock()
+        .expect("shared state poisoned")
+        .task_write(task_id);
+    let (Some((project_id, user_id)), Ok(parsed_id)) =
+        (write, TaskId::try_from_str(task_id.as_str()))
     else {
         tracing::error!(%task_id, "cannot update a subtask: unknown project or user");
         report_error(&window.as_weak(), "task.save-failed");
@@ -5133,6 +5187,34 @@ mod tests {
             .map(|(_, _, task)| task.title.as_str())
             .collect();
         assert_eq!(titles, ["Buy milk", "Shelved", "Milk", "Loose"]);
+    }
+
+    #[test]
+    fn a_task_is_written_as_the_user_who_takes_part_in_its_project() {
+        let work = project_named(
+            "Work",
+            vec![list_named("Inbox", vec![task_named("Report")])],
+        );
+        let home = project_named(
+            "Home",
+            vec![list_named("Errands", vec![task_named("Milk")])],
+        );
+        let (default, second) = (UserId::new(), UserId::new());
+        let mut own = OwnUsers::single(default);
+        own.assign(home.id, second);
+        let id = |project: &ProjectTree| project.task_lists[0].tasks[0].id.as_str();
+        let (report, milk) = (id(&work), id(&home));
+        let (work_id, home_id) = (work.id, home.id);
+
+        let mut state = SharedState {
+            trees: vec![work, home],
+            ..SharedState::default()
+        };
+        assert_eq!(state.task_write(&report), None, "no user is known yet");
+
+        state.own_users = Some(own);
+        assert_eq!(state.task_write(&report), Some((work_id, default)));
+        assert_eq!(state.task_write(&milk), Some((home_id, second)));
     }
 
     #[test]

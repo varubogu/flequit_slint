@@ -1,0 +1,4 @@
+# No `log`: the URLs of delivered calendars are secrets.
+{$FLEQUIT_DOMAIN} {
+	reverse_proxy server:8080
+}
