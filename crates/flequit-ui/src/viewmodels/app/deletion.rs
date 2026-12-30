@@ -182,9 +182,10 @@ where
                 reminders,
             )
         });
-        let (Some((project_id, title, parent, reminders)), Some(user_id)) =
-            (found, guard.current_user)
-        else {
+        let user_id = found
+            .as_ref()
+            .and_then(|(project_id, ..)| guard.user_in(project_id));
+        let (Some((project_id, title, parent, reminders)), Some(user_id)) = (found, user_id) else {
             drop(guard);
             tracing::error!(%task_id, "cannot delete a task: unknown project or user");
             report_error(&deps.weak, "task.delete-failed");
