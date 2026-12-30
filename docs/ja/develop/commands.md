@@ -296,7 +296,7 @@ Gradle が Java（`FlequitActivity` と予約通知）のコンパイルと APK 
 | ツール導入 | `cargo install cargo-ndk` |
 | クロスコンパイル確認 | `cargo check --target aarch64-linux-android -p flequit-app --features android` |
 | APK 生成 | `cd mobile/android && ./gradlew assembleDebug` |
-| 予約通知（Java）のテスト | `cd mobile/android && ./gradlew testDebugUnitTest` |
+| 予約通知とフォルダの読み書き（Java）のテスト | `cd mobile/android && ./gradlew testDebugUnitTest` |
 | インストール | `cd mobile/android && ./gradlew installDebug` |
 | ログ確認 | `adb logcat -s flequit` |
 

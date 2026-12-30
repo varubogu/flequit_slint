@@ -28,6 +28,7 @@ crates/flequit-platform/src/
 ├── paths.rs             # ディレクトリ解決
 ├── notification.rs      # ローカル通知
 ├── file_dialog.rs       # ファイル選択
+├── folder_store.rs      # パスの無いフォルダの読み書き
 ├── theme.rs             # OS 配色と変更通知の共通型
 ├── lifecycle.rs         # サスペンド/レジュームの購読
 ├── error.rs
@@ -49,6 +50,7 @@ crates/flequit-platform/src/
 | `MultiWindow` | ✅ | ❌ | ❌ | 別ウィンドウでのタスク詳細 |
 | `OsTrash` | ✅ | ❌ | ❌ | 完全削除時の OS ゴミ箱への移動 |
 | `ArbitraryFilePath` | ✅ | ❌ | ❌ | 任意パスへのエクスポート |
+| `FolderPicker` | ✅ | ✅ | ✅ | 同期フォルダ、共有フォルダ |
 | `LocalNotification` | ✅ | ✅ | ✅ | リマインダー |
 | `FilePicker` | ✅ | ✅ | ✅ | インポート/エクスポート、アイコン選択 |
 | `BackgroundSync` | ✅ | ⚠️ 制限あり | ⚠️ 制限あり | バックグラウンド同期 |
@@ -205,7 +207,7 @@ Android の SAF とライフサイクル、iOS の UIKit 全般は、結果が�
 
 | OS | グル― | 役割 |
 | --- | --- | --- |
-| Android | `mobile/android/app/src/main/java/com/varubogu/flequit/FlequitActivity.java` | `onActivityResult` と `onPause`/`onResume`/`onTrimMemory` を JNI で Rust へ転送。予約通知の呼び出し口 |
+| Android | `mobile/android/app/src/main/java/com/varubogu/flequit/FlequitActivity.java` | `onActivityResult` と `onPause`/`onResume`/`onTrimMemory` を JNI で Rust へ転送。予約通知と、選んだフォルダの読み書きの呼び出し口 |
 | iOS | `mobile/ios/Sources/FlequitBridge.swift` | 通知・ドキュメントピッカー・URL 起動・ライフサイクルを `@_cdecl` の C 関数として公開 |
 
 - Android は `ndk-context` から `JavaVM` と `Activity` を取得するので、
@@ -277,11 +279,25 @@ Android / iOS は実機・シミュレータで動かしていない（クロス
 
 ## フォルダの選択
 
-`pick_folder()` はデスクトップだけ（`rfd`）。モバイルはパスではなく文書の参照を返すため `Unsupported`。
-同期フォルダ（[`folder-sync.md`](../data/folder-sync.md)）と
-カレンダーへの書き出し（[`calendar-export.md`](../data/calendar-export.md)）で使う。
+`pick_folder()` でフォルダを選ぶ（`Capability::FolderPicker`）。同期フォルダ
+（[`folder-sync.md`](../data/folder-sync.md)）と、デスクトップではカレンダーへの書き出し
+（[`calendar-export.md`](../data/calendar-export.md)）で使う。
 
-選んだフォルダの中のファイルは `path_exists(path)` と `replace_file(path, contents)` で扱う。`replace_file` は
+| 項目 | Desktop | Android | iOS |
+| --- | --- | --- | --- |
+| 選び方 | `rfd` | `ACTION_OPEN_DOCUMENT_TREE` | `UIDocumentPickerViewController`（`.folder`） |
+| 戻り値 | パス | ツリーの URI | `folder:{UUID}`（ブックマークは `UserDefaults` に置き、古くなったら作り直す） |
+| `folder_store()` | `None`（パスで読み書きする） | `SyncFolders.java` | `FlequitBridge.swift` |
+
+`folder_store()` が `Some` の端末では、戻り値はファイルシステムのパスではない。`FolderStore` の
+`list` / `read` / `write` / `remove` で、フォルダからの相対パスを使って扱う。どれも別のアプリの返事を待つので
+時間がかかる。画面に出す名前は `folder_name(folder)` で得る（参照はそのまま見せない）。
+
+- Android はフォルダの中をパスで指せず、文書 ID を 1 段ずつ問い合わせる。ストレージのアプリが一覧を取得中と
+  答えたら（`EXTRA_LOADING`）、終わるまで約 10 秒待つ。待っても終わらなければ失敗にする
+- iOS は `NSFileCoordinator` を通す。クラウドにだけあるファイルはこのとき取得される。30 秒で諦める
+
+デスクトップで選んだフォルダの中のファイルは `path_exists(path)` と `replace_file(path, contents)` で扱う。`replace_file` は
 隣の一時ファイルに書いてから名前を変え、読む側に書きかけを見せない。どちらも `Capability::ArbitraryFilePath` のある
 端末だけで、ほかは `Unsupported`。
 
