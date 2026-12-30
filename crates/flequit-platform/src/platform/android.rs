@@ -34,10 +34,12 @@ use jni::signature::{RuntimeFieldSignature, RuntimeMethodSignature};
 use jni::strings::JNIString;
 use jni::{Env, EnvUnowned, JavaVM, Outcome};
 
+use crate::folder_store::{folder_reference, parse_listing};
 use crate::{
-    AppPaths, Capabilities, Capability, FileFilter, FileHandle, FormFactor, LifecycleEvent,
-    LifecycleHub, LifecycleObserver, NotificationId, NotificationRequest, PermissionState,
-    Platform, PlatformError, PlatformResult, ScheduledNotification,
+    AppPaths, Capabilities, Capability, FileFilter, FileHandle, FolderEntry, FolderStore,
+    FormFactor, LifecycleEvent, LifecycleHub, LifecycleObserver, NotificationId,
+    NotificationRequest, PermissionState, Platform, PlatformError, PlatformResult,
+    ScheduledNotification,
 };
 
 /// `PackageManager.PERMISSION_GRANTED`.
@@ -335,6 +337,7 @@ impl AndroidPlatform {
             capabilities: Capabilities::from_supported([
                 Capability::LocalNotification,
                 Capability::FilePicker,
+                Capability::FolderPicker,
                 Capability::BackgroundSync,
                 Capability::CredentialStore,
             ]),
@@ -348,7 +351,7 @@ impl AndroidPlatform {
     /// Opens the SAF picker and waits for `onActivityResult`.
     async fn request_document(
         method: &'static str,
-        argument: String,
+        argument: Option<String>,
     ) -> PlatformResult<Option<FileHandle>> {
         let request_code = next_request_code();
         let (sender, receiver) = tokio::sync::oneshot::channel();
@@ -358,14 +361,20 @@ impl AndroidPlatform {
             .insert(request_code, sender);
 
         let started = with_env("start document picker", |env, activity| {
-            let argument = java_string(env, &argument)?;
-            java_call(
-                env,
-                activity,
-                method,
-                "(Ljava/lang/String;I)V",
-                &[JValue::Object(&argument), JValue::Int(request_code)],
-            )?;
+            let request_code = JValue::Int(request_code);
+            match &argument {
+                Some(argument) => {
+                    let argument = java_string(env, argument)?;
+                    java_call(
+                        env,
+                        activity,
+                        method,
+                        "(Ljava/lang/String;I)V",
+                        &[JValue::Object(&argument), request_code],
+                    )?
+                }
+                None => java_call(env, activity, method, "(I)V", &[request_code])?,
+            };
             Ok(())
         });
 
@@ -684,11 +693,45 @@ impl Platform for AndroidPlatform {
             })
             .unwrap_or("*/*");
 
-        Self::request_document("pickDocument", mime.to_string()).await
+        Self::request_document("pickDocument", Some(mime.to_string())).await
     }
 
     async fn save_file(&self, suggested_name: &str) -> PlatformResult<Option<FileHandle>> {
-        Self::request_document("createDocument", suggested_name.to_string()).await
+        Self::request_document("createDocument", Some(suggested_name.to_string())).await
+    }
+
+    async fn pick_folder(&self) -> PlatformResult<Option<PathBuf>> {
+        let picked = Self::request_document("pickFolder", None).await?;
+        Ok(picked.and_then(|handle| match handle {
+            FileHandle::Opaque { reference, .. } => Some(PathBuf::from(reference)),
+            FileHandle::Path(_) => None,
+        }))
+    }
+
+    fn folder_store(&self) -> Option<Arc<dyn FolderStore>> {
+        Some(Arc::new(DocumentTrees))
+    }
+
+    fn folder_name(&self, folder: &Path) -> String {
+        let name = folder_call(folder, None, |env, activity, tree, _| {
+            let name = java_call(
+                env,
+                activity,
+                "folderName",
+                "(Ljava/lang/String;)Ljava/lang/String;",
+                &[JValue::Object(tree)],
+            )?
+            .l()?;
+            if name.is_null() {
+                return Ok(None);
+            }
+            let name = env.cast_local::<JString>(name)?;
+            Ok(Some(name.try_to_string(env)?))
+        });
+        match name {
+            Ok(Some(name)) if !name.is_empty() => name,
+            _ => folder.to_string_lossy().into_owned(),
+        }
     }
 
     async fn read_file(&self, handle: &FileHandle) -> PlatformResult<Vec<u8>> {
@@ -815,6 +858,97 @@ impl Platform for AndroidPlatform {
         std::fs::remove_file(path).map_err(|source| PlatformError::Io {
             path: Some(path.to_path_buf()),
             source,
+        })
+    }
+}
+
+// --- picked folders --------------------------------------------------------
+
+/// Folders picked with `ACTION_OPEN_DOCUMENT_TREE`. `SyncFolders.java` does the
+/// work: finding one document takes several queries, too many to spell in JNI.
+struct DocumentTrees;
+
+/// Runs `body` with the folder and the path in it as Java strings.
+fn folder_call<R>(
+    folder: &Path,
+    path: Option<&str>,
+    body: impl FnOnce(
+        &mut Env<'_>,
+        &JObject<'static>,
+        &JString<'_>,
+        &JString<'_>,
+    ) -> jni::errors::Result<R>,
+) -> PlatformResult<R> {
+    let tree = folder_reference(folder)?;
+    with_env("use a picked folder", |env, activity| {
+        let tree = java_string(env, tree)?;
+        let path = java_string(env, path.unwrap_or_default())?;
+        body(env, activity, &tree, &path)
+    })
+}
+
+impl FolderStore for DocumentTrees {
+    fn list(&self, folder: &Path, path: &str) -> PlatformResult<Vec<FolderEntry>> {
+        folder_call(folder, Some(path), |env, activity, tree, path| {
+            let listing = java_call(
+                env,
+                activity,
+                "listFolder",
+                "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                &[JValue::Object(tree), JValue::Object(path)],
+            )?
+            .l()?;
+            let listing = env.cast_local::<JString>(listing)?;
+            Ok(parse_listing(&listing.try_to_string(env)?))
+        })
+    }
+
+    fn read(&self, folder: &Path, path: &str) -> PlatformResult<Option<Vec<u8>>> {
+        folder_call(folder, Some(path), |env, activity, tree, path| {
+            let contents = java_call(
+                env,
+                activity,
+                "readFolderFile",
+                "(Ljava/lang/String;Ljava/lang/String;)[B",
+                &[JValue::Object(tree), JValue::Object(path)],
+            )?
+            .l()?;
+            if contents.is_null() {
+                return Ok(None);
+            }
+            let contents = env.cast_local::<JByteArray>(contents)?;
+            byte_array_to_vec(env, &contents).map(Some)
+        })
+    }
+
+    fn write(&self, folder: &Path, path: &str, contents: &[u8]) -> PlatformResult<()> {
+        folder_call(folder, Some(path), |env, activity, tree, path| {
+            let contents = env.byte_array_from_slice(contents)?;
+            java_call(
+                env,
+                activity,
+                "writeFolderFile",
+                "(Ljava/lang/String;Ljava/lang/String;[B)V",
+                &[
+                    JValue::Object(tree),
+                    JValue::Object(path),
+                    JValue::Object(&contents),
+                ],
+            )?;
+            Ok(())
+        })
+    }
+
+    fn remove(&self, folder: &Path, path: &str) -> PlatformResult<()> {
+        folder_call(folder, Some(path), |env, activity, tree, path| {
+            java_call(
+                env,
+                activity,
+                "removeFolderFile",
+                "(Ljava/lang/String;Ljava/lang/String;)V",
+                &[JValue::Object(tree), JValue::Object(path)],
+            )?;
+            Ok(())
         })
     }
 }

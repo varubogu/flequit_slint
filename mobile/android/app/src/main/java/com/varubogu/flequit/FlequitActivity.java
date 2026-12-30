@@ -6,8 +6,10 @@ import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.util.Log;
+import java.io.IOException;
 
 /**
  * Bridges the Android APIs the Rust platform layer cannot reach on its own.
@@ -80,6 +82,20 @@ public final class FlequitActivity extends android.app.NativeActivity {
         startActivityForResult(intent, requestCode);
     }
 
+    /**
+     * Opens the system folder picker. Called from Rust via JNI.
+     *
+     * @param requestCode echoed back to {@link #onActivityResult}
+     */
+    public void pickFolder(int requestCode) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+        startActivityForResult(intent, requestCode);
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
@@ -90,7 +106,8 @@ public final class FlequitActivity extends android.app.NativeActivity {
 
         if (uri != null) {
             reference = uri.toString();
-            displayName = queryDisplayName(uri);
+            // A tree URI cannot be queried; Rust asks for a folder's name itself.
+            displayName = DocumentsContract.isTreeUri(uri) ? null : queryDisplayName(uri);
             takePersistablePermission(uri, data.getFlags());
         }
 
@@ -133,6 +150,33 @@ public final class FlequitActivity extends android.app.NativeActivity {
             // Some providers refuse; the URI still works for this session.
             Log.w(TAG, "could not persist access to the selected document", error);
         }
+    }
+
+    // --- Picked folders ------------------------------------------------------
+
+    /** The name of a picked folder, or null. Called from Rust via JNI. */
+    public String folderName(String tree) throws IOException {
+        return SyncFolders.name(getContentResolver(), tree);
+    }
+
+    /** Lists the files below {@code path}. Called from Rust via JNI. */
+    public String listFolder(String tree, String path) throws IOException {
+        return SyncFolders.list(getContentResolver(), tree, path);
+    }
+
+    /** Reads a file, or returns null when there is none. Called from Rust via JNI. */
+    public byte[] readFolderFile(String tree, String path) throws IOException {
+        return SyncFolders.read(getContentResolver(), tree, path);
+    }
+
+    /** Replaces a file. Called from Rust via JNI. */
+    public void writeFolderFile(String tree, String path, byte[] contents) throws IOException {
+        SyncFolders.write(getContentResolver(), tree, path, contents);
+    }
+
+    /** Removes a file if it is there. Called from Rust via JNI. */
+    public void removeFolderFile(String tree, String path) throws IOException {
+        SyncFolders.remove(getContentResolver(), tree, path);
     }
 
     // --- Reminders ---------------------------------------------------------
