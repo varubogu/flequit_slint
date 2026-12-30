@@ -145,6 +145,9 @@ pub trait ServerLogin: Send {
 
     /// サーバの運営者には中身が読めないか
     fn hides_content(&self) -> bool;
+
+    /// OS がアプリへ渡した、戻り先へのアドレスを受け取る。このログインへの応答でなければ `false`
+    fn accept(&mut self, address: &str) -> bool;
 }
 
 /// サーバから届く、更新の合図
@@ -159,14 +162,18 @@ pub trait ServerSyncPort: Send + Sync {
     type Notices: ServerNotices;
 
     /// ログインを始める。`url` は利用者の入力で、整えたものを [`Self::finish_login`] が返す
+    ///
+    /// `redirect` は、OS がアプリへ渡せる戻り先。無ければ、この端末の中で待ち受ける。
     async fn begin_login(
         &self,
         url: &str,
         device_id: &DeviceId,
         device_name: &str,
+        redirect: Option<&str>,
     ) -> Result<Self::Login, ServerSyncError>;
 
-    /// ブラウザから戻るのを待ち、トークンを `store` に置く
+    /// ブラウザから戻るのを待ち、トークンを `store` に置く。`redirect` を渡したなら、
+    /// [`ServerLogin::accept`] が `true` を返した後に呼ぶ
     async fn finish_login<S: SecretStore>(
         &self,
         login: Self::Login,

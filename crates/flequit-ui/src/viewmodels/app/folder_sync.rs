@@ -8,7 +8,7 @@
 //! sent right away. The sync server also signals changes (see [`server`]); while
 //! it does, the 30-second runs leave it alone. Projects set to manual sync only
 //! on "Sync now". A sync that merged changes reloads the task list and the
-//! account. Shared folders (projects shared with other people) and the sync
+//! account. Coming back to the foreground on a phone syncs at once. Shared folders (projects shared with other people) and the sync
 //! server sync along with the sync folder.
 //!
 //! Design: `docs/ja/develop/design/data/folder-sync.md`
@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+mod foreground;
 mod server;
 mod sharing;
 
@@ -39,6 +40,7 @@ use crate::bindings::{
 };
 use crate::error::UiError;
 use crate::viewmodels::settings::SearchMemory;
+use foreground::Foreground;
 
 /// How often the sync folder is checked while one is set.
 const SYNC_INTERVAL: Duration = Duration::from_secs(30);
@@ -57,6 +59,7 @@ struct Context<R> {
     /// Serialises syncs: the timer and "Sync now" must not overlap.
     running: Arc<tokio::sync::Mutex<()>>,
     server: server::SharedRuns,
+    foreground: Arc<Foreground>,
 }
 
 impl<R> Clone for Context<R> {
@@ -71,6 +74,7 @@ impl<R> Clone for Context<R> {
             timezone: self.timezone,
             running: Arc::clone(&self.running),
             server: Arc::clone(&self.server),
+            foreground: Arc::clone(&self.foreground),
         }
     }
 }
@@ -80,10 +84,11 @@ fn available(platform: &dyn Platform) -> bool {
     caps.has(Capability::FolderPicker) && caps.has(Capability::CredentialStore)
 }
 
-fn device_name() -> String {
-    std::env::var("COMPUTERNAME")
-        .or_else(|_| std::env::var("HOSTNAME"))
-        .ok()
+fn device_name(platform: &dyn Platform) -> String {
+    platform
+        .device_name()
+        .or_else(|| std::env::var("COMPUTERNAME").ok())
+        .or_else(|| std::env::var("HOSTNAME").ok())
         .filter(|name| !name.trim().is_empty())
         .unwrap_or_else(|| "Flequit".to_string())
 }
@@ -109,6 +114,7 @@ pub(super) fn bind<R>(
         timezone,
         running: Arc::new(tokio::sync::Mutex::new(())),
         server: Default::default(),
+        foreground: Foreground::follow(platform.as_ref()),
     };
     let actions = window.global::<Actions>();
 
@@ -226,7 +232,7 @@ pub(super) fn bind<R>(
                     &store,
                     folder,
                     &user_id,
-                    &device_name(),
+                    &device_name(context.platform.as_ref()),
                 )
                 .await;
                 if let Err(error) = joined {
@@ -387,7 +393,15 @@ pub(super) fn bind<R>(
         let context = context.clone();
         context.runtime.clone().spawn(async move {
             let mut waited = SYNC_INTERVAL;
+            let mut visits = context.foreground.visits();
             loop {
+                let latest = context.foreground.visits();
+                if visits != latest {
+                    // Back in front after a while without a network.
+                    visits = latest;
+                    waited = SYNC_INTERVAL;
+                    server::retry_now(&context);
+                }
                 if waited >= SYNC_INTERVAL {
                     let ask_server = !server::is_quiet(&context);
                     run(&context, false, ask_server).await;
