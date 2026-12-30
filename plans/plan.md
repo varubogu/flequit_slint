@@ -623,5 +623,8 @@
 
 ## 6. モバイル対応の残作業
 
-- [ ] Android の予約通知を `AlarmManager` へ移行する。現状はプロセス内タイマーのため、OS がプロセスを
-      破棄した後に到来したリマインダーが失われる（`docs/ja/develop/design/platform/platform-abstraction.md`）
+- [x] Android の予約通知を `AlarmManager` へ移行（`docs/ja/develop/design/platform/platform-abstraction.md`）。
+      実機では未確認
+  - [ ] 実機で確かめる: アプリを終了させた後と端末の再起動後に届くこと、通知を押すとアプリが開くこと、
+        消したタスクの通知が届かないこと
+  - [ ] Google Play で公開する前に、正確なアラームの権限（`USE_EXACT_ALARM`）を使えるか判断する

@@ -10,12 +10,16 @@ import android.provider.OpenableColumns;
 import android.util.Log;
 
 /**
- * Bridges the two Android APIs the Rust platform layer cannot reach on its own.
+ * Bridges the Android APIs the Rust platform layer cannot reach on its own.
  *
  * <p>The Storage Access Framework and the activity lifecycle both deliver their
  * results to the {@link Activity}, not to whoever asked. This class forwards
  * them to {@code crates/flequit-platform/src/platform/android.rs}, which holds
  * the pending request and the lifecycle observers.
+ *
+ * <p>Reminders go through here too, because native threads can call methods of
+ * this object but cannot look up the app's own classes. {@link Reminders} does
+ * the work, also when there is no activity.
  *
  * <p>It deliberately holds no state of its own: Android may recreate the
  * activity at any time, and a pick that was in flight is then simply reported
@@ -129,6 +133,28 @@ public final class FlequitActivity extends android.app.NativeActivity {
             // Some providers refuse; the URI still works for this session.
             Log.w(TAG, "could not persist access to the selected document", error);
         }
+    }
+
+    // --- Reminders ---------------------------------------------------------
+
+    /** Shows a notification now. Called from Rust via JNI. */
+    public void showReminder(String id, String title, String body) {
+        Reminders.show(getApplicationContext(), id, title, body);
+    }
+
+    /** Schedules a reminder that fires even if the app is gone. Called from Rust via JNI. */
+    public void scheduleReminder(String id, String title, String body, long atMillis) {
+        Reminders.schedule(getApplicationContext(), id, title, body, atMillis);
+    }
+
+    /** Makes the given reminders the only scheduled ones. Called from Rust via JNI. */
+    public void replaceReminders(String[] ids, String[] titles, String[] bodies, long[] atMillis) {
+        Reminders.replaceAll(getApplicationContext(), ids, titles, bodies, atMillis);
+    }
+
+    /** Withdraws a scheduled or showing reminder. Called from Rust via JNI. */
+    public void cancelReminder(String id) {
+        Reminders.cancel(getApplicationContext(), id);
     }
 
     // --- Lifecycle ---------------------------------------------------------
