@@ -4407,6 +4407,7 @@ fn the_data_sync_settings_reach_their_handlers() {
     let refreshed = Rc::new(RefCell::new(0));
     let retried = Rc::new(RefCell::new(Vec::<String>::new()));
     let retried_all = Rc::new(RefCell::new(0));
+    let repaired = Rc::new(RefCell::new(0));
     {
         let actions = window.global::<Actions>();
         let count = Rc::clone(&refreshed);
@@ -4415,6 +4416,8 @@ fn the_data_sync_settings_reach_their_handlers() {
         actions.on_requeue_failed_sync_change(move |id| seen.borrow_mut().push(id.to_string()));
         let count = Rc::clone(&retried_all);
         actions.on_requeue_all_failed_sync_changes(move || *count.borrow_mut() += 1);
+        let count = Rc::clone(&repaired);
+        actions.on_repair_failed_sync_changes(move || *count.borrow_mut() += 1);
     }
     let settings = window.global::<SettingsState>();
     settings.set_sync_available(true);
@@ -4438,6 +4441,8 @@ fn the_data_sync_settings_reach_their_handlers() {
     assert_eq!(retried.borrow().as_slice(), ["42"]);
     assert!(activate(&window, "Retry all"));
     assert_eq!(*retried_all.borrow(), 1);
+    assert!(activate(&window, "Fix with saved data"));
+    assert_eq!(*repaired.borrow(), 1);
     let before = *refreshed.borrow();
     assert!(activate(&window, "Refresh"));
     assert_eq!(*refreshed.borrow(), before + 1);

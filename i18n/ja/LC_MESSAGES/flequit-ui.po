@@ -1996,6 +1996,26 @@ msgid ""
 "Not queued because newer changes to the same data were already added: {0}"
 msgstr "同じデータのより新しい変更が追加済みのため再試行しなかった変更: {0} 件"
 
+#: crates/flequit-ui/ui/views/settings/data-sync-settings.slint
+msgctxt "Settings"
+msgid "Changes that cannot be queued again can be fixed by adding what is saved on this device now to the sync history."
+msgstr "再試行に戻せない変更は、この端末に保存してある今の内容を同期履歴へ書き込むと直せます。"
+
+#: crates/flequit-ui/ui/views/settings/data-sync-settings.slint
+msgctxt "Settings"
+msgid "Fix with saved data"
+msgstr "保存済みの内容で直す"
+
+#: crates/flequit-ui/ui/views/settings/data-sync-settings.slint
+msgctxt "Settings"
+msgid "Fixed with saved data: {0}"
+msgstr "保存済みの内容で直したデータ: {0} 件"
+
+#: crates/flequit-ui/ui/views/settings/data-sync-settings.slint
+msgctxt "Settings"
+msgid "Could not be fixed: {0}. Try again after the next sync."
+msgstr "直せなかったデータ: {0} 件。次の同期のあとに、もう一度試してください。"
+
 msgctxt "Settings"
 msgid "Changes that could not be added"
 msgstr "追加できなかった変更"

@@ -1996,6 +1996,26 @@ msgid ""
 msgstr ""
 "Not queued because newer changes to the same data were already added: {0}"
 
+#: crates/flequit-ui/ui/views/settings/data-sync-settings.slint
+msgctxt "Settings"
+msgid "Changes that cannot be queued again can be fixed by adding what is saved on this device now to the sync history."
+msgstr "Changes that cannot be queued again can be fixed by adding what is saved on this device now to the sync history."
+
+#: crates/flequit-ui/ui/views/settings/data-sync-settings.slint
+msgctxt "Settings"
+msgid "Fix with saved data"
+msgstr "Fix with saved data"
+
+#: crates/flequit-ui/ui/views/settings/data-sync-settings.slint
+msgctxt "Settings"
+msgid "Fixed with saved data: {0}"
+msgstr "Fixed with saved data: {0}"
+
+#: crates/flequit-ui/ui/views/settings/data-sync-settings.slint
+msgctxt "Settings"
+msgid "Could not be fixed: {0}. Try again after the next sync."
+msgstr "Could not be fixed: {0}. Try again after the next sync."
+
 msgctxt "Settings"
 msgid "Changes that could not be added"
 msgstr "Changes that could not be added"
