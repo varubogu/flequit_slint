@@ -9,6 +9,7 @@ use std::error::Error;
 
 use chrono::Utc;
 use flequit_core::InfrastructureRepositoriesTrait;
+use flequit_core::ServiceError;
 use flequit_core::facades::{account_facades, initialization_facades, user_facades};
 use flequit_infrastructure::{InfrastructureRepositories, UnifiedConfig};
 use flequit_model::models::accounts::account::Account;
@@ -18,7 +19,6 @@ use flequit_model::types::id_types::{AccountId, UserId};
 use flequit_repository::repositories::base_repository_trait::Repository;
 use flequit_repository::repositories::project_repository_trait::ProjectRepository;
 use flequit_testing::TestPathGenerator;
-use flequit_types::errors::service_error::ServiceError;
 
 type TestResult = Result<(), Box<dyn Error>>;
 

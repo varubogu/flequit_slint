@@ -10,7 +10,7 @@
 use automerge::{Automerge, ReadDoc};
 use chrono::{DateTime, Utc};
 use flequit_model::types::id_types::UserId;
-use flequit_types::errors::repository_error::RepositoryError;
+use flequit_repository::RepositoryError;
 use serde::{Deserialize, Serialize};
 
 use super::collection::{Collection, read_collection};

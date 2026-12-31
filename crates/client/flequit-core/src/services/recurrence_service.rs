@@ -4,6 +4,7 @@
 //! ビジネスロジックを処理します。調整と詳細は、ルールの一部として保存されます。
 
 use crate::InfrastructureRepositoriesTrait;
+use crate::ServiceError;
 use crate::ports::infrastructure_repositories::ProjectWrite;
 use crate::services::task_service;
 use chrono::{DateTime, Utc};
@@ -16,7 +17,6 @@ use flequit_model::types::id_types::{ProjectId, RecurrenceRuleId, TaskId, UserId
 use flequit_repository::repositories::project_patchable_trait::ProjectPatchable;
 use flequit_repository::repositories::project_relation_repository_trait::ProjectRelationRepository;
 use flequit_repository::repositories::project_repository_trait::ProjectRepository;
-use flequit_types::errors::service_error::ServiceError;
 
 // Command models are not available in core layer - using domain models directly
 

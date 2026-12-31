@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use flequit_model::types::id_types::DeviceId;
 use flequit_platform::{FolderStore, PlatformError};
-use flequit_types::errors::repository_error::RepositoryError;
+use flequit_repository::RepositoryError;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::runtime::{Handle, RuntimeFlavor};

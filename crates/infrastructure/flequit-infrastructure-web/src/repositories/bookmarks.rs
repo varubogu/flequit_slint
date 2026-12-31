@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use flequit_core::ports::infrastructure_repositories::TagBookmarkRepositoryPort;
 use flequit_model::models::user_preferences::tag_bookmark::TagBookmark;
 use flequit_model::types::id_types::{ProjectId, TagBookmarkId, TagId, UserId};
-use flequit_types::errors::repository_error::RepositoryError;
+use flequit_repository::RepositoryError;
 use flequit_web_api::{Edits, PreferencesEdit};
 
 use super::Result;

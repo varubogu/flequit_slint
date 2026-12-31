@@ -1,7 +1,6 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/shared/flequit-types",
     "crates/client/flequit-platform",
     "crates/shared/flequit-model",
     "crates/shared/flequit-query",
@@ -31,7 +30,6 @@ repository = "https://github.com/varubogu/flequit_slint"
 
 [workspace.dependencies]
 # Internal crates
-flequit-types = { path = "crates/shared/flequit-types" }
 flequit-platform = { path = "crates/client/flequit-platform" }
 flequit-infrastructure-remote = { path = "crates/infrastructure/flequit-infrastructure-remote" }
 flequit-model = { path = "crates/shared/flequit-model" }

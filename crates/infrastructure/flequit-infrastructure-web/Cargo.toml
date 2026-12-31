@@ -19,7 +19,6 @@ flequit-core.workspace = true
 flequit-model.workspace = true
 flequit-platform.workspace = true
 flequit-repository.workspace = true
-flequit-types.workspace = true
 flequit-web-api.workspace = true
 
 async-trait.workspace = true

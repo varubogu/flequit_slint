@@ -1,5 +1,5 @@
 use crate::errors::sqlite_error::SQLiteError;
-use flequit_types::errors::repository_error::RepositoryError;
+use flequit_repository::RepositoryError;
 use sea_orm::DbErr;
 
 // DbErr -> SqliteError (同じクレート内なので可能)

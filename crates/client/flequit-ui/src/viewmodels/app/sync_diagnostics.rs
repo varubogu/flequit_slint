@@ -10,12 +10,12 @@
 use std::sync::Arc;
 
 use flequit_core::InfrastructureRepositoriesTrait;
+use flequit_core::ServiceError;
 use flequit_core::facades::sync_diagnostics_facades;
 use flequit_core::ports::infrastructure_repositories::{
     FailedSyncChange, SyncQueueSummary, SyncRepairReport, SyncRequeueReport,
 };
 use flequit_platform::runtime::Handle;
-use flequit_types::errors::service_error::ServiceError;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel, Weak};
 
 use super::{display_settings, report_error};

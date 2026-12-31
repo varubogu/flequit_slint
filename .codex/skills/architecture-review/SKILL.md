@@ -12,11 +12,10 @@ Use this skill when reviewing whether code follows Flequit architecture constrai
 Expected order:
 
 ```
-flequit-types
-  ├→ flequit-platform                     (leaf; depends on flequit-types only)
-  └→ flequit-model → flequit-query → flequit-repository → flequit-core
-       → flequit-infrastructure-* → flequit-infrastructure
-         → flequit-ui → flequit-app
+flequit-platform                          (leaf; depends on no other crate)
+flequit-model → flequit-query → flequit-repository → flequit-core
+  → flequit-infrastructure-* → flequit-infrastructure
+    → flequit-ui → flequit-app
 ```
 
 Checks:

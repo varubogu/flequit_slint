@@ -21,7 +21,7 @@ use flequit_infrastructure_sqlite::infrastructure::automerge_sync_queue::{
     FailedSyncQueueEntry, RequeueOutcome, SyncQueueEntry,
 };
 use flequit_infrastructure_sqlite::models::automerge_sync_queue::SyncQueueStatus;
-use flequit_types::errors::repository_error::RepositoryError;
+use flequit_repository::RepositoryError;
 
 use super::apply::{AutomergeSyncTargets, is_permanent};
 use super::change::AutomergeChange;

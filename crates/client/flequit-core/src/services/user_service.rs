@@ -1,11 +1,11 @@
 use chrono::Utc;
 
 use crate::InfrastructureRepositoriesTrait;
+use crate::ServiceError;
 use flequit_model::models::accounts::account::Account;
 use flequit_model::models::users::user::User;
 use flequit_model::types::id_types::UserId;
 use flequit_repository::repositories::base_repository_trait::Repository;
-use flequit_types::errors::service_error::ServiceError;
 
 #[derive(Debug, Clone, Default)]
 pub struct UpdateUserProfileInput {

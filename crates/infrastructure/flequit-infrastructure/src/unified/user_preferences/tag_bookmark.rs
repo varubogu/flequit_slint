@@ -9,7 +9,7 @@ use flequit_core::ports::infrastructure_repositories::TagBookmarkRepositoryPort;
 use flequit_infrastructure_sqlite::infrastructure::user_preferences::tag_bookmark::TagBookmarkLocalSqliteRepository;
 use flequit_model::models::user_preferences::tag_bookmark::TagBookmark;
 use flequit_model::types::id_types::{ProjectId, TagBookmarkId, TagId, UserId};
-use flequit_types::errors::repository_error::RepositoryError;
+use flequit_repository::RepositoryError;
 
 use crate::automerge_sync::{AutomergeChange, QueuedSqlite, TagBookmarkChange};
 

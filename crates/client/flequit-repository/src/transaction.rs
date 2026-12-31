@@ -2,8 +2,8 @@
 //!
 //! このモジュールは、データベーストランザクション管理の抽象インターフェースを定義します。
 
+use crate::RepositoryError;
 use async_trait::async_trait;
-use flequit_types::errors::repository_error::RepositoryError;
 
 /// トランザクション管理の抽象インターフェース
 ///
@@ -20,7 +20,7 @@ use flequit_types::errors::repository_error::RepositoryError;
 /// # 使用例
 ///
 /// ```rust,no_run
-/// # use flequit_model::traits::transaction::TransactionManager;
+/// # use flequit_repository::TransactionManager;
 /// # use flequit_model::types::id_types::{ProjectId, TagId};
 /// # trait InfrastructureRepositoriesTrait {}
 /// # async fn delete_tag_service<TXN, R>(

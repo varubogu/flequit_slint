@@ -32,9 +32,9 @@ use flequit_model::models::task_projects::{
     recurrence_details::RecurrenceDetails, recurrence_rule::RecurrenceRule,
 };
 use flequit_model::types::id_types::{ProjectId, RecurrenceRuleId, UserId};
+use flequit_repository::RepositoryError;
 use flequit_repository::repositories::project_repository_trait::ProjectRepository;
 use flequit_repository::repositories::task_projects::recurrence_rule_repository_trait::RecurrenceRuleRepositoryTrait;
-use flequit_types::errors::repository_error::RepositoryError;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, Set,
 };

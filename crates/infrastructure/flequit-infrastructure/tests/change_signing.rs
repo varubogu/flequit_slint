@@ -7,6 +7,7 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use flequit_core::ServiceError;
 use flequit_core::facades::{account_facades, initialization_facades};
 use flequit_core::ports::signing::SecretStore;
 use flequit_infrastructure::{InfrastructureRepositories, UnifiedConfig};
@@ -18,7 +19,6 @@ use flequit_infrastructure_automerge::signatures::{
 use flequit_model::types::id_types::UserId;
 use flequit_repository::repositories::base_repository_trait::Repository;
 use flequit_testing::TestPathGenerator;
-use flequit_types::errors::service_error::ServiceError;
 
 type TestResult = Result<(), Box<dyn Error>>;
 

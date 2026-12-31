@@ -16,9 +16,9 @@ use flequit_model::models::task_projects::task_tag::TaskTag;
 use flequit_model::types::id_types::{
     ProjectId, RecurrenceRuleId, TagId, TaskId, TaskListId, UserId,
 };
+use flequit_repository::RepositoryError;
 use flequit_repository::repositories::project_patchable_trait::ProjectPatchable;
 use flequit_repository::repositories::project_repository_trait::ProjectRepository;
-use flequit_types::errors::repository_error::RepositoryError;
 use flequit_web_api::{Edits, PreferencesEdit, ProjectEdit};
 
 use super::Result;

@@ -1,7 +1,7 @@
+use crate::RepositoryError;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use flequit_model::types::id_types::{ProjectId, UserId};
-use flequit_types::errors::repository_error::RepositoryError;
 
 /// プロジェクト単位でリレーションデータ管理するリポジトリのベーストレイト
 ///

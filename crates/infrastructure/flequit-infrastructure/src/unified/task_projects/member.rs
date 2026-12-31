@@ -8,8 +8,8 @@ use flequit_infrastructure_automerge::infrastructure::task_projects::member::Mem
 use flequit_infrastructure_sqlite::infrastructure::task_projects::member::MemberLocalSqliteRepository;
 use flequit_model::models::task_projects::member::Member;
 use flequit_model::types::id_types::{ProjectId, UserId};
+use flequit_repository::RepositoryError;
 use flequit_repository::repositories::project_repository_trait::ProjectRepository;
-use flequit_types::errors::repository_error::RepositoryError;
 
 #[derive(Debug)]
 pub enum MemberRepositoryVariant {

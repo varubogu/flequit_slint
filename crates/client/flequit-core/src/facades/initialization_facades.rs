@@ -1,8 +1,8 @@
 use crate::InfrastructureRepositoriesTrait;
+use crate::ServiceError;
 use crate::services::initialization_service;
 use flequit_model::models::accounts::account::Account;
 use flequit_model::models::task_projects::project::ProjectTree;
-use flequit_types::errors::service_error::ServiceError;
 
 pub async fn load_current_account<R>(repositories: &R) -> Result<Option<Account>, ServiceError>
 where

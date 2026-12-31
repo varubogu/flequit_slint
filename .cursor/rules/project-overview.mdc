@@ -37,9 +37,9 @@ For details, refer to `docs/ja/develop/rules/file-structure.md`.
 Enforced by `./scripts/check-crate-deps.sh`:
 
 - Crate dependency direction:
-  `flequit-types -> flequit-model -> flequit-repository -> flequit-core ->
+  `flequit-model -> flequit-repository -> flequit-core ->
   flequit-infrastructure-* -> flequit-infrastructure -> flequit-ui -> flequit-app`
-  (`flequit-platform` is a leaf crate depending only on `flequit-types`)
+  (`flequit-platform` is a leaf crate: it depends on no other crate)
 - `#[cfg(target_os = ...)]` only inside `flequit-platform`
 - `.slint` holds no business logic and never references domain types
 - Only ViewModels call `flequit-core` facades

@@ -17,7 +17,7 @@ use serde_json::Value as Json;
 use flequit_model::models::task_projects::task::Task;
 use flequit_model::types::id_types::{ProjectId, TagId, TaskId, UserId};
 use flequit_model::types::task_types::TaskStatus;
-use flequit_types::errors::repository_error::RepositoryError;
+use flequit_repository::RepositoryError;
 
 use super::task::TASKS;
 use super::task_assignments::{TASK_ASSIGNMENTS, TaskAssignmentRelation};

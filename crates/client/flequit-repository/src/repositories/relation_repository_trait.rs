@@ -1,7 +1,7 @@
+use crate::RepositoryError;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use flequit_model::types::id_types::UserId;
-use flequit_types::errors::repository_error::RepositoryError;
 
 /// 関係性管理リポジトリトレイト
 ///
@@ -21,7 +21,7 @@ use flequit_types::errors::repository_error::RepositoryError;
 /// # use chrono::{DateTime, Utc};
 /// # use flequit_model::types::id_types::UserId;
 /// # use flequit_repository::repositories::relation_repository_trait::RelationRepository;
-/// # use flequit_types::errors::repository_error::RepositoryError;
+/// # use flequit_repository::RepositoryError;
 /// # struct TaskAssignment;
 /// # struct TaskId;
 /// # struct TaskAssignmentRepository;

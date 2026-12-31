@@ -11,10 +11,10 @@ use flequit_model::{
     models::task_projects::recurrence_rule::RecurrenceRule,
     types::id_types::{ProjectId, RecurrenceRuleId, UserId},
 };
+use flequit_repository::RepositoryError;
 use flequit_repository::project_repository_trait::ProjectRepository;
 use flequit_repository::repositories::project_patchable_trait::ProjectPatchable;
 use flequit_repository::repositories::task_projects::recurrence_rule_repository_trait::RecurrenceRuleRepositoryTrait;
-use flequit_types::errors::repository_error::RepositoryError;
 
 use crate::automerge_sync::{AutomergeChange, ProjectChange, QueuedSqlite};
 

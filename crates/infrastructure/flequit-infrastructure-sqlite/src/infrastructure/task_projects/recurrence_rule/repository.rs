@@ -1,5 +1,5 @@
 use super::*;
-use flequit_model::traits::TransactionManager;
+use flequit_repository::TransactionManager;
 
 impl RecurrenceRuleRepositoryTrait for RecurrenceRuleLocalSqliteRepository {}
 

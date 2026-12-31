@@ -1,9 +1,9 @@
 use crate::InfrastructureRepositoriesTrait;
+use crate::ServiceError;
 use crate::services::tag_service;
 use chrono::{DateTime, Utc};
 use flequit_model::models::task_projects::tag::{PartialTag, Tag};
 use flequit_model::types::id_types::{ProjectId, TagId, UserId};
-use flequit_types::errors::service_error::ServiceError;
 
 pub async fn create_tag<R>(
     repositories: &R,

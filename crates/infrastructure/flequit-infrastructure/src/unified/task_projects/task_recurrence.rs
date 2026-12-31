@@ -8,9 +8,9 @@ use flequit_infrastructure_automerge::infrastructure::task_projects::task_recurr
 use flequit_infrastructure_sqlite::infrastructure::task_projects::task_recurrence::TaskRecurrenceLocalSqliteRepository;
 use flequit_model::models::task_projects::task_recurrence::TaskRecurrence;
 use flequit_model::types::id_types::{ProjectId, RecurrenceRuleId, TaskId, UserId};
+use flequit_repository::RepositoryError;
 use flequit_repository::repositories::project_relation_repository_trait::ProjectRelationRepository;
 use flequit_repository::repositories::task_projects::task_recurrence_repository_trait::TaskRecurrenceRepositoryTrait;
-use flequit_types::errors::repository_error::RepositoryError;
 
 use crate::automerge_sync::{AutomergeChange, QueuedSqlite, RelationChange};
 

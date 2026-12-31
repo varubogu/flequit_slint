@@ -8,7 +8,7 @@
 use automerge::Automerge;
 use chrono::{DateTime, Utc};
 use flequit_model::types::id_types::{ProjectId, UserId};
-use flequit_types::errors::repository_error::RepositoryError;
+use flequit_repository::RepositoryError;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 

@@ -15,9 +15,9 @@ use flequit_infrastructure_automerge::infrastructure::server_spaces::{
 use flequit_infrastructure_automerge::infrastructure::task_projects::member::read_members;
 use flequit_infrastructure_automerge::signatures::KeyId;
 use flequit_model::types::id_types::{ProjectId, UserId};
+use flequit_repository::RepositoryError;
 use flequit_sync::api::AskToJoin;
 use flequit_sync::{AccessList, Principal, SpaceId};
-use flequit_types::errors::repository_error::RepositoryError;
 use serde_json::Value;
 use uuid::Uuid;
 

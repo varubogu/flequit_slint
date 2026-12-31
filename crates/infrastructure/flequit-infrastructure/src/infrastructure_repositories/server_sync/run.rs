@@ -14,12 +14,12 @@ use flequit_infrastructure_automerge::infrastructure::task_projects::member::rea
 use flequit_infrastructure_automerge::signatures::{ChangeHash, KeyId, KeyList, SignedDocumentId};
 use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_model::types::project_types::MemberRole;
+use flequit_repository::RepositoryError;
 use flequit_repository::repositories::base_repository_trait::Repository;
 use flequit_sync::api::{OVER_LIMIT, PushItems, PushResult, SpaceSummary, SyncStatus};
 use flequit_sync::{
     AccessList, AccessListDraft, AccessMember, ContentMode, DocumentKind, KeyRing, Principal,
 };
-use flequit_types::errors::repository_error::RepositoryError;
 
 use super::incoming::Received;
 use super::keys::{is_signed_by_valid_device, is_trusted};

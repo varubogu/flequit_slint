@@ -5,12 +5,12 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
+use crate::ServiceError;
 use chrono::Utc;
 use flequit_model::models::accounts::account_user::{AccountUser, ServerLink};
 use flequit_model::models::users::user::User;
 use flequit_model::types::id_types::{DeviceId, ProjectId};
 use flequit_repository::repositories::base_repository_trait::Repository;
-use flequit_types::errors::service_error::ServiceError;
 
 use crate::InfrastructureRepositoriesTrait;
 use crate::ports::server_sync::{

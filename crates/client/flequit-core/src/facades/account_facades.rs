@@ -1,8 +1,8 @@
 use crate::InfrastructureRepositoriesTrait;
+use crate::ServiceError;
 use crate::services::{account_service, own_user_service};
 use flequit_model::models::accounts::account::Account;
 use flequit_model::types::id_types::{AccountId, UserId};
-use flequit_types::errors::service_error::ServiceError;
 
 pub async fn create_account<R>(
     repositories: &R,

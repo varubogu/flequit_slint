@@ -4,10 +4,10 @@
 
 use std::collections::HashSet;
 
+use crate::ServiceError;
 use async_trait::async_trait;
 use flequit_model::types::id_types::{DeviceId, ProjectId, UserId};
-use flequit_types::errors::repository_error::RepositoryError;
-use flequit_types::errors::service_error::ServiceError;
+use flequit_repository::RepositoryError;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 

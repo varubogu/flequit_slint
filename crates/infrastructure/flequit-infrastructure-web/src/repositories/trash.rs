@@ -15,7 +15,7 @@ use flequit_model::models::task_projects::task::Task;
 use flequit_model::models::task_projects::task_list::TaskList;
 use flequit_model::traits::Trackable;
 use flequit_model::types::id_types::{ProjectId, TagId, TaskId, TaskListId, UserId};
-use flequit_types::errors::repository_error::RepositoryError;
+use flequit_repository::RepositoryError;
 use flequit_web_api::ProjectEdit;
 
 use super::entities::Stored;

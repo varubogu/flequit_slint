@@ -1,8 +1,8 @@
 //! Errors surfaced to the user by the UI layer.
 
+use flequit_core::RepositoryError;
+use flequit_core::ServiceError;
 use flequit_platform::PlatformError;
-use flequit_types::errors::repository_error::RepositoryError;
-use flequit_types::errors::service_error::ServiceError;
 
 /// A failure that reached the UI and must be shown to the user.
 ///

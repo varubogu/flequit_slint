@@ -27,7 +27,7 @@ use flequit_infrastructure_automerge::signatures::{
 };
 use flequit_model::models::users::user::User;
 use flequit_model::types::id_types::{DeviceId, ProjectId, UserId};
-use flequit_types::errors::repository_error::RepositoryError;
+use flequit_repository::RepositoryError;
 use tokio::sync::Mutex;
 
 pub use local_copy::LocalCopies;

@@ -24,10 +24,10 @@ use flequit_infrastructure_automerge::infrastructure::task_projects::{
 use flequit_infrastructure_automerge::infrastructure::user_preferences::tag_bookmark::TagBookmarkLocalAutomergeRepository;
 use flequit_infrastructure_automerge::infrastructure::users::user::UserLocalAutomergeRepository;
 use flequit_infrastructure_automerge::signatures::SigningState;
+use flequit_repository::RepositoryError;
 use flequit_repository::repositories::base_repository_trait::Repository;
 use flequit_repository::repositories::project_relation_repository_trait::ProjectRelationRepository;
 use flequit_repository::repositories::project_repository_trait::ProjectRepository;
-use flequit_types::errors::repository_error::RepositoryError;
 
 use flequit_model::types::id_types::TaskId;
 

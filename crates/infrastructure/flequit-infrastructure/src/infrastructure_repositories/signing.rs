@@ -14,8 +14,8 @@ use flequit_infrastructure_automerge::signatures::{
     SigningState, confirmation_code, valid_prefix,
 };
 use flequit_model::types::id_types::{DeviceId, UserId};
+use flequit_repository::RepositoryError;
 use flequit_sync::ReceiveSecret;
-use flequit_types::errors::repository_error::RepositoryError;
 
 use super::InfrastructureRepositories;
 

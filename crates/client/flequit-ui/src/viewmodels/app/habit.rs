@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use flequit_core::InfrastructureRepositoriesTrait;
+use flequit_core::ServiceError;
 use flequit_core::facades::task_facades;
 use flequit_model::models::task_projects::project::ProjectTree;
 use flequit_model::models::task_projects::task::{PartialTask, Task, TaskTree};
@@ -16,7 +17,6 @@ use flequit_model::types::id_types::TaskId;
 use flequit_model::types::task_types::TaskStatus as DomainStatus;
 use flequit_platform::Platform;
 use flequit_platform::runtime::Handle;
-use flequit_types::errors::service_error::ServiceError;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 
 use super::schedule::{self, Marks};

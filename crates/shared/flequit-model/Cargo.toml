@@ -11,7 +11,6 @@ serde = { version = "1", features = ["derive"] }
 uuid = { version = "1", features = ["serde", "v4"] }
 
 # Internal dependencies
-flequit-types.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true

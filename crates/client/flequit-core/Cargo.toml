@@ -10,7 +10,6 @@ crate-type = ["rlib"]
 
 [dependencies]
 # Storage layer dependency
-flequit-types.workspace = true
 flequit-model.workspace = true
 flequit-query.workspace = true
 flequit-repository.workspace = true

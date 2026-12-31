@@ -9,7 +9,7 @@ use flequit_model::models::task_projects::task_assignment::TaskAssignment;
 use flequit_model::models::task_projects::task_recurrence::TaskRecurrence;
 use flequit_model::models::task_projects::task_tag::TaskTag;
 use flequit_model::types::id_types::{ProjectId, UserId};
-use flequit_types::errors::repository_error::RepositoryError;
+use flequit_repository::RepositoryError;
 use flequit_web_api::ProjectEdit;
 
 use super::entities::Stored;

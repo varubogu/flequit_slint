@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use flequit_core::ports::infrastructure_repositories::{
     FailedSyncChange, SyncDiagnosticsPort, SyncQueueSummary, SyncRepairReport, SyncRequeueReport,
 };
-use flequit_types::errors::repository_error::RepositoryError;
+use flequit_repository::RepositoryError;
 
 use super::InfrastructureRepositories;
 use super::folder_sync::not_configured;

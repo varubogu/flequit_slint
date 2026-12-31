@@ -81,11 +81,10 @@ OS 連携 API はプラットフォームごとに可否と実装が異なるた
 
 | クレート | 責務 |
 | --- | --- |
-| `flequit-types` | ID 型・enum 等の基本型 |
 | `flequit-platform` | プラットフォーム抽象化（パス解決・通知・ダイアログ・裏の処理と待ち時間・Capability 判定） |
-| `flequit-model` | ドメインモデル構造体 |
+| `flequit-model` | ドメインモデル構造体、ID 型・enum |
 | `flequit-query` | 検索の構文と評価、繰り返しの展開、タスクの木、`.ics` の生成。アプリと同期サーバの共通部分で、純粋な計算だけを置く |
-| `flequit-repository` | Repository トレイト（契約） |
+| `flequit-repository` | Repository トレイト（契約）と `RepositoryError` |
 | `flequit-core` | ドメインロジック（facade / service） |
 | `flequit-infrastructure-sqlite` | SQLite 永続化実装 |
 | `flequit-infrastructure-automerge` | Automerge 永続化実装 |
@@ -105,9 +104,8 @@ OS 連携 API はプラットフォームごとに可否と実装が異なるた
 依存方向ルール:
 
 ```text
-flequit-types
-  ├→ flequit-platform ─────────────────────┐
-  └→ flequit-model → flequit-query         │
+flequit-platform ──────────────────────────┐
+flequit-model → flequit-query              │
        → flequit-repository                │
          → flequit-core                    │
            → flequit-infrastructure-*  ←────┤
@@ -116,7 +114,7 @@ flequit-types
              → flequit-app（flequit-infrastructure にも依存）
 ```
 
-- `flequit-platform` は `flequit-types` のみに依存する葉クレート。
+- `flequit-platform` はほかのクレートに依存しない葉クレート。
   `flequit-infrastructure-*`（パス解決）と `flequit-ui`（ダイアログ・通知・裏の処理）から参照される。
 - `flequit-ui`・`flequit-core`・`flequit-repository` はブラウザ向けにも組み立てるので、データベースと Tokio の
   ランタイムに依存しない（[`data/web-app.md`](./data/web-app.md)）。

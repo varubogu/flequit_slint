@@ -6,7 +6,7 @@
 use std::fs;
 
 use flequit_model::types::id_types::{DeviceId, UserId};
-use flequit_types::errors::repository_error::RepositoryError;
+use flequit_repository::RepositoryError;
 use serde::{Deserialize, Serialize};
 
 use super::{SyncFolder, io};

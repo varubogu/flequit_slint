@@ -1,9 +1,9 @@
 use crate::InfrastructureRepositoriesTrait;
+use crate::ServiceError;
 use crate::ports::infrastructure_repositories::TagBookmarkRepositoryPort;
 use chrono::Utc;
 use flequit_model::models::user_preferences::tag_bookmark::TagBookmark;
 use flequit_model::types::id_types::{ProjectId, TagBookmarkId, TagId, UserId};
-use flequit_types::errors::service_error::ServiceError;
 
 /// ブックマークを作成
 pub async fn create_bookmark<R>(

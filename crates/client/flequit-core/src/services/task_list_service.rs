@@ -1,10 +1,10 @@
 use crate::InfrastructureRepositoriesTrait;
+use crate::ServiceError;
 use chrono::Utc;
 use flequit_model::models::task_projects::task_list::{PartialTaskList, TaskList};
 use flequit_model::types::id_types::{ProjectId, TaskListId, UserId};
 use flequit_repository::repositories::project_patchable_trait::ProjectPatchable;
 use flequit_repository::repositories::project_repository_trait::ProjectRepository;
-use flequit_types::errors::service_error::ServiceError;
 
 pub async fn create_task_list<R>(
     repositories: &R,

@@ -6,7 +6,7 @@ use crate::infrastructure::json::read::read_value;
 use automerge::{Automerge, ROOT, ReadDoc};
 use flequit_model::models::user_preferences::tag_bookmark::TagBookmark;
 use flequit_model::types::id_types::{ProjectId, TagId, UserId};
-use flequit_types::errors::repository_error::RepositoryError;
+use flequit_repository::RepositoryError;
 use serde_json::Value as Json;
 use std::path::PathBuf;
 use std::sync::Arc;

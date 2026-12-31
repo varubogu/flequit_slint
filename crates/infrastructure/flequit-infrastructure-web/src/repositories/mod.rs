@@ -29,9 +29,9 @@ use flequit_model::models::task_projects::task_list::TaskList;
 use flequit_model::models::task_projects::task_recurrence::TaskRecurrence;
 use flequit_model::models::task_projects::task_tag::TaskTag;
 use flequit_model::types::id_types::{ProjectId, UserId};
+use flequit_repository::RepositoryError;
 use flequit_repository::repositories::base_repository_trait::Repository;
 use flequit_repository::repositories::patchable_trait::Patchable;
-use flequit_types::errors::repository_error::RepositoryError;
 use flequit_web_api::ProjectEdit;
 use tokio::sync::watch;
 

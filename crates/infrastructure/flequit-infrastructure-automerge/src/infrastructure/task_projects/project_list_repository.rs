@@ -6,7 +6,7 @@ use crate::infrastructure::document::Document;
 use flequit_model::models::task_projects::project::Project;
 use flequit_model::traits::Trackable;
 use flequit_model::types::id_types::ProjectId;
-use flequit_types::errors::repository_error::RepositoryError;
+use flequit_repository::RepositoryError;
 use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::RwLock;

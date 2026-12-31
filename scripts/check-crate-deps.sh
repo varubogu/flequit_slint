@@ -77,7 +77,7 @@ check_no_dep flequit-repository sea-orm
 check_no_dep flequit-repository tokio
 
 # Nothing below the UI may depend on Slint.
-for crate in flequit-types flequit-platform flequit-model flequit-query \
+for crate in flequit-platform flequit-model flequit-query \
              flequit-repository flequit-core flequit-infrastructure flequit-infrastructure-sqlite \
              flequit-infrastructure-automerge flequit-settings; do
   check_no_dep "$crate" slint
@@ -106,7 +106,7 @@ for forbidden in sea-orm automerge ureq reqwest slint flequit-ui flequit-sync \
 done
 
 # The platform crate is a leaf: it must not pull in domain or storage layers.
-for forbidden in flequit-model flequit-repository flequit-core flequit-infrastructure; do
+for forbidden in flequit-model flequit-query flequit-repository flequit-core flequit-infrastructure; do
   check_no_dep flequit-platform "$forbidden"
 done
 

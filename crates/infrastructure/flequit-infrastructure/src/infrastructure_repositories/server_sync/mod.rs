@@ -31,6 +31,7 @@ use flequit_infrastructure_automerge::infrastructure::document_manager::Document
 use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyId, KeyList, SignedDocumentId};
 use flequit_model::types::id_types::{DeviceId, ProjectId, UserId};
 use flequit_model::types::project_types::MemberRole;
+use flequit_repository::RepositoryError;
 use flequit_sync::api::{
     AskForApproval, CreateSpace, Keys, LinkRequest, Me, SpaceSummary, SyncStatus, WireItem,
 };
@@ -38,7 +39,6 @@ use flequit_sync::{
     AccessListDraft, ContentMode, DocumentKind, KeyRing, LinkProof, Principal, ReceiveSecret,
     SpaceId,
 };
-use flequit_types::errors::repository_error::RepositoryError;
 use serde_json::Value;
 use uuid::Uuid;
 

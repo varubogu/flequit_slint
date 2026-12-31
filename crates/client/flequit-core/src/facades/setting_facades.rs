@@ -2,9 +2,9 @@
 //!
 //! このモジュールは設定値へのアクセスと更新ロジックを集約します。
 
+use crate::ServiceError;
 use flequit_settings::models::datetime_format::DateTimeFormat;
 use flequit_settings::models::settings::Settings;
-use flequit_types::errors::service_error::ServiceError;
 
 #[derive(Debug, Clone)]
 pub struct LocalSettings {

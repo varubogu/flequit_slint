@@ -55,7 +55,7 @@ pub enum AutomergeError {
     InvalidPath(String),
 }
 
-use flequit_types::errors::repository_error::RepositoryError;
+use flequit_repository::RepositoryError;
 
 impl From<RepositoryError> for AutomergeError {
     fn from(err: RepositoryError) -> Self {

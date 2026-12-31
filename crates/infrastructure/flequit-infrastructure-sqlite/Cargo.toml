@@ -13,7 +13,6 @@ name = "migration_runner"
 path = "src/bin/migration_runner.rs"
 
 [dependencies]
-flequit-types.workspace = true
 flequit-model.workspace = true
 flequit-repository.workspace = true
 flequit-core.workspace = true
