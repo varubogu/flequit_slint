@@ -228,10 +228,14 @@ where
 }
 
 /// ログインを始める。戻り値の URL をブラウザで開き、[`finish_login`] に渡す
+///
+/// `redirect` は、OS がアプリへ渡せる戻り先。渡したら、届いたアドレスを `accept` で受け取ってから
+/// [`finish_login`] に渡す。
 pub async fn begin_login<R>(
     repositories: &R,
     url: &str,
     device_name: &str,
+    redirect: Option<&str>,
 ) -> Result<R::Login, ServerSyncError>
 where
     R: InfrastructureRepositoriesTrait + Send + Sync,
@@ -243,7 +247,7 @@ where
         None => registration.servers.first().map(|link| link.device_id),
     };
     repositories
-        .begin_login(url, &known.unwrap_or_default(), device_name)
+        .begin_login(url, &known.unwrap_or_default(), device_name, redirect)
         .await
 }
 

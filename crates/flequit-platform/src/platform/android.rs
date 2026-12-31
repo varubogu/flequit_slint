@@ -5,11 +5,12 @@
 //! no initialisation call from `flequit-app` and stays independent of whichever
 //! `android-activity` version the UI layer links.
 //!
-//! Two operations cannot be driven from Rust alone, because Android delivers
+//! Three operations cannot be driven from Rust alone, because Android delivers
 //! their results to the `Activity` rather than to the caller:
 //!
 //! - the Storage Access Framework picker, whose result arrives in
 //!   `onActivityResult`;
+//! - the login page in the browser, whose answer arrives in `onNewIntent`;
 //! - lifecycle transitions, which arrive in `onPause` / `onResume` /
 //!   `onTrimMemory`.
 //!
@@ -35,10 +36,11 @@ use jni::strings::JNIString;
 use jni::{Env, EnvUnowned, JavaVM, Outcome};
 
 use crate::folder_store::{folder_reference, parse_listing};
+use crate::login::LOGIN_REDIRECT;
 use crate::{
     AppPaths, Capabilities, Capability, FileFilter, FileHandle, FolderEntry, FolderStore,
-    FormFactor, LifecycleEvent, LifecycleHub, LifecycleObserver, NotificationId,
-    NotificationRequest, PermissionState, Platform, PlatformError, PlatformResult,
+    FormFactor, LifecycleEvent, LifecycleHub, LifecycleObserver, LoginReturnSender, LoginReturns,
+    NotificationId, NotificationRequest, PermissionState, Platform, PlatformError, PlatformResult,
     ScheduledNotification,
 };
 
@@ -320,6 +322,15 @@ fn lifecycle_hub() -> &'static LifecycleHub {
     HUB.get_or_init(LifecycleHub::new)
 }
 
+/// Who waits for the answer of a login page. The answer is of no use to a
+/// process that did not open the page, so nothing is kept without one.
+fn login_in_progress() -> std::sync::MutexGuard<'static, Option<LoginReturnSender>> {
+    static LOGIN: Mutex<Option<LoginReturnSender>> = Mutex::new(None);
+    LOGIN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 // --- backend --------------------------------------------------------------
 
 pub struct AndroidPlatform {
@@ -340,6 +351,7 @@ impl AndroidPlatform {
                 Capability::FolderPicker,
                 Capability::BackgroundSync,
                 Capability::CredentialStore,
+                Capability::BrowserLogin,
             ]),
             paths,
             // A device we cannot measure is treated as the smaller class, so the
@@ -802,6 +814,28 @@ impl Platform for AndroidPlatform {
         })
     }
 
+    fn login_redirect(&self) -> Option<&'static str> {
+        Some(LOGIN_REDIRECT)
+    }
+
+    fn open_login(&self, page: &str) -> PlatformResult<LoginReturns> {
+        let (sender, returns) = LoginReturns::channel();
+        // The browser does not tell when the page is closed, so the sender stays
+        // until the next login.
+        *login_in_progress() = Some(sender);
+        self.open_url(page)?;
+        Ok(returns)
+    }
+
+    fn device_name(&self) -> Option<String> {
+        with_env("read the device model", |env, _activity| {
+            let model =
+                java_static_field(env, "android/os/Build", "MODEL", "Ljava/lang/String;")?.l()?;
+            env.cast_local::<JString>(model)?.try_to_string(env)
+        })
+        .ok()
+    }
+
     fn open_url(&self, url: &str) -> PlatformResult<()> {
         with_env("start view intent", |env, activity| {
             let target = java_string(env, url)?;
@@ -1012,6 +1046,33 @@ pub unsafe extern "system" fn Java_com_varubogu_flequit_FlequitActivity_nativeOn
 
     // The receiver is gone when the awaiting task was cancelled; nothing to do.
     let _ = sender.send(handle);
+}
+
+/// Delivers the address a login page led to.
+///
+/// Any app can send one, so the address is neither trusted nor logged here.
+///
+/// # Safety
+///
+/// Called by the JVM with a valid [`EnvUnowned`] for the calling thread and with
+/// arguments matching `FlequitActivity`'s `native` declaration.
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn Java_com_varubogu_flequit_FlequitActivity_nativeOnLoginReturn(
+    mut env: EnvUnowned<'_>,
+    _class: JClass<'_>,
+    address: JString<'_>,
+) {
+    let address = env
+        .with_env(|env| -> jni::errors::Result<String> { address.try_to_string(env) })
+        .into_outcome();
+    let Outcome::Ok(address) = address else {
+        tracing::warn!("could not read the address a login page led to");
+        return;
+    };
+    match login_in_progress().as_ref() {
+        Some(sender) => sender.send(address),
+        None => tracing::info!("nobody waits for a login"),
+    }
 }
 
 /// Delivers a lifecycle transition observed by the activity.

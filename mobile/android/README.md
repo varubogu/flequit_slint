@@ -41,13 +41,13 @@ adb logcat -s flequit          # the tag the platform log sink writes under
 | --- | --- |
 | Entry point (`android_main`) | `crates/flequit-app/src/entry_android.rs` |
 | Paths, notifications, intents | `crates/flequit-platform/src/platform/android.rs` |
-| SAF picker + lifecycle glue | `app/src/main/java/com/varubogu/flequit/FlequitActivity.java` |
+| SAF picker, login page and lifecycle glue | `app/src/main/java/com/varubogu/flequit/FlequitActivity.java` |
 | Files in a picked sync folder | `SyncFolders.java`, next to it |
 | Scheduled reminders | `Reminders.java` and `ReminderReceiver.java`, next to it |
 
-`FlequitActivity` exists because the Storage Access Framework and the activity
-lifecycle report their results to the `Activity` rather than to the caller. It
-forwards both across JNI to the `Java_com_varubogu_flequit_FlequitActivity_*`
+`FlequitActivity` exists because the Storage Access Framework, a login page in
+the browser and the activity lifecycle report their results to the `Activity`
+rather than to the caller. It forwards them across JNI to the `Java_com_varubogu_flequit_FlequitActivity_*`
 functions in `android.rs`.
 
 Scheduled reminders are Java because Android starts a fresh process for them,

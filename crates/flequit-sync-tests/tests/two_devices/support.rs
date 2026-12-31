@@ -260,7 +260,8 @@ impl Device {
         server: &Server,
         page: &str,
     ) -> Result<LoginOutcome, ServerSyncError> {
-        let login = server_sync::begin_login(&self.repositories, &server.url, self.name).await?;
+        let login =
+            server_sync::begin_login(&self.repositories, &server.url, self.name, None).await?;
         let url = login
             .page()
             .replace("/auth/authorize", &format!("/auth/{page}"));
@@ -270,6 +271,29 @@ impl Device {
         let shown = browser.await.unwrap();
         assert!(shown.contains("Flequit"), "{shown}");
         outcome
+    }
+
+    /// [`Self::log_in`] の、OS がアプリへ戻すアドレスを渡す端末（モバイル）の場合
+    pub async fn log_in_on_a_phone(
+        &self,
+        server: &Server,
+        page: &str,
+    ) -> Result<LoginOutcome, ServerSyncError> {
+        let redirect = Some("com.varubogu.flequit:/callback");
+        let mut login =
+            server_sync::begin_login(&self.repositories, &server.url, self.name, redirect).await?;
+        let url = login
+            .page()
+            .replace("/auth/authorize", &format!("/auth/{page}"));
+        let email = self.email;
+        let answer = tokio::task::spawn_blocking(move || send_login(&url, email))
+            .await
+            .unwrap();
+        let refresh = answer.headers()["refresh"].to_str().unwrap();
+        let address = refresh.strip_prefix("0; url=").unwrap();
+        assert!(!login.accept("com.varubogu.flequit:/callback?code=x&state=y"));
+        assert!(login.accept(address));
+        server_sync::finish_login(&self.repositories, &self.store, login).await
     }
 
     pub async fn sync(&self) -> Option<ServerSyncReport> {
@@ -370,26 +394,34 @@ pub async fn open(dir: &Path) -> InfrastructureRepositories {
     repositories
 }
 
-/// ログイン画面に入力して送り、アプリへ戻った後に出た画面を返す
-fn submit(page: &str, email: &str) -> String {
-    let page = Url::parse(page).unwrap();
-    let agent: ureq::Agent = ureq::Agent::config_builder()
+fn agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
         .proxy(None)
         .max_redirects(0)
         .build()
-        .into();
+        .into()
+}
+
+/// ログイン画面に入力して送る
+fn send_login(page: &str, email: &str) -> ureq::http::Response<ureq::Body> {
+    let page = Url::parse(page).unwrap();
     let mut fields: Vec<(String, String)> = page.query_pairs().into_owned().collect();
     fields.push(("email".into(), email.into()));
     fields.push(("password".into(), PASSWORD.into()));
     let mut action = page.clone();
     action.set_query(None);
-    let answer = agent
+    agent()
         .post(action.as_str())
         .header("Origin", page.origin().ascii_serialization())
         .send_form(fields)
-        .unwrap();
+        .unwrap()
+}
+
+/// ログイン画面に入力して送り、アプリへ戻った後に出た画面を返す
+fn submit(page: &str, email: &str) -> String {
+    let answer = send_login(page, email);
     let back = answer.headers()["location"].to_str().unwrap().to_string();
-    agent
+    agent()
         .get(&back)
         .call()
         .unwrap()

@@ -300,8 +300,9 @@ impl ServerSyncPort for InfrastructureRepositories {
         url: &str,
         device_id: &DeviceId,
         device_name: &str,
+        redirect: Option<&str>,
     ) -> Result<Self::Login, ServerSyncError> {
-        ServerSessions::begin(url, device_id, device_name).await
+        ServerSessions::begin(url, device_id, device_name, redirect).await
     }
 
     async fn finish_login<S: SecretStore>(
@@ -709,6 +710,7 @@ mod mock {
             _: &str,
             _: &DeviceId,
             _: &str,
+            _: Option<&str>,
         ) -> Result<Self::Login, ServerSyncError> {
             offline()
         }

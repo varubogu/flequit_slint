@@ -14,9 +14,9 @@ import java.io.IOException;
 /**
  * Bridges the Android APIs the Rust platform layer cannot reach on its own.
  *
- * <p>The Storage Access Framework and the activity lifecycle both deliver their
- * results to the {@link Activity}, not to whoever asked. This class forwards
- * them to {@code crates/flequit-platform/src/platform/android.rs}, which holds
+ * <p>The Storage Access Framework, a login page in the browser and the activity
+ * lifecycle all deliver their results to the {@link Activity}, not to whoever
+ * asked. This class forwards them to {@code crates/flequit-platform/src/platform/android.rs}, which holds
  * the pending request and the lifecycle observers.
  *
  * <p>Reminders go through here too, because native threads can call methods of
@@ -43,6 +43,8 @@ public final class FlequitActivity extends android.app.NativeActivity {
 
     private static native void nativeOnActivityResult(
             int requestCode, int resultCode, String uri, String displayName);
+
+    private static native void nativeOnLoginReturn(String address);
 
     private static native void nativeOnLifecycleEvent(int event);
 
@@ -149,6 +151,23 @@ public final class FlequitActivity extends android.app.NativeActivity {
         } catch (SecurityException error) {
             // Some providers refuse; the URI still works for this session.
             Log.w(TAG, "could not persist access to the selected document", error);
+        }
+    }
+
+    // --- Login page ----------------------------------------------------------
+
+    /**
+     * Receives the address a login page led to; the manifest names its scheme.
+     *
+     * <p>An address that starts a new process is ignored: only the process that
+     * opened the page can use the answer.
+     */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        Uri address = intent.getData();
+        if (Intent.ACTION_VIEW.equals(intent.getAction()) && address != null) {
+            nativeOnLoginReturn(address.toString());
         }
     }
 

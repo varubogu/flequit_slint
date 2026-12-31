@@ -234,6 +234,22 @@ async fn the_recovery_key_lets_a_device_in(content: ContentMode) {
     assert_eq!(devices.iter().filter(|key| key.role == "device").count(), 2);
 }
 
+/// モバイルでは、ログインの後に OS がアプリへアドレスを渡す
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_logs_in_and_syncs() {
+    let server = Server::start(ContentMode::Sealed).await;
+    let phone = Device::new("A").await;
+    let outcome = phone.log_in_on_a_phone(&server, "register").await.unwrap();
+    assert!(matches!(
+        outcome,
+        LoginOutcome::Linked { new_keys: Some(_) }
+    ));
+    let project = phone.own_project().await.id;
+    phone.put_on_server(&project, true).await;
+    assert!(phone.sync().await.is_some());
+    assert!(!phone.has_unsent().await);
+}
+
 /// 受け取り鍵を載せていない②（前の版で作った）も、復旧鍵を 1 度入力すれば取り戻せる
 #[tokio::test(flavor = "multi_thread")]
 async fn an_older_user_gets_receive_keys() {

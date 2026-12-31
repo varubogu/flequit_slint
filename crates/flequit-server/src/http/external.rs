@@ -283,7 +283,7 @@ async fn log_in(
     browser: String,
 ) -> Result<Response, StoreError> {
     if let Some(account) = app.store.account_of(&identity).await? {
-        return destination.arrive(app, account).await;
+        return destination.arrive(app, text, account).await;
     }
     // アカウントは、黙って作らない。前からの人が別のボタンを押しただけのときに、2 つ目ができてしまう。
     // メールアドレスが同じでも結び付けない（確かめていないアドレスを返すプロバイダがあるため）
@@ -396,7 +396,7 @@ pub async fn register(
         app.store
             .discard(Purpose::NewAccount, &fields.newcomer)
             .await?;
-        newcomer.destination.arrive(&app, account).await
+        newcomer.destination.arrive(&app, text, account).await
     }
     .await;
     match outcome {

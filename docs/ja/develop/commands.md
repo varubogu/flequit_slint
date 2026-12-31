@@ -109,13 +109,15 @@ storage_limit_mb = 1024                # 1 人が保存できる量（MB）。�
 
 `deploy/server/` に、画面のファイルも入ったイメージの定義と、TLS の証明書を自動で取る Caddy を前に置いた構成がある。
 Docker（Compose 付き）と、サーバを指すドメイン名が要る。80 番と 443 番を外から届くようにしておく。
-イメージはまだどこにも公開していないので、リポジトリから作る。画面のコンパイルに約 8 GB のメモリが要る。
+イメージは `ghcr.io/varubogu/flequit-server`（x86_64 用）。**まだ 1 つも公開していないので**、最初の公開までは
+`docker compose pull` を `docker compose build` に読み替え、リポジトリから作る。ARM のコンピュータでも同じ（未確認）。
+作るときは、画面のコンパイルに約 8 GB のメモリが要る。
 
 ```bash
 cd deploy/server
 echo "FLEQUIT_DOMAIN=sync.example.com" > .env
 cp config/flequit-server.example.toml config/flequit-server.toml   # public_url を同じドメインにする
-docker compose build
+docker compose pull
 docker compose run --rm --no-deps server generate-key /keys/storage.key   # 初めの 1 度だけ
 docker compose up -d
 docker compose exec server flequit-server invite                   # 管理者のコマンドはどれもこの形
@@ -130,7 +132,8 @@ docker compose exec server flequit-server invite                   # 管理者�
 - サーバはユーザー 65532 で動く。`config/` に置く秘密のファイルは、このユーザーが読めるようにする
   （`sudo chown 65532 google.secret && sudo chmod 400 google.secret`）
 - 設定を変えたら `docker compose restart server`
-- 新しい版にする: リポジトリを更新し、`docker compose build` と `docker compose up -d`。表の更新は起動のときに行う
+- 新しい版にする: リポジトリを更新し、`docker compose pull` と `docker compose up -d`。表の更新は起動のときに行う
+- 版を固定する: `.env` に `FLEQUIT_VERSION=0.1.0` のように書く。書かなければ `latest`（最新の正式版）
 - `docker compose down` ではデータは残る。**`--volumes` を付けると、データも鍵も消える**
 - PostgreSQL を使う: イメージは対応済み。接続先を書いたファイルを `config/` に置き、`database_url` の代わりに
   `database_url_file` を書く
@@ -157,12 +160,24 @@ docker compose run --rm --no-deps server after-restore
 docker compose start server
 ```
 
-イメージのテストは、リポジトリの一番上のフォルダで行う。CI では、イメージの作り方を変えた PR でだけ走る。
+イメージのテストは、リポジトリの一番上のフォルダで行う。CI では、イメージの作り方を変えた PR と、
+版のタグを push したときに走る。
 
 ```bash
 docker build -f deploy/server/Dockerfile -t flequit-server .
 ./scripts/test-server-container.sh
 ```
+
+イメージを公開するのは、版のタグを push したときだけ（PR のマージや手動の実行では公開しない）。CI がイメージを作り、
+テストに通ったものを、版の番号と `latest` の名前で送る。`v0.2.0-beta.1` のような試験版は `latest` にしない。
+
+```bash
+# 先に Cargo.toml の workspace の version を上げて main に入れておく。タグと違うと CI が止まる
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+初めて公開した後に 1 度だけ、GitHub のパッケージの設定（Package settings）で公開範囲を Public にする。初めは非公開で、
+そのままでは他の人が取得できない。**Public にすると、非公開には戻せない**。
 
 ### 外部のログインとパスキー
 
@@ -303,6 +318,8 @@ Gradle が Java（`FlequitActivity` と予約通知）のコンパイルと APK 
 | 予約通知とフォルダの読み書き（Java）のテスト | `cd mobile/android && ./gradlew testDebugUnitTest` |
 | インストール | `cd mobile/android && ./gradlew installDebug` |
 | ログ確認 | `adb logcat -s flequit` |
+| 手元のサーバにつなぐ | `adb reverse tcp:8080 tcp:8080` の後、アプリで `http://127.0.0.1:8080` を入れる |
+| ログインから戻る動きだけを試す | `adb shell am start -a android.intent.action.VIEW -d "com.varubogu.flequit:/callback?code=x"`（読み飛ばされ、ログに出る） |
 
 > `--features android` は Android ターゲット指定と併用でしか通らない。
 > `slint::android` 自体が `target_os = "android"` で閉じているため。

@@ -7,7 +7,8 @@
 //!
 //! While the server signals changes ([`listen`]), each signal starts a run and
 //! the regular check happens every 5 minutes. A signal says nothing more, so
-//! missing one only means waiting for that check.
+//! missing one only means waiting for that check. On a phone the connection is
+//! closed while another app is in front.
 //!
 //! Design: `docs/ja/develop/design/data/server-sync.md`, `server-events.md`
 
@@ -24,7 +25,7 @@ use flequit_core::facades::server_sync_facades::{
 use flequit_core::facades::web_access_facades as web_access;
 use flequit_model::types::id_types::ProjectId;
 use flequit_platform::runtime::{Instant, TaskHandle, sleep, timeout};
-use flequit_platform::{Capability, Platform};
+use flequit_platform::{Capability, LoginReturns, Platform};
 use slint::{ModelRc, SharedString, VecModel};
 
 use super::{Context, post, sync};
@@ -167,6 +168,13 @@ pub(super) fn is_retry_due<R>(context: &Context<R>) -> bool {
     runs.retry_at.is_some() && runs.may_run()
 }
 
+/// Lets the next automatic run go ahead although the last one failed.
+pub(super) fn retry_now<R>(context: &Context<R>) {
+    let mut runs = runs(context);
+    runs.failures = 0;
+    runs.retry_at = None;
+}
+
 /// Whether the regular check can leave the server alone.
 pub(super) fn is_quiet<R>(context: &Context<R>) -> bool {
     runs(context).is_quiet()
@@ -178,16 +186,19 @@ fn is_open<R>(context: &Context<R>) -> bool {
 
 /// Syncs whenever the server signals a change, for as long as the window lives.
 /// Connects again when the connection ends, more and more slowly while that
-/// does not work; the regular runs go on meanwhile.
+/// does not work; the regular runs go on meanwhile. Only while the app is in
+/// front.
 pub(super) async fn listen<R>(context: Context<R>)
 where
     R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
 {
     let mut failures = 0;
     while is_open(&context) {
+        let visit = context.foreground.visits();
         let generation = {
             let runs = runs(&context);
-            runs.may_listen().then_some(runs.generation)
+            let may_listen = context.foreground.is_in_front() && runs.may_listen();
+            may_listen.then_some(runs.generation)
         };
         let Some(generation) = generation else {
             failures = 0;
@@ -196,16 +207,20 @@ where
         };
         let started = Instant::now();
         match server_sync::notices(context.repositories.as_ref(), &store(&context)).await {
-            Ok(Some(notices)) => follow(&context, notices, generation).await,
+            Ok(Some(notices)) => follow(&context, notices, generation, visit).await,
             Ok(None) => {}
             Err(error) => tracing::debug!(%error, "the server signals no changes"),
+        }
+        if !context.foreground.has_stayed(visit) {
+            // Closed on purpose, not a failure.
+            continue;
         }
         failures = match started.elapsed() >= STEADY {
             true => 1,
             false => failures + 1,
         };
         let retry_at = Instant::now() + server_sync::retry_delay(failures, spread());
-        while is_open(&context) && runs(&context).generation == generation {
+        while is_wanted(&context, generation, visit) {
             let left = retry_at.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 break;
@@ -215,9 +230,21 @@ where
     }
 }
 
-/// Syncs on every signal until the connection ends or the login changes.
-async fn follow<R>(context: &Context<R>, mut notices: impl ServerNotices, generation: u32)
-where
+/// Whether a connection for signals made then is still of use.
+fn is_wanted<R>(context: &Context<R>, generation: u32, visit: u32) -> bool {
+    is_open(context)
+        && runs(context).generation == generation
+        && context.foreground.has_stayed(visit)
+}
+
+/// Syncs on every signal until the connection ends, the login changes or the
+/// app leaves the front.
+async fn follow<R>(
+    context: &Context<R>,
+    mut notices: impl ServerNotices,
+    generation: u32,
+    visit: u32,
+) where
     R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
 {
     let set_listening = |is_listening| {
@@ -229,7 +256,7 @@ where
     set_listening(true);
     // What arrived before the connection was not signalled.
     let mut is_due = true;
-    while is_open(context) && runs(context).generation == generation {
+    while is_wanted(context, generation, visit) {
         if is_due {
             // Signals that come meanwhile wait for the next turn.
             sync(context.clone(), false).await;
@@ -500,21 +527,57 @@ fn content_of(hides_content: Option<bool>) -> ServerContent {
     }
 }
 
-async fn log_in<R>(context: &Context<R>, url: &str) -> Result<LoginOutcome, ServerSyncError>
+/// Logs in with the browser. `None` when the user closed the login page.
+async fn log_in<R>(context: &Context<R>, url: &str) -> Result<Option<LoginOutcome>, ServerSyncError>
 where
     R: InfrastructureRepositoriesTrait + Send + Sync + 'static,
 {
     let repositories = context.repositories.as_ref();
-    let login = server_sync::begin_login(repositories, url, &super::device_name()).await?;
+    let platform = context.platform.as_ref();
+    let redirect = platform.login_redirect();
+    let name = super::device_name(platform);
+    let mut login = server_sync::begin_login(repositories, url, &name, redirect).await?;
     let content = content_of(Some(login.hides_content()));
     post(&context.weak, move |settings| {
         settings.set_server_content(content);
     });
-    if let Err(error) = context.platform.open_url(login.page()) {
+    let could_not_open = |error| {
         tracing::warn!(%error, "could not open the login page");
         report_error(&context.weak, "platform.failed");
+    };
+    if redirect.is_none() {
+        if let Err(error) = platform.open_url(login.page()) {
+            could_not_open(error);
+        }
+    } else {
+        match platform.open_login(login.page()) {
+            Ok(returns) => {
+                if !wait_for_return(&mut login, returns).await {
+                    return Ok(None);
+                }
+            }
+            Err(error) => {
+                could_not_open(error);
+                return Ok(None);
+            }
+        }
     }
-    server_sync::finish_login(repositories, &store(context), login).await
+    server_sync::finish_login(repositories, &store(context), login)
+        .await
+        .map(Some)
+}
+
+/// Waits until the browser comes back with the answer to `login`. `false` when
+/// the login page was closed. Other apps can send addresses too; those are
+/// passed over.
+async fn wait_for_return(login: &mut impl ServerLogin, mut returns: LoginReturns) -> bool {
+    while let Some(address) = returns.next().await {
+        if login.accept(&address) {
+            return true;
+        }
+        tracing::warn!("an address reached the app that does not belong to this login");
+    }
+    false
 }
 
 fn show_login<R>(context: &Context<R>, is_open: bool) {
@@ -542,7 +605,12 @@ where
                     let outcome = log_in(&context, &url).await;
                     show_login(&context, false);
                     match outcome {
-                        Ok(LoginOutcome::Linked { new_keys }) => {
+                        // Closed by the user.
+                        Ok(None) => {
+                            super::refresh(&context).await;
+                            return;
+                        }
+                        Ok(Some(LoginOutcome::Linked { new_keys })) => {
                             if let Some(setup) = new_keys {
                                 // The recovery key is shown once, on the account page.
                                 post(&context.weak, move |settings| {
@@ -552,7 +620,7 @@ where
                                 });
                             }
                         }
-                        Ok(LoginOutcome::WaitingForApproval) => {}
+                        Ok(Some(LoginOutcome::WaitingForApproval)) => {}
                         Err(error) => {
                             show_problem(&context, error, "login failed");
                             super::refresh(&context).await;
@@ -769,6 +837,36 @@ pub(super) type SharedRuns = Arc<Mutex<ServerRuns>>;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Answers to its own address only.
+    struct Login;
+
+    impl ServerLogin for Login {
+        fn page(&self) -> &str {
+            "https://sync.example/v1/auth/authorize"
+        }
+
+        fn hides_content(&self) -> bool {
+            false
+        }
+
+        fn accept(&mut self, address: &str) -> bool {
+            address == "mine"
+        }
+    }
+
+    #[tokio::test]
+    async fn a_login_waits_for_its_own_answer() {
+        let (sender, returns) = LoginReturns::channel();
+        sender.send("someone else's".into());
+        sender.send("mine".into());
+        assert!(wait_for_return(&mut Login, returns).await);
+
+        let (sender, returns) = LoginReturns::channel();
+        sender.send("someone else's".into());
+        drop(sender);
+        assert!(!wait_for_return(&mut Login, returns).await, "page closed");
+    }
 
     #[test]
     fn a_failure_holds_back_automatic_runs_until_the_retry() {

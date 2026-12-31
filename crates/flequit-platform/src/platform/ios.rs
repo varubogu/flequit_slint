@@ -26,11 +26,12 @@ use std::sync::{Arc, OnceLock};
 use chrono::{DateTime, Utc};
 
 use crate::folder_store::{folder_reference, parse_listing};
+use crate::login::LOGIN_REDIRECT;
 use crate::notification::stale_ids;
 use crate::{
     AppPaths, Capabilities, Capability, FileFilter, FileHandle, FolderEntry, FolderStore,
-    FormFactor, LifecycleEvent, LifecycleHub, LifecycleObserver, NotificationId,
-    NotificationRequest, PermissionState, Platform, PlatformError, PlatformResult,
+    FormFactor, LifecycleEvent, LifecycleHub, LifecycleObserver, LoginReturnSender, LoginReturns,
+    NotificationId, NotificationRequest, PermissionState, Platform, PlatformError, PlatformResult,
     ScheduledNotification,
 };
 
@@ -54,8 +55,13 @@ const IDIOM_PAD: c_int = 1;
 type DocumentCallback =
     extern "C" fn(context: *mut c_void, reference: *const c_char, display_name: *const c_char);
 
+/// Result of a login page: the address it led to, or null when the user closed
+/// it. NUL-terminated UTF-8, valid only for the duration of the callback.
+type LoginCallback = extern "C" fn(context: *mut c_void, address: *const c_char);
+
 unsafe extern "C" {
     fn flequit_ios_form_factor() -> c_int;
+    fn flequit_ios_device_name(out_bytes: *mut *mut u8, out_len: *mut usize) -> c_int;
     fn flequit_ios_notification_permission() -> c_int;
     fn flequit_ios_request_notification_permission() -> c_int;
     fn flequit_ios_notify(
@@ -67,6 +73,11 @@ unsafe extern "C" {
     fn flequit_ios_cancel_notification(identifier: *const c_char) -> c_int;
     fn flequit_ios_pending_notifications(out_bytes: *mut *mut u8, out_len: *mut usize) -> c_int;
     fn flequit_ios_open_url(url: *const c_char) -> c_int;
+    fn flequit_ios_open_login(
+        page: *const c_char,
+        callback: LoginCallback,
+        context: *mut c_void,
+    ) -> c_int;
     fn flequit_ios_pick_document(
         content_type: *const c_char,
         callback: DocumentCallback,
@@ -258,6 +269,32 @@ async fn present_picker(
     Ok(receiver.await.unwrap_or(None))
 }
 
+// --- login page -----------------------------------------------------------
+
+/// Hands the address a login page led to over to who waits for it, and ends the
+/// login.
+///
+/// # Safety
+///
+/// `context` must be the pointer produced by `Box::into_raw` in
+/// [`IosPlatform::open_login`], and `address` NUL-terminated UTF-8 or null.
+extern "C" fn on_login_returned(context: *mut c_void, address: *const c_char) {
+    if context.is_null() {
+        return;
+    }
+    // SAFETY: the pointer came from `Box::into_raw` and the bridge contract is
+    // that the callback fires exactly once.
+    let sender = unsafe { Box::from_raw(context.cast::<LoginReturnSender>()) };
+    if address.is_null() {
+        return;
+    }
+    // SAFETY: the bridge guarantees NUL-terminated UTF-8 for the duration of
+    // this call, and the value is copied before returning.
+    if let Ok(address) = unsafe { std::ffi::CStr::from_ptr(address) }.to_str() {
+        sender.send(address.to_owned());
+    }
+}
+
 // --- backend --------------------------------------------------------------
 
 pub struct IosPlatform {
@@ -281,6 +318,7 @@ impl IosPlatform {
                 Capability::FolderPicker,
                 Capability::BackgroundSync,
                 Capability::CredentialStore,
+                Capability::BrowserLogin,
             ]),
             paths,
             form_factor: if idiom == IDIOM_PAD {
@@ -595,6 +633,32 @@ impl Platform for IosPlatform {
         } else {
             Err(bridge_error("write document", code))
         }
+    }
+
+    fn login_redirect(&self) -> Option<&'static str> {
+        Some(LOGIN_REDIRECT)
+    }
+
+    fn open_login(&self, page: &str) -> PlatformResult<LoginReturns> {
+        let page = c_string(page)?;
+        let (sender, returns) = LoginReturns::channel();
+        let context = Box::into_raw(Box::new(sender)).cast::<c_void>();
+
+        // SAFETY: `page` outlives the call, and ownership of `context` passes to
+        // the bridge, which hands it back to the callback exactly once.
+        let code = unsafe { flequit_ios_open_login(page.as_ptr(), on_login_returned, context) };
+        if code != BRIDGE_OK {
+            // SAFETY: the bridge did not take ownership and never calls back.
+            drop(unsafe { Box::from_raw(context.cast::<LoginReturnSender>()) });
+            return Err(bridge_error("open login", code));
+        }
+        Ok(returns)
+    }
+
+    fn device_name(&self) -> Option<String> {
+        // SAFETY: both out-parameters are valid for writes for the call.
+        let name = copy_from_bridge(|bytes, len| unsafe { flequit_ios_device_name(bytes, len) });
+        name.ok().and_then(|name| String::from_utf8(name).ok())
     }
 
     fn open_url(&self, url: &str) -> PlatformResult<()> {

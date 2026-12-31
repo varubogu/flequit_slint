@@ -45,6 +45,36 @@ pub async fn an_email_address_changes_alone(database: &TestDatabase) {
     server.store.close().await.unwrap();
 }
 
+/// モバイルのアプリへは、自動で戻れなくても進めるボタンのある画面を挟む
+pub async fn a_phone_goes_back_with_a_button(database: &TestDatabase) {
+    let server = open_server(database).await;
+    let mut device = Device::new(&server, "phone");
+    let mut fields = device.authorization();
+    let redirect = "com.varubogu.flequit:/callback";
+    fields[0].1 = redirect.into();
+    fields.extend([("email", EMAIL.into()), ("password", PASSWORD.into())]);
+    let fields: Vec<(&str, &str)> = fields
+        .iter()
+        .map(|(name, value)| (*name, &**value))
+        .collect();
+    let answer = server
+        .submit("/v1/auth/register", "https://sync.example", &fields)
+        .await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+    let refresh = answer.headers["refresh"].to_str().unwrap();
+    let address = refresh.strip_prefix("0; url=").unwrap();
+    assert!(address.starts_with(redirect), "{address}");
+    let link = format!(r#"href="{}""#, address.replace('&', "&amp;"));
+    assert!(answer.text.contains(&link), "{}", answer.text);
+
+    let address = url::Url::parse(address).unwrap();
+    let query: std::collections::HashMap<_, _> = address.query_pairs().into_owned().collect();
+    assert_eq!(query["state"], "the state");
+    device.redeem(&query["code"]).await;
+    assert_eq!(device.get("/v1/users/me").await.data()["email"], EMAIL);
+    server.store.close().await.unwrap();
+}
+
 /// 表の行の数
 async fn rows(database: &TestDatabase, table: &str) -> i64 {
     let db = Database::connect(&database.url).await.unwrap();

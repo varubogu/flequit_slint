@@ -29,6 +29,7 @@ crates/flequit-platform/src/
 ├── notification.rs      # ローカル通知
 ├── file_dialog.rs       # ファイル選択
 ├── folder_store.rs      # パスの無いフォルダの読み書き
+├── login.rs             # ログイン画面から戻ったアドレスの受け取り
 ├── theme.rs             # OS 配色と変更通知の共通型
 ├── lifecycle.rs         # サスペンド/レジュームの購読
 ├── error.rs
@@ -54,7 +55,7 @@ crates/flequit-platform/src/
 | `LocalNotification` | ✅ | ✅ | ✅ | リマインダー |
 | `FilePicker` | ✅ | ✅ | ✅ | インポート/エクスポート、アイコン選択 |
 | `BackgroundSync` | ✅ | ⚠️ 制限あり | ⚠️ 制限あり | バックグラウンド同期 |
-| `BrowserLogin` | ✅ | ❌ | ❌ | 同期サーバへのブラウザでのログイン（ループバックで受け取る） |
+| `BrowserLogin` | ✅ | ✅ | ✅ | 同期サーバへのブラウザでのログイン（[ログイン画面から戻る](#ログイン画面から戻る)） |
 | `ServerStorage` | ❌ | ❌ | ❌ | Web だけ。すべてをサーバに置き、端末に残さない（[`web-app.md`](../data/web-app.md)） |
 | `CopyButton` | ❌ | ❌ | ❌ | Web だけ。読み取り専用の欄からコピーできないので、コピーのボタン（`Platform::copy_text`）を出す |
 
@@ -159,6 +160,23 @@ UI は `capabilities.has(Capability::SystemTray)` の形で判定する。
 | Android | `Intent.ACTION_VIEW` |
 | iOS | `UIApplication.open` |
 
+## ログイン画面から戻る
+
+ブラウザでのログイン（[`authentication.md`](../data/authentication.md#アプリへの戻り方rfc-8252)）の答えを受け取る。
+モバイルではブラウザが前面にある間、アプリの待ち受けが動く保証がないため、OS がアドレスをアプリへ渡す仕組みを使う。
+
+| 項目 | Desktop | Android | iOS |
+| --- | --- | --- | --- |
+| `login_redirect()` | `None`（呼び出し側がループバックで待つ） | `com.varubogu.flequit:/callback` | 同左 |
+| `open_login(page)` | 使わない（`open_url` で開く） | `ACTION_VIEW` で開き、`onNewIntent` に届く | `ASWebAuthenticationSession` |
+| 画面を閉じたとき | 分からない | 分からない（アプリの「キャンセル」でやめる） | 待つのをやめる |
+
+- `open_login` は届いたアドレスを順に返すだけで、中身を確かめない。Android ではほかのアプリも同じアドレスを開けるので、
+  呼び出し側が自分のログインの答えかを確かめ、違えば次を待つ
+- スキームは `login.rs`、`AndroidManifest.xml`、`FlequitBridge.swift`、サーバ（`pages.rs`）の 4 か所にある。**必ず揃えて変更する**
+
+`device_name()` は端末の名前（Android は機種名、iOS は `UIDevice.name`）を返す。サーバの端末の一覧と承認の画面に出す。
+
 ## システムテーマ
 
 `Platform::system_theme()` で現在の OS 配色を取得し、
@@ -209,7 +227,7 @@ Android の SAF とライフサイクル、iOS の UIKit 全般は、結果が�
 
 | OS | グル― | 役割 |
 | --- | --- | --- |
-| Android | `mobile/android/app/src/main/java/com/varubogu/flequit/FlequitActivity.java` | `onActivityResult` と `onPause`/`onResume`/`onTrimMemory` を JNI で Rust へ転送。予約通知と、選んだフォルダの読み書きの呼び出し口 |
+| Android | `mobile/android/app/src/main/java/com/varubogu/flequit/FlequitActivity.java` | `onActivityResult`・`onNewIntent` と `onPause`/`onResume`/`onTrimMemory` を JNI で Rust へ転送。予約通知と、選んだフォルダの読み書きの呼び出し口 |
 | iOS | `mobile/ios/Sources/FlequitBridge.swift` | 通知・ドキュメントピッカー・URL 起動・ライフサイクルを `@_cdecl` の C 関数として公開 |
 
 - Android は `ndk-context` から `JavaVM` と `Activity` を取得するので、
@@ -277,7 +295,7 @@ Android / iOS は実機・シミュレータで動かしていない（クロス
 
 - 平文のファイルで代わりをしない。Linux で Secret Service が動いていないときなどは
   `PlatformError::CredentialStore` を返し、呼び出し側は秘密を使わずに続ける（署名なら、その端末では署名しない）
-- OS 認証（アプリロック）とログイン後にブラウザから戻る経路は未実装
+- OS 認証（アプリロック）は未実装
 
 ## フォルダの選択
 
