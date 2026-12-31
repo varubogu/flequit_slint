@@ -7,9 +7,9 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
+use flequit_automerge::DocumentType;
+use flequit_automerge::signatures::ChangeHash;
 use flequit_core::ports::server_sync::PendingJoin;
-use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
-use flequit_infrastructure_automerge::signatures::ChangeHash;
 use flequit_model::types::id_types::DeviceId;
 use flequit_repository::RepositoryError;
 use flequit_sync::{AccessList, ContentMode};

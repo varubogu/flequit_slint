@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyEntryOp, PublicKey};
+use flequit_automerge::signatures::{KeyEntry, KeyEntryOp, PublicKey};
 use flequit_sync::{LinkProof, Principal};
 use sea_orm::sea_query::{Expr, OnConflict};
 use sea_orm::{

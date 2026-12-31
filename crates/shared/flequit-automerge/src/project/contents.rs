@@ -20,17 +20,17 @@ use flequit_model::types::id_types::{ProjectId, RecurrenceRuleId, TagId, TaskId,
 use flequit_model::types::project_types::ProjectStatus;
 use serde::de::DeserializeOwned;
 
-use super::member::MEMBERS;
-use super::recurrence_rule::RECURRENCE_RULES;
-use super::tag::TAGS;
-use super::task::TASKS;
-use super::task_assignments::{TASK_ASSIGNMENTS, to_task_assignment};
-use super::task_list::TASK_LISTS;
-use super::task_recurrence::{TASK_RECURRENCES, to_task_recurrence};
-use super::task_tag::{TASK_TAGS, to_task_tag};
-use crate::errors::automerge_error::AutomergeError;
-use crate::infrastructure::collection::read_collection;
-use crate::infrastructure::json::read::read_value;
+use super::collections::MEMBERS;
+use super::collections::RECURRENCE_RULES;
+use super::collections::TAGS;
+use super::collections::TASK_LISTS;
+use super::collections::TASKS;
+use super::collections::{TASK_ASSIGNMENTS, to_task_assignment};
+use super::collections::{TASK_RECURRENCES, to_task_recurrence};
+use super::collections::{TASK_TAGS, to_task_tag};
+use crate::ContentError;
+use crate::collection::read_collection;
+use crate::json::read::read_value;
 
 /// プロジェクトの文書の中身。削除したものは含まない
 #[derive(Debug, Clone)]
@@ -46,7 +46,7 @@ pub struct ProjectContents {
 
 impl ProjectContents {
     /// プロジェクトの基本情報がまだ無ければ `None`
-    pub fn read(doc: &Automerge) -> Result<Option<Self>, AutomergeError> {
+    pub fn read(doc: &Automerge) -> Result<Option<Self>, ContentError> {
         let Some(project) = read_project(doc)? else {
             return Ok(None);
         };
@@ -125,7 +125,7 @@ pub struct ProjectRecords {
 
 impl ProjectRecords {
     /// プロジェクトの基本情報がまだ無ければ `None`
-    pub fn read(doc: &Automerge) -> Result<Option<Self>, AutomergeError> {
+    pub fn read(doc: &Automerge) -> Result<Option<Self>, ContentError> {
         let Some(project) = read_project(doc)? else {
             return Ok(None);
         };
@@ -156,7 +156,7 @@ impl ProjectRecords {
 fn read_field<T: DeserializeOwned>(
     doc: &impl ReadDoc,
     key: &str,
-) -> Result<Option<T>, AutomergeError> {
+) -> Result<Option<T>, ContentError> {
     match doc.get(ROOT, key)? {
         Some((value, obj)) => Ok(serde_json::from_value(read_value(doc, &value, &obj))?),
         None => Ok(None),
@@ -164,7 +164,7 @@ fn read_field<T: DeserializeOwned>(
 }
 
 /// ドキュメント直下のプロジェクト基本情報を読む。必須の値（ID・名前・作成日時・更新日時）が無ければ `None`
-pub(crate) fn read_project(doc: &impl ReadDoc) -> Result<Option<Project>, AutomergeError> {
+pub fn read_project(doc: &impl ReadDoc) -> Result<Option<Project>, ContentError> {
     let created_at: Option<DateTime<Utc>> = read_field(doc, "created_at")?;
     let updated_at: Option<DateTime<Utc>> = read_field(doc, "updated_at")?;
     let status: Option<ProjectStatus> = read_field(doc, "status")?;
@@ -191,4 +191,26 @@ pub(crate) fn read_project(doc: &impl ReadDoc) -> Result<Option<Project>, Autome
         updated_by: updated_by.unwrap_or_else(|| UserId::from(id)),
         deleted: read_field(doc, "deleted")?.unwrap_or(false),
     }))
+}
+
+/// ドキュメント直下に置く、プロジェクトの基本情報
+pub fn project_fields(
+    project: &Project,
+) -> Result<[(&'static str, serde_json::Value); 12], serde_json::Error> {
+    use serde_json::to_value as json;
+
+    Ok([
+        ("id", json(project.id.to_string())?),
+        ("name", json(&project.name)?),
+        ("description", json(&project.description)?),
+        ("color", json(&project.color)?),
+        ("order_index", json(project.order_index)?),
+        ("is_archived", json(project.is_archived)?),
+        ("status", json(&project.status)?),
+        ("owner_id", json(project.owner_id)?),
+        ("created_at", json(project.created_at)?),
+        ("updated_at", json(project.updated_at)?),
+        ("updated_by", json(project.updated_by)?),
+        ("deleted", json(project.deleted)?),
+    ])
 }

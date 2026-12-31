@@ -110,11 +110,11 @@ for forbidden in flequit-model flequit-query flequit-repository flequit-core fle
   check_no_dep flequit-platform "$forbidden"
 done
 
-# The sync server shares the signatures and the item format with the app, and
+# The sync server shares the documents, their signatures and the item format with the app, and
 # nothing else: no UI, no app-side domain logic or storage. The app in turn never
 # links the server.
 for forbidden in slint flequit-ui flequit-core flequit-infrastructure \
-                 flequit-infrastructure-sqlite flequit-repository \
+                 flequit-infrastructure-automerge flequit-infrastructure-sqlite flequit-repository \
                  flequit-settings flequit-platform; do
   check_no_dep flequit-sync "$forbidden"
   check_no_dep flequit-server "$forbidden"
@@ -135,6 +135,20 @@ for crate in flequit-core flequit-infrastructure flequit-infrastructure-automerg
              flequit-infrastructure-remote flequit-infrastructure-web \
              flequit-ui flequit-app; do
   check_no_dep "$crate" flequit-server
+done
+
+# What the app and the sync server share depends on nothing that only one of them
+# uses, and the server depends on nothing else of ours.
+for manifest in crates/shared/*/Cargo.toml crates/server/*/Cargo.toml; do
+  outside=""
+  for dep in $(sed -nE 's/^(flequit-[a-z-]+)[ .].*/\1/p' "$manifest"); do
+    [[ -d "crates/shared/$dep" ]] || outside+=" $dep"
+  done
+  if [[ -n "$outside" ]]; then
+    fail "$manifest may only depend on crates under crates/shared/:$outside"
+  else
+    pass "$(basename "$(dirname "$manifest")") depends on shared crates only"
+  fi
 done
 
 # --- 2. Platform cfg isolation --------------------------------------------

@@ -88,7 +88,7 @@ SQLite が先に確定し、Automerge は同期キュー経由で追いつく（
 ## 実装ガイドライン (新規エンティティ追加時)
 
 1. **ドキュメント追記**: `entity/user-preferences.md` に新エンティティを追記 (`_template.md` のフォーマットに従う)。`docs/en/` 側は別タスクで同期。
-2. **Rust モデル作成**: `flequit-model`, `flequit-infrastructure-sqlite`, `flequit-infrastructure-automerge` の各 `src/models/user_preferences/` 配下に追加
+2. **Rust モデル作成**: `flequit-model` と `flequit-infrastructure-sqlite` の `src/models/user_preferences/` 配下に追加し、文書での形を `flequit-automerge` の `src/preferences.rs` に書く
 3. **Repository trait 追加**: `flequit-repository/src/repositories/user_preferences/`
 4. **サービス / facade 実装**: `flequit-core/src/services/user_preferences/`、`flequit-core/src/facades/`
 5. **UI 型と Adapter**: `crates/client/flequit-ui/ui/globals/` の `struct` 定義と `src/adapters/`

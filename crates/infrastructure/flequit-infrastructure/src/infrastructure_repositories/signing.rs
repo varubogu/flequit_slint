@@ -2,16 +2,17 @@
 //!
 //! 設計: `docs/ja/develop/design/data/change-signatures.md`
 
+use flequit_infrastructure_automerge::infrastructure::signing::SigningState;
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use flequit_automerge::signatures::{
+    KeyEntry, KeyEntryOp, KeyId, KeyRole, PublicKey, SecretKey, SignatureLog, SignedDocumentId,
+    confirmation_code, valid_prefix,
+};
 use flequit_core::ports::signing::{
     DeviceKey, NewSigningIdentity, SecretStore, SigningPort, device_key_secret_name,
     receive_key_secret_name,
-};
-use flequit_infrastructure_automerge::signatures::{
-    KeyEntry, KeyEntryOp, KeyId, KeyRole, PublicKey, SecretKey, SignatureLog, SignedDocumentId,
-    SigningState, confirmation_code, valid_prefix,
 };
 use flequit_model::types::id_types::{DeviceId, UserId};
 use flequit_repository::RepositoryError;

@@ -12,8 +12,9 @@ use flequit_model::models::user_preferences::tag_bookmark::TagBookmark;
 use flequit_model::types::id_types::UserId;
 use flequit_repository::RepositoryError;
 
-use super::super::document_manager::{DocumentManager, DocumentType};
-use super::user::USERS;
+use crate::infrastructure::document_manager::DocumentManager;
+use flequit_automerge::DocumentType;
+use flequit_automerge::profile::USERS;
 
 /// 以前の文書の個人設定: `{user_id: {"tag_bookmarks": {project_id: {tag_id: bookmark}}}}`。
 /// 以前の削除が残した null は読み飛ばす
@@ -99,9 +100,11 @@ mod tests {
     use tempfile::TempDir;
     use tokio::sync::Mutex;
 
-    use super::super::user::{USERS, UserLocalAutomergeRepository};
-    use crate::infrastructure::document_manager::{DocumentManager, DocumentType};
+    use super::super::user::UserLocalAutomergeRepository;
+    use crate::infrastructure::document_manager::DocumentManager;
     use crate::infrastructure::user_preferences::tag_bookmark::TagBookmarkLocalAutomergeRepository;
+    use flequit_automerge::DocumentType;
+    use flequit_automerge::profile::USERS;
 
     fn user(handle: &str) -> User {
         let id = UserId::new();

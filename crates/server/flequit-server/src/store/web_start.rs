@@ -10,7 +10,7 @@ use std::time::Duration;
 use automerge::Change;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use flequit_infrastructure_automerge::signatures::{
+use flequit_automerge::signatures::{
     KeyEntry, KeyEntryOp, KeyRole, PublicKey, SecretKey, SignedDocumentId,
 };
 use flequit_sync::{DocumentKind, Principal};

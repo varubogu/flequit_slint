@@ -11,9 +11,7 @@ mod web;
 
 use std::collections::BTreeMap;
 
-use flequit_infrastructure_automerge::signatures::{
-    KeyEntry, KeyRole, RecordKind, SecretKey, SignatureRecord,
-};
+use flequit_automerge::signatures::{KeyEntry, KeyRole, RecordKind, SecretKey, SignatureRecord};
 use flequit_model::types::project_types::MemberRole;
 use flequit_server::store::{
     MemberRequest, NewKeys, PageLimit, PushOutcome, RejectReason, StorageKey, Store, StoreError,

@@ -60,7 +60,7 @@ pub use spaces::SpaceStatus;
 pub use web::{Joining, Membership, WebBatch, WebChange, WebKey, WebPlace};
 pub use web_start::{FirstDocument, StartChallenge, WebStart};
 
-use flequit_infrastructure_automerge::signatures::SecretKey;
+use flequit_automerge::signatures::SecretKey;
 use flequit_sync::SpaceId;
 
 /// SQLite で、別の書き込みが終わるのを待つ上限

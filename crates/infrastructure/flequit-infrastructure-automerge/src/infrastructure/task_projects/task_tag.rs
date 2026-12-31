@@ -1,34 +1,19 @@
 //! TaskTag用Automergeリポジトリ
 
-use super::super::document_manager::{DocumentManager, DocumentType};
-use crate::infrastructure::collection::{Collection, relation_key};
 use crate::infrastructure::document::Document;
+use crate::infrastructure::document_manager::DocumentManager;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
+use flequit_automerge::DocumentType;
+use flequit_automerge::collection::relation_key;
+use flequit_automerge::project::collections::{TASK_TAGS, TaskTagRelation, to_task_tag};
 use flequit_model::models::task_projects::task_tag::TaskTag;
 use flequit_model::types::id_types::{ProjectId, TagId, TaskId, UserId};
 use flequit_repository::RepositoryError;
 use flequit_repository::repositories::project_relation_repository_trait::ProjectRelationRepository;
 use flequit_repository::repositories::task_projects::task_tag_repository_trait::TaskTagRepositoryTrait;
-use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::Arc};
 use tokio::sync::Mutex;
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct TaskTagRelation {
-    pub(crate) task_id: String,
-    pub(crate) tag_id: String,
-    pub(crate) created_at: chrono::DateTime<Utc>,
-    pub(crate) updated_at: chrono::DateTime<Utc>,
-    pub(crate) deleted: bool,
-    pub(crate) updated_by: String,
-}
-
-/// プロジェクトドキュメント内のタスクとタグの関連（キーは `{task_id}:{tag_id}`）
-pub(crate) const TASK_TAGS: Collection<TaskTagRelation> =
-    Collection::new("task_tags", |relation| {
-        relation_key(&relation.task_id, &relation.tag_id)
-    });
 
 #[derive(Debug)]
 pub struct TaskTagLocalAutomergeRepository {
@@ -305,16 +290,5 @@ impl ProjectRelationRepository<TaskTag, TaskId, TagId> for TaskTagLocalAutomerge
     async fn find_all(&self, project_id: &ProjectId) -> Result<Vec<TaskTag>, RepositoryError> {
         let relations = self.load_all(project_id).await?;
         Ok(relations.into_iter().map(to_task_tag).collect())
-    }
-}
-
-pub(crate) fn to_task_tag(relation: TaskTagRelation) -> TaskTag {
-    TaskTag {
-        task_id: TaskId::from(relation.task_id),
-        tag_id: TagId::from(relation.tag_id),
-        created_at: relation.created_at,
-        updated_at: relation.updated_at,
-        updated_by: UserId::from(relation.updated_by),
-        deleted: relation.deleted,
     }
 }

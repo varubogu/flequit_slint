@@ -87,7 +87,8 @@ OS 連携 API はプラットフォームごとに可否と実装が異なるた
 | `flequit-repository` | Repository トレイト（契約）と `RepositoryError` |
 | `flequit-core` | ドメインロジック（facade / service） |
 | `flequit-infrastructure-sqlite` | SQLite 永続化実装 |
-| `flequit-infrastructure-automerge` | Automerge 永続化実装 |
+| `flequit-automerge` | Automerge の文書の形、読み書き、変更の署名と検証。アプリと同期サーバの共通部分で、文書のファイルには触れない |
+| `flequit-infrastructure-automerge` | Automerge 永続化実装（開いている文書の管理、ファイルへの保存、Repository） |
 | `flequit-infrastructure-remote` | 同期サーバの HTTP クライアント（ureq + rustls）とブラウザでのログイン |
 | `flequit-infrastructure` | 複数インフラを合成する統合 Facade |
 | `flequit-settings` | 設定ファイルの読み書き |
@@ -118,7 +119,8 @@ flequit-model → flequit-query              │
   `flequit-infrastructure-*`（パス解決）と `flequit-ui`（ダイアログ・通知・裏の処理）から参照される。
 - `flequit-ui`・`flequit-core`・`flequit-repository` はブラウザ向けにも組み立てるので、データベースと Tokio の
   ランタイムに依存しない（[`data/web-app.md`](./data/web-app.md)）。
-- `flequit-sync` は `flequit-infrastructure-automerge`（署名）に、`flequit-server` は `flequit-sync` に依存する。
+- `flequit-automerge` は `flequit-model` にだけ依存する。
+- `flequit-sync` は `flequit-automerge`（署名）に、`flequit-server` は `flequit-sync` に依存する。
   `flequit-infrastructure-remote` も `flequit-sync` と `flequit-web-api` に依存する。
   どれも UI・core・アプリ用の SQLite には依存せず、アプリは `flequit-server` に依存しない。
 - `flequit-query` は `flequit-model` にだけ依存し、Slint・Tokio・データベースを使わない。
@@ -126,6 +128,7 @@ flequit-model → flequit-query              │
   `flequit-infrastructure-remote` が使う。
 - `flequit-infrastructure-web` は `flequit-core` と `flequit-web-api` の上に置き、データベース・Automerge・ほかの
   `flequit-infrastructure*` に依存しない。core・UI・アプリはこれに依存しない。
+- `crates/shared/` のクレートは `shared/` の中だけに、`flequit-server` も `shared/` にだけ依存する。
 - 逆方向の依存は禁止。`cargo tree` と CI の依存チェック（`scripts/check-crate-deps.sh`）で検証する。
 
 ## プロジェクト構造

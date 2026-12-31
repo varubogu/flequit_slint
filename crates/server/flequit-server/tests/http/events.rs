@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use axum::http::{StatusCode, header};
-use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyRole};
+use flequit_automerge::signatures::{KeyEntry, KeyRole};
 use flequit_model::types::project_types::MemberRole;
 use flequit_server::config::Registration;
 use flequit_sync::api::WireItem;

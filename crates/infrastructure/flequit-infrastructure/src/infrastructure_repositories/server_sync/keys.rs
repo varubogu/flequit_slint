@@ -7,9 +7,9 @@
 
 use std::collections::BTreeSet;
 
+use flequit_automerge::signatures::{KeyEntry, KeyList, KeyRole, ReceiveKey};
 use flequit_core::ports::server_sync::{ServerConnection, ServerIdentity, ServerSyncError};
 use flequit_core::ports::signing::SecretStore;
-use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyList, KeyRole, ReceiveKey};
 use flequit_infrastructure_remote::{Client, ServerUrl};
 use flequit_repository::RepositoryError;
 use flequit_repository::repositories::base_repository_trait::Repository;

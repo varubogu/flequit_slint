@@ -15,7 +15,7 @@ use super::read::{read_value, scalar_to_json};
 /// - オブジェクト: 既存の Map があればその中を再帰的に合わせる（ない値のキーは消す）
 /// - 配列: 内容が違うときだけ新しい List に置き換える。要素を識別するキーを持たない
 ///   ため要素単位では合わせられない。同時に編集されうる集合は配列にせず
-///   [`crate::infrastructure::collection::Collection`] に置くこと
+///   [`crate::collection::Collection`] に置くこと
 /// - スカラー: 値が違うときだけ書く
 pub fn reconcile_prop(
     tx: &mut Transaction,
@@ -125,7 +125,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::infrastructure::json::read::read_map;
+    use crate::json::read::read_map;
 
     fn write(doc: &mut Automerge, key: &str, value: &Json) {
         let mut tx = doc.transaction();

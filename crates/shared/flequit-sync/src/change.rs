@@ -1,6 +1,6 @@
 //! 方式の変更で、切り替えた後の鍵を端末が使えると確かめた報告
 
-use flequit_infrastructure_automerge::signatures::{KeyId, PublicKey, SecretKey};
+use flequit_automerge::signatures::{KeyId, PublicKey, SecretKey};
 
 use crate::SpaceId;
 

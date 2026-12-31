@@ -4,7 +4,8 @@ use tempfile::TempDir;
 
 use super::Collection;
 use crate::infrastructure::document::Document;
-use crate::infrastructure::document_manager::{DocumentManager, DocumentType};
+use crate::infrastructure::document_manager::DocumentManager;
+use flequit_automerge::DocumentType;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Item {
@@ -248,14 +249,12 @@ async fn a_null_left_by_an_earlier_delete_reads_as_missing() {
 #[test]
 fn collections_keep_the_keys_that_existing_documents_use() {
     use crate::infrastructure::accounts::account::ACCOUNTS;
-    use crate::infrastructure::task_projects::{
-        date_condition::DATE_CONDITIONS, member::MEMBERS, project_list_repository::PROJECTS,
-        recurrence_rule::RECURRENCE_RULES, tag::TAGS, task::TASKS,
-        task_assignments::TASK_ASSIGNMENTS, task_list::TASK_LISTS,
-        task_recurrence::TASK_RECURRENCES, task_tag::TASK_TAGS,
-        weekday_condition::WEEKDAY_CONDITIONS,
+    use crate::infrastructure::task_projects::project_list_repository::PROJECTS;
+    use flequit_automerge::profile::USERS;
+    use flequit_automerge::project::collections::{
+        DATE_CONDITIONS, MEMBERS, RECURRENCE_RULES, TAGS, TASK_ASSIGNMENTS, TASK_LISTS,
+        TASK_RECURRENCES, TASK_TAGS, TASKS, WEEKDAY_CONDITIONS,
     };
-    use crate::infrastructure::users::user::USERS;
 
     // 名前を変えると、保存済みのドキュメントの集合が読めなくなる
     let names = [

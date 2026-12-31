@@ -11,7 +11,7 @@ use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use flequit_infrastructure_automerge::signatures::KeyEntry;
+use flequit_automerge::signatures::KeyEntry;
 use flequit_sync::api::{Done, Success};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

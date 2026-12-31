@@ -7,7 +7,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use flequit_infrastructure_automerge::signatures::SecretKey;
+use flequit_automerge::signatures::SecretKey;
 use serde::{Deserialize, Serialize};
 use url::Url;
 use uuid::Uuid;

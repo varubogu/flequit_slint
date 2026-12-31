@@ -1,11 +1,10 @@
-use crate::errors::automerge_error::AutomergeError;
-use crate::infrastructure::collection::{Collection, read_collection};
+use flequit_automerge::profile::USERS;
 
-use super::super::document_manager::{DocumentManager, DocumentType};
 use super::legacy::migrate_legacy_user_document;
+use crate::infrastructure::document_manager::DocumentManager;
 use async_trait::async_trait;
-use automerge::Automerge;
 use chrono::{DateTime, Utc};
+use flequit_automerge::DocumentType;
 use flequit_model::models::users::user::User;
 use flequit_model::types::id_types::UserId;
 use flequit_repository::RepositoryError;
@@ -14,9 +13,6 @@ use flequit_repository::repositories::users::user_repository_trait::UserReposito
 use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::Mutex;
-
-/// プロフィールの文書の中身。1 つの文書には、その②の 1 件だけが入る
-pub(crate) const USERS: Collection<User> = Collection::new("users", |user| user.id.to_string());
 
 /// ②（公開用ユーザーアカウント）のプロフィール
 ///
@@ -173,13 +169,6 @@ impl Repository<User, UserId> for UserLocalAutomergeRepository {
         let users = self.find_all().await?;
         Ok(users.len() as u64)
     }
-}
-
-/// メモリの中のプロフィールの文書にある、`id` の②
-pub fn user_in(doc: &Automerge, id: &UserId) -> Result<Option<User>, AutomergeError> {
-    Ok(read_collection(doc, &USERS)?
-        .into_iter()
-        .find(|user| user.id == *id))
 }
 
 #[cfg(test)]

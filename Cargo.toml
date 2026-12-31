@@ -4,6 +4,7 @@ members = [
     "crates/client/flequit-platform",
     "crates/shared/flequit-model",
     "crates/shared/flequit-query",
+    "crates/shared/flequit-automerge",
     "crates/client/flequit-repository",
     "crates/client/flequit-core",
     "crates/infrastructure/flequit-infrastructure-sqlite",
@@ -33,6 +34,7 @@ repository = "https://github.com/varubogu/flequit_slint"
 flequit-platform = { path = "crates/client/flequit-platform" }
 flequit-infrastructure-remote = { path = "crates/infrastructure/flequit-infrastructure-remote" }
 flequit-model = { path = "crates/shared/flequit-model" }
+flequit-automerge = { path = "crates/shared/flequit-automerge" }
 flequit-query = { path = "crates/shared/flequit-query" }
 flequit-repository = { path = "crates/client/flequit-repository" }
 flequit-core = { path = "crates/client/flequit-core" }

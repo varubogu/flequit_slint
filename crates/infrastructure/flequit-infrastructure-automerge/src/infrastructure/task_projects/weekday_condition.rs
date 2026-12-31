@@ -1,9 +1,10 @@
-use crate::infrastructure::collection::Collection;
 use crate::infrastructure::document::Document;
+use flequit_automerge::project::collections::WEEKDAY_CONDITIONS;
 
-use super::super::document_manager::{DocumentManager, DocumentType};
+use crate::infrastructure::document_manager::DocumentManager;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
+use flequit_automerge::DocumentType;
 use flequit_model::models::task_projects::weekday_condition::WeekdayCondition;
 use flequit_model::types::id_types::{ProjectId, UserId, WeekdayConditionId};
 use flequit_repository::RepositoryError;
@@ -11,10 +12,6 @@ use flequit_repository::repositories::project_repository_trait::ProjectRepositor
 use flequit_repository::repositories::task_projects::weekday_condition_repository_trait::WeekdayConditionRepositoryTrait;
 use std::path::PathBuf;
 use std::sync::Arc;
-
-/// プロジェクトドキュメント内の曜日条件（キーは曜日条件 ID）
-pub(crate) const WEEKDAY_CONDITIONS: Collection<WeekdayCondition> =
-    Collection::new("weekday_conditions", |condition| condition.id.to_string());
 
 /// Automerge実装の曜日条件リポジトリ
 ///

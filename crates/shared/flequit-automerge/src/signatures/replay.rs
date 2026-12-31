@@ -9,7 +9,7 @@ use automerge::patches::{PatchAction, PatchLog};
 use automerge::{Automerge, Change, ChangeHash, Prop, ROOT, ReadDoc};
 use serde_json::{Map, Value as Json};
 
-use crate::infrastructure::json::read::{read_map, read_value};
+use crate::json::read::{read_map, read_value};
 
 /// 持っておく枝の数。端末の数だけ並行に書かれた履歴でも、枝を作り直さずに済むようにする
 const MAX_BRANCHES: usize = 8;
@@ -281,7 +281,7 @@ mod tests {
     use automerge::{ObjType, ScalarValue};
 
     use super::*;
-    use crate::infrastructure::json::read::read_map_at;
+    use crate::json::read::read_map_at;
 
     /// 再現できる乱数（xorshift）
     struct Random(u64);

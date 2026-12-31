@@ -8,7 +8,7 @@ use axum::body::Body;
 use axum::http::{HeaderMap, Method, Request, Response, StatusCode, header};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use flequit_infrastructure_automerge::signatures::{KeyEntry, ReceiveKey, SecretKey};
+use flequit_automerge::signatures::{KeyEntry, ReceiveKey, SecretKey};
 use flequit_server::config::{LoginSettings, Registration};
 use flequit_server::http;
 use flequit_server::page_files::PageFiles;

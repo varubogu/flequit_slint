@@ -1,11 +1,12 @@
 //! RecurrenceRule用Automergeリポジトリ
 
-use crate::infrastructure::collection::Collection;
 use crate::infrastructure::document::Document;
+use flequit_automerge::project::collections::RECURRENCE_RULES;
 
-use super::super::document_manager::{DocumentManager, DocumentType};
+use crate::infrastructure::document_manager::DocumentManager;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
+use flequit_automerge::DocumentType;
 use flequit_model::models::task_projects::recurrence_rule::RecurrenceRule;
 use flequit_model::types::id_types::{ProjectId, RecurrenceRuleId, UserId};
 use flequit_repository::RepositoryError;
@@ -14,10 +15,6 @@ use flequit_repository::repositories::task_projects::recurrence_rule_repository_
 use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::Mutex;
-
-/// プロジェクトドキュメント内の繰り返しルール（キーはルール ID）
-pub(crate) const RECURRENCE_RULES: Collection<RecurrenceRule> =
-    Collection::new("recurrence_rules", |rule| rule.id.to_string());
 
 /// Automerge実装のRecurrenceRuleリポジトリ
 ///

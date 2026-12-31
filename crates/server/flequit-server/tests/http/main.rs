@@ -15,7 +15,7 @@ mod support;
 use std::collections::BTreeMap;
 
 use axum::http::{Method, StatusCode};
-use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyRole, ReceiveKey, SecretKey};
+use flequit_automerge::signatures::{KeyEntry, KeyRole, ReceiveKey, SecretKey};
 use flequit_model::types::project_types::MemberRole;
 use flequit_server::config::Registration;
 use flequit_sync::api::{

@@ -11,8 +11,8 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
-use flequit_infrastructure_automerge::signatures::ChangeHash;
+use flequit_automerge::DocumentType;
+use flequit_automerge::signatures::ChangeHash;
 use flequit_model::types::id_types::ProjectId;
 use flequit_repository::RepositoryError;
 

@@ -13,10 +13,11 @@
 
 mod access;
 mod legacy;
-#[cfg(test)]
-mod tests;
 
-pub(crate) use access::{delete_entries, put_entries, read_collection};
+pub use access::{
+    delete_entries, delete_entries_where, put_entries, read_collection, read_entry,
+    replace_entries, to_entries,
+};
 
 /// ドキュメント内のエンティティの集合
 ///

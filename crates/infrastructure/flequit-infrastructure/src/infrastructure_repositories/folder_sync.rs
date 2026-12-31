@@ -6,9 +6,10 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;
+use flequit_automerge::signing_roots::SigningRoot;
 use flequit_infrastructure_automerge::infrastructure::document::Document;
 use flequit_infrastructure_automerge::infrastructure::signing_roots::{
-    SigningRoot, read_signing_roots, write_signing_roots,
+    read_signing_roots, write_signing_roots,
 };
 use flequit_infrastructure_automerge::infrastructure::task_projects::member::{
     read_members, write_member,
@@ -18,12 +19,12 @@ use flequit_model::types::id_types::{MemberId, ProjectId};
 use flequit_model::types::project_types::MemberRole;
 
 use async_trait::async_trait;
+use flequit_automerge::DocumentType;
+use flequit_automerge::signatures::{KeyId, KeyList, PublicKey, confirmation_code};
 use flequit_core::ports::folder_sync::{
     FolderSyncPort, FolderSyncReport, FolderSyncRequest, FolderUser, MemberRequest, PendingDevice,
     ProjectMember, QuarantinedItem,
 };
-use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
-use flequit_infrastructure_automerge::signatures::{KeyId, KeyList, PublicKey, confirmation_code};
 use flequit_model::types::id_types::{DeviceId, UserId};
 use flequit_repository::RepositoryError;
 use flequit_repository::repositories::base_repository_trait::Repository;

@@ -5,7 +5,7 @@
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use flequit_infrastructure_automerge::signatures::{
+use flequit_automerge::signatures::{
     KeyId, KeyList, KeyRole, PublicKey, SecretKey, SignedDocumentId,
 };
 use flequit_model::types::id_types::UserId;
@@ -359,7 +359,7 @@ struct WireEpoch {
 mod tests {
     use uuid::Uuid;
 
-    use flequit_infrastructure_automerge::signatures::KeyEntry;
+    use flequit_automerge::signatures::KeyEntry;
 
     use super::*;
 

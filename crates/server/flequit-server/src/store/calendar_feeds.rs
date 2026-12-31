@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use flequit_infrastructure_automerge::signatures::KeyId;
+use flequit_automerge::signatures::KeyId;
 use flequit_model::types::id_types::UserId;
 use flequit_query::datetime::DisplayTimezone;
 use flequit_sync::api::{CalendarFeedSettings, MAX_CALENDAR_FEEDS};

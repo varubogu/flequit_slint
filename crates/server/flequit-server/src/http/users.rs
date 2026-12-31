@@ -3,7 +3,7 @@
 use axum::extract::{Path, State};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyId, PublicKey};
+use flequit_automerge::signatures::{KeyEntry, KeyId, PublicKey};
 use flequit_model::types::id_types::UserId;
 use flequit_sync::api::{
     Added, AskForApproval, Challenge, DeviceRequest, DeviceRequests, Done, Keys, LinkRequest, Me,

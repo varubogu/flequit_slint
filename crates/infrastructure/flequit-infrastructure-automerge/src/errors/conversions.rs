@@ -1,4 +1,5 @@
 use crate::errors::automerge_error::AutomergeError;
+use flequit_automerge::ContentError;
 use flequit_repository::RepositoryError;
 
 impl From<AutomergeError> for RepositoryError {
@@ -22,6 +23,17 @@ impl From<AutomergeError> for RepositoryError {
             AutomergeError::AutomergeError(msg) => RepositoryError::AutomergeError(msg),
             AutomergeError::StorageError(msg) => RepositoryError::IOError(msg),
             AutomergeError::InvalidPath(msg) => RepositoryError::InvalidOperation(msg),
+        }
+    }
+}
+
+impl From<ContentError> for AutomergeError {
+    fn from(err: ContentError) -> Self {
+        match err {
+            ContentError::Automerge(msg) => AutomergeError::AutomergeError(msg),
+            ContentError::Serialization(msg) => AutomergeError::SerializationError(msg),
+            ContentError::NotFound(msg) => AutomergeError::NotFound(msg),
+            ContentError::InvalidOperation(msg) => AutomergeError::InvalidOperation(msg),
         }
     }
 }

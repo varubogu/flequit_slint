@@ -5,13 +5,13 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
+use flequit_automerge::DocumentType;
+use flequit_automerge::server_spaces::{JoinStage, ServerSpace};
+use flequit_automerge::signatures::{ChangeHash, KeyId, KeyList, SignedDocumentId};
 use flequit_core::ports::server_sync::{ServerIdentity, ServerSyncError, ServerSyncReport};
 use flequit_core::ports::signing::SecretStore;
-use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
-use flequit_infrastructure_automerge::infrastructure::server_spaces::{JoinStage, ServerSpace};
 use flequit_infrastructure_automerge::infrastructure::signing_roots::read_signing_roots;
 use flequit_infrastructure_automerge::infrastructure::task_projects::member::read_members;
-use flequit_infrastructure_automerge::signatures::{ChangeHash, KeyId, KeyList, SignedDocumentId};
 use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_model::types::project_types::MemberRole;
 use flequit_repository::RepositoryError;

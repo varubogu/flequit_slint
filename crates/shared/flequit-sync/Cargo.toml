@@ -11,7 +11,7 @@ name = "flequit_sync"
 [dependencies]
 flequit-model.workspace = true
 # The change signatures. Both ends check them with the same code.
-flequit-infrastructure-automerge.workspace = true
+flequit-automerge.workspace = true
 
 aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
 automerge = "0.7"

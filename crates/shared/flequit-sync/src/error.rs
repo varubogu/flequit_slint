@@ -1,4 +1,4 @@
-use flequit_infrastructure_automerge::signatures::SignatureError;
+use flequit_automerge::signatures::SignatureError;
 use thiserror::Error;
 
 /// 届いた荷やアクセスの一覧が正しくない

@@ -9,7 +9,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
-use flequit_infrastructure_automerge::signatures::SecretKey;
+use flequit_automerge::signatures::SecretKey;
 use flequit_server::config::{LoginSettings, Registration};
 use flequit_server::providers::{ClientSecret, Provider, ProviderKind};
 use flequit_server::store::{Store, UsableMethods};

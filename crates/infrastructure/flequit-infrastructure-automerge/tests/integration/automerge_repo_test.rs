@@ -3,12 +3,11 @@
 //! FileStorageとDocumentManagerを使ったautomergeドキュメントの
 //! 書き込み・読み込み動作の結合テスト
 
+use flequit_automerge::DocumentType;
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
-use flequit_infrastructure_automerge::infrastructure::document_manager::{
-    DocumentManager, DocumentType,
-};
+use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentManager;
 use flequit_infrastructure_automerge::infrastructure::file_storage::FileStorage;
 use flequit_model::types::id_types::ProjectId;
 

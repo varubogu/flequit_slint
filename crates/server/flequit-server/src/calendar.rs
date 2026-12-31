@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
+use flequit_automerge::DocumentType;
 use flequit_model::types::id_types::UserId;
 use flequit_query::calendar::{events_for, render};
 use flequit_query::datetime::DisplayTimezone;

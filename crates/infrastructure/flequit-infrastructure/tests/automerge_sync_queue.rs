@@ -7,6 +7,7 @@ use std::error::Error;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
+use flequit_automerge::DocumentType;
 use flequit_core::facades::{recurrence_facades, task_facades};
 use flequit_core::ports::infrastructure_repositories::{
     ProjectWrite, SyncDiagnosticsPort, SyncQueueSummary, SyncRepairReport, SyncRequeueReport,
@@ -17,7 +18,6 @@ use flequit_infrastructure::automerge_sync::worker::backoff_after;
 use flequit_infrastructure::automerge_sync::{AutomergeChange, ProjectChange, TrashChange};
 use flequit_infrastructure::{InfrastructureRepositories, UnifiedConfig};
 use flequit_infrastructure_automerge::infrastructure::document::Document;
-use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
 use flequit_infrastructure_sqlite::infrastructure::automerge_sync_queue::NewSyncQueueEntry;
 use flequit_infrastructure_sqlite::models::automerge_sync_queue::SyncQueueStatus;
 use flequit_model::models::task_projects::{

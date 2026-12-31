@@ -30,20 +30,20 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value as Json;
 
-use super::collection::{Collection, read_collection};
-use super::draft::Draft;
-use super::json::read::read_value;
-use super::task_projects::contents::read_project;
-use super::task_projects::recurrence_rule::RECURRENCE_RULES;
-use super::task_projects::tag::TAGS;
-use super::task_projects::task::TASKS;
-use super::task_projects::task_assignments::TASK_ASSIGNMENTS;
-use super::task_projects::task_list::TASK_LISTS;
-use super::task_projects::task_recurrence::TASK_RECURRENCES;
-use super::task_projects::task_tag::TASK_TAGS;
-use super::user_preferences::tag_bookmark::TAG_BOOKMARKS;
-use super::users::user::USERS;
-use crate::errors::automerge_error::AutomergeError;
+use crate::ContentError;
+use crate::collection::{Collection, read_collection};
+use crate::draft::Draft;
+use crate::json::read::read_value;
+use crate::preferences::TAG_BOOKMARKS;
+use crate::profile::USERS;
+use crate::project::collections::RECURRENCE_RULES;
+use crate::project::collections::TAGS;
+use crate::project::collections::TASK_ASSIGNMENTS;
+use crate::project::collections::TASK_LISTS;
+use crate::project::collections::TASK_RECURRENCES;
+use crate::project::collections::TASK_TAGS;
+use crate::project::collections::TASKS;
+use crate::project::read_project;
 
 /// いつ・だれが書いたかの項目。これだけの違いは書かない（ほかの人の記録を自分の名前で書き直さないため）
 const STAMPS: [&str; 3] = ["created_at", "updated_at", "updated_by"];
@@ -70,7 +70,7 @@ impl Draft<'_> {
         &mut self,
         snapshot: Option<&ProjectSnapshot>,
         now: DateTime<Utc>,
-    ) -> Result<(), AutomergeError> {
+    ) -> Result<(), ContentError> {
         let existing = read_project(&self.tx)?;
         let Some(snapshot) = snapshot else {
             return self.mirror_deleted_project(existing, now);
@@ -106,7 +106,7 @@ impl Draft<'_> {
         &mut self,
         existing: Option<Project>,
         now: DateTime<Utc>,
-    ) -> Result<(), AutomergeError> {
+    ) -> Result<(), ContentError> {
         let Some(mut project) = existing.filter(|project| !project.deleted) else {
             return Ok(());
         };
@@ -125,7 +125,7 @@ impl Draft<'_> {
         &mut self,
         project: &Project,
         existing: Option<Project>,
-    ) -> Result<(), AutomergeError> {
+    ) -> Result<(), ContentError> {
         let mut wanted = Project {
             updated_by: self.user,
             ..project.clone()
@@ -151,7 +151,7 @@ impl Draft<'_> {
         ignored: &[&str],
         is_kept: impl Fn(&T) -> bool,
         now: DateTime<Utc>,
-    ) -> Result<(), AutomergeError>
+    ) -> Result<(), ContentError>
     where
         T: Serialize + DeserializeOwned + Trackable,
     {
@@ -175,7 +175,7 @@ impl Draft<'_> {
     }
 
     /// 文書にだけある繰り返しのルールは残す。どのタスクからも指されなければ使われない
-    fn mirror_recurrence_rules(&mut self, rules: &[RecurrenceRule]) -> Result<(), AutomergeError> {
+    fn mirror_recurrence_rules(&mut self, rules: &[RecurrenceRule]) -> Result<(), ContentError> {
         let existing = self.by_key(&RECURRENCE_RULES)?;
         for rule in rules {
             let key = RECURRENCE_RULES.key_of(rule);
@@ -191,7 +191,7 @@ impl Draft<'_> {
     }
 
     /// SQLite のタスクに、文書にしか無い情報を足したもの
-    fn tasks_to_write(&self, snapshot: &ProjectSnapshot) -> Result<Vec<Task>, AutomergeError> {
+    fn tasks_to_write(&self, snapshot: &ProjectSnapshot) -> Result<Vec<Task>, ContentError> {
         let existing = self.by_key(&TASKS)?;
         let rules: HashMap<RecurrenceRuleId, &RecurrenceRule> = snapshot
             .recurrence_rules
@@ -235,7 +235,7 @@ impl Draft<'_> {
         &mut self,
         snapshot: &ProjectSnapshot,
         now: DateTime<Utc>,
-    ) -> Result<(), AutomergeError> {
+    ) -> Result<(), ContentError> {
         let tasks: HashSet<TaskId> = snapshot.tasks.iter().map(|task| task.id).collect();
         let tags: HashSet<TagId> = snapshot.tags.iter().map(|tag| tag.id).collect();
         let mut wanted: HashSet<(TaskId, TagId)> = snapshot
@@ -270,7 +270,7 @@ impl Draft<'_> {
         &mut self,
         snapshot: &ProjectSnapshot,
         now: DateTime<Utc>,
-    ) -> Result<(), AutomergeError> {
+    ) -> Result<(), ContentError> {
         let tasks: HashSet<TaskId> = snapshot.tasks.iter().map(|task| task.id).collect();
         let mut wanted: HashSet<(TaskId, UserId)> = snapshot.assignments.iter().copied().collect();
         for relation in read_collection(&self.tx, &TASK_ASSIGNMENTS)? {
@@ -300,7 +300,7 @@ impl Draft<'_> {
         &mut self,
         snapshot: &ProjectSnapshot,
         now: DateTime<Utc>,
-    ) -> Result<(), AutomergeError> {
+    ) -> Result<(), ContentError> {
         let tasks: HashSet<TaskId> = snapshot.tasks.iter().map(|task| task.id).collect();
         let mut wanted: HashMap<TaskId, RecurrenceRuleId> =
             snapshot.recurrences.iter().copied().collect();
@@ -334,7 +334,7 @@ impl Draft<'_> {
     }
 
     /// プロフィールの文書を、SQLite にある `user` に合わせる。`None` は、SQLite から消えていること
-    pub fn mirror_user(&mut self, id: &UserId, user: Option<&User>) -> Result<(), AutomergeError> {
+    pub fn mirror_user(&mut self, id: &UserId, user: Option<&User>) -> Result<(), ContentError> {
         let mut existing = self.by_key(&USERS)?;
         let existing = existing.remove(&id.to_string());
         let Some(user) = user else {
@@ -370,7 +370,7 @@ impl Draft<'_> {
         &mut self,
         bookmarks: &[TagBookmark],
         tags: &HashSet<(ProjectId, TagId)>,
-    ) -> Result<(), AutomergeError> {
+    ) -> Result<(), ContentError> {
         use automerge::ReadDoc;
 
         let mut existing: HashMap<(ProjectId, TagId), TagBookmark> = HashMap::new();
@@ -403,7 +403,7 @@ impl Draft<'_> {
     fn by_key<T: DeserializeOwned>(
         &self,
         collection: &Collection<T>,
-    ) -> Result<HashMap<String, T>, AutomergeError> {
+    ) -> Result<HashMap<String, T>, ContentError> {
         Ok(read_collection(&self.tx, collection)?
             .into_iter()
             .map(|entity| (collection.key_of(&entity), entity))
@@ -412,11 +412,7 @@ impl Draft<'_> {
 }
 
 /// 書いた人と時刻、`ignored` を除いて、中身が違うか
-fn differs(
-    a: &impl Serialize,
-    b: &impl Serialize,
-    ignored: &[&str],
-) -> Result<bool, AutomergeError> {
+fn differs(a: &impl Serialize, b: &impl Serialize, ignored: &[&str]) -> Result<bool, ContentError> {
     let contents = |value: Json| match value {
         Json::Object(mut fields) => {
             fields.retain(|key, _| {

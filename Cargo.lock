@@ -2352,6 +2352,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "flequit-automerge"
+version = "0.1.0"
+dependencies = [
+ "automerge",
+ "base64 0.22.1",
+ "chrono",
+ "ed25519-dalek",
+ "flequit-model",
+ "getrandom 0.3.4",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "flequit-core"
 version = "0.1.0"
 dependencies = [
@@ -2380,6 +2400,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "dirs",
+ "flequit-automerge",
  "flequit-core",
  "flequit-infrastructure-automerge",
  "flequit-infrastructure-remote",
@@ -2407,18 +2428,13 @@ dependencies = [
  "async-trait",
  "automerge",
  "automerge_repo",
- "base64 0.22.1",
  "chrono",
- "ed25519-dalek",
+ "flequit-automerge",
  "flequit-model",
  "flequit-repository",
  "flequit-testing",
- "getrandom 0.3.4",
- "hex",
- "log",
  "serde",
  "serde_json",
- "sha2 0.10.9",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -2588,7 +2604,7 @@ dependencies = [
  "clap",
  "ctrlc",
  "flate2",
- "flequit-infrastructure-automerge",
+ "flequit-automerge",
  "flequit-model",
  "flequit-query",
  "flequit-sync",
@@ -2641,7 +2657,7 @@ dependencies = [
  "aes-gcm",
  "automerge",
  "base64 0.22.1",
- "flequit-infrastructure-automerge",
+ "flequit-automerge",
  "flequit-model",
  "getrandom 0.3.4",
  "hex",
@@ -2661,6 +2677,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "chrono",
+ "flequit-automerge",
  "flequit-core",
  "flequit-infrastructure",
  "flequit-infrastructure-automerge",

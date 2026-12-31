@@ -1,9 +1,10 @@
-use crate::infrastructure::collection::Collection;
 use crate::infrastructure::document::Document;
+use flequit_automerge::project::collections::MEMBERS;
 
-use super::super::document_manager::{DocumentManager, DocumentType};
+use crate::infrastructure::document_manager::DocumentManager;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
+use flequit_automerge::DocumentType;
 use flequit_model::models::task_projects::member::Member;
 use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_repository::RepositoryError;
@@ -11,10 +12,6 @@ use flequit_repository::repositories::project_repository_trait::ProjectRepositor
 use flequit_repository::repositories::task_projects::member_repository_trait::MemberRepositoryTrait;
 use std::path::PathBuf;
 use std::sync::Arc;
-
-/// プロジェクトドキュメント内のメンバー（キーはユーザー ID。1 ユーザーにつき 1 件）
-pub(crate) const MEMBERS: Collection<Member> =
-    Collection::new("members", |member| member.user_id.to_string());
 
 /// Automerge実装のメンバーリポジトリ
 ///

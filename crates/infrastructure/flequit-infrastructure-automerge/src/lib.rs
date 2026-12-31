@@ -1,6 +1,5 @@
 pub mod errors;
 pub mod infrastructure;
-pub mod signatures;
 
 // 公開API
 pub use infrastructure::LocalAutomergeRepositories;

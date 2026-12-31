@@ -9,13 +9,13 @@
 use std::collections::HashSet;
 
 use chrono::Utc;
+use flequit_automerge::ContentError;
+use flequit_automerge::DocumentType;
+use flequit_automerge::draft::Draft;
+use flequit_automerge::mirror::ProjectSnapshot;
+use flequit_automerge::signatures::ChangeHash;
 use flequit_core::ports::infrastructure_repositories::SyncRepairReport;
-use flequit_infrastructure_automerge::errors::automerge_error::AutomergeError;
 use flequit_infrastructure_automerge::infrastructure::document::Document;
-use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
-use flequit_infrastructure_automerge::infrastructure::draft::Draft;
-use flequit_infrastructure_automerge::infrastructure::mirror::ProjectSnapshot;
-use flequit_infrastructure_automerge::signatures::ChangeHash;
 use flequit_infrastructure_sqlite::infrastructure::local_sqlite_repositories::LocalSqliteRepositories;
 use flequit_infrastructure_sqlite::infrastructure::task_projects::recurrence_rule::RecurrenceRuleLocalSqliteRepository;
 use flequit_model::models::accounts::account::Account;
@@ -273,7 +273,7 @@ fn base_of(document: &Document) -> Result<Vec<ChangeHash>, RepositoryError> {
     })
 }
 
-fn mirror(draft: &mut Draft<'_>, saved: &Saved) -> Result<(), AutomergeError> {
+fn mirror(draft: &mut Draft<'_>, saved: &Saved) -> Result<(), ContentError> {
     match saved {
         Saved::Project(snapshot) => draft.mirror_project(snapshot.as_deref(), Utc::now()),
         Saved::Profile(id, user) => draft.mirror_user(id, user.as_deref()),

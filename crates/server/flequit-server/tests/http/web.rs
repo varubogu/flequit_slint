@@ -90,7 +90,7 @@ pub async fn a_browser_api_needs_an_approved_login(database: &TestDatabase) {
     let approval = KeyEntry::add(
         person.principal.user,
         KeyRole::Server,
-        flequit_infrastructure_automerge::signatures::PublicKey::from_bytes(&public_key).unwrap(),
+        flequit_automerge::signatures::PublicKey::from_bytes(&public_key).unwrap(),
         &person.device,
     );
     first.add_keys(&[approval]).await.data();

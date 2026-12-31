@@ -1,9 +1,10 @@
-use crate::infrastructure::collection::Collection;
 use crate::infrastructure::document::Document;
+use flequit_automerge::collection::Collection;
 
-use super::super::document_manager::{DocumentManager, DocumentType};
+use crate::infrastructure::document_manager::DocumentManager;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
+use flequit_automerge::DocumentType;
 use flequit_model::models::accounts::account::Account;
 use flequit_model::types::id_types::{AccountId, UserId};
 use flequit_repository::RepositoryError;

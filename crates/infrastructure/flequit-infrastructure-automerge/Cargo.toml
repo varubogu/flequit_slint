@@ -9,6 +9,7 @@ name = "flequit_infrastructure_automerge"
 crate-type = ["rlib"]
 
 [dependencies]
+flequit-automerge.workspace = true
 flequit-model.workspace = true
 flequit-repository.workspace = true
 
@@ -31,15 +32,7 @@ chrono = { version = "0.4", features = ["serde"] }
 # Error handling
 thiserror = "2"
 
-# Change signatures (docs/ja/develop/design/data/change-signatures.md)
-ed25519-dalek = "3"
-getrandom = "0.3"
-sha2 = "0.10"
-base64 = "0.22"
-hex = "0.4"
-
 # Logging
-log = "0.4"
 tracing = "0.1"
 
 [dev-dependencies]
