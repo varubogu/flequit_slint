@@ -7,6 +7,9 @@
     <!-- Runtime-requested on API 33+; harmless on older releases. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- The app lock. Granted on install; the system draws the dialog. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
     <!-- Reminders on time. USE_EXACT_ALARM is granted on install, but Google Play
          accepts it only for alarm, timer and calendar apps; see
          docs/ja/develop/design/platform/platform-abstraction.md before publishing.

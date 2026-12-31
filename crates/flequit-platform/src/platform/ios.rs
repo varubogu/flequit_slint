@@ -28,11 +28,12 @@ use chrono::{DateTime, Utc};
 use crate::folder_store::{folder_reference, parse_listing};
 use crate::login::LOGIN_REDIRECT;
 use crate::notification::stale_ids;
+use crate::user_verification::{from_bridge_code, reason_or_name};
 use crate::{
     AppPaths, Capabilities, Capability, FileFilter, FileHandle, FolderEntry, FolderStore,
     FormFactor, LifecycleEvent, LifecycleHub, LifecycleObserver, LoginReturnSender, LoginReturns,
     NotificationId, NotificationRequest, PermissionState, Platform, PlatformError, PlatformResult,
-    ScheduledNotification,
+    ScheduledNotification, UserVerification,
 };
 
 /// Bridge status codes. Anything other than [`BRIDGE_OK`] is a failure the
@@ -59,6 +60,9 @@ type DocumentCallback =
 /// it. NUL-terminated UTF-8, valid only for the duration of the callback.
 type LoginCallback = extern "C" fn(context: *mut c_void, address: *const c_char);
 
+/// Answer of the owner check, a code [`from_bridge_code`] knows.
+type VerificationCallback = extern "C" fn(context: *mut c_void, result: c_int);
+
 unsafe extern "C" {
     fn flequit_ios_form_factor() -> c_int;
     fn flequit_ios_device_name(out_bytes: *mut *mut u8, out_len: *mut usize) -> c_int;
@@ -78,6 +82,12 @@ unsafe extern "C" {
         callback: LoginCallback,
         context: *mut c_void,
     ) -> c_int;
+    fn flequit_ios_can_verify_user() -> c_int;
+    fn flequit_ios_verify_user(
+        reason: *const c_char,
+        callback: VerificationCallback,
+        context: *mut c_void,
+    );
     fn flequit_ios_pick_document(
         content_type: *const c_char,
         callback: DocumentCallback,
@@ -295,6 +305,37 @@ extern "C" fn on_login_returned(context: *mut c_void, address: *const c_char) {
     }
 }
 
+// --- owner check ----------------------------------------------------------
+
+type VerificationSender = tokio::sync::oneshot::Sender<c_int>;
+
+/// Forwards the answer of the owner check to the awaiting task.
+///
+/// # Safety
+///
+/// `context` must be the pointer produced by `Box::into_raw` in
+/// [`start_verification`].
+extern "C" fn on_user_verified(context: *mut c_void, result: c_int) {
+    if context.is_null() {
+        return;
+    }
+    // SAFETY: the pointer came from `Box::into_raw` and the bridge contract is
+    // that the callback fires exactly once.
+    let sender = unsafe { Box::from_raw(context.cast::<VerificationSender>()) };
+    // The receiver is gone when the awaiting task was cancelled; nothing to do.
+    let _ = sender.send(result);
+}
+
+fn start_verification(reason: &str) -> PlatformResult<tokio::sync::oneshot::Receiver<c_int>> {
+    let reason = c_string(reason_or_name(reason))?;
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    let context = Box::into_raw(Box::new(sender)).cast::<c_void>();
+    // SAFETY: `reason` outlives the call, which copies it, and ownership of
+    // `context` passes to the bridge, which hands it back exactly once.
+    unsafe { flequit_ios_verify_user(reason.as_ptr(), on_user_verified, context) };
+    Ok(receiver)
+}
+
 // --- backend --------------------------------------------------------------
 
 pub struct IosPlatform {
@@ -311,15 +352,22 @@ impl IosPlatform {
         // SAFETY: the bridge takes no arguments and returns a plain integer.
         let idiom = unsafe { flequit_ios_form_factor() };
 
+        // SAFETY: the bridge takes no arguments and returns a plain integer.
+        let can_verify_user = unsafe { flequit_ios_can_verify_user() } == BRIDGE_OK;
+
         Ok(Self {
-            capabilities: Capabilities::from_supported([
-                Capability::LocalNotification,
-                Capability::FilePicker,
-                Capability::FolderPicker,
-                Capability::BackgroundSync,
-                Capability::CredentialStore,
-                Capability::BrowserLogin,
-            ]),
+            capabilities: Capabilities::from_supported(
+                [
+                    Capability::LocalNotification,
+                    Capability::FilePicker,
+                    Capability::FolderPicker,
+                    Capability::BackgroundSync,
+                    Capability::CredentialStore,
+                    Capability::BrowserLogin,
+                ]
+                .into_iter()
+                .chain(can_verify_user.then_some(Capability::OsAuthentication)),
+            ),
             paths,
             form_factor: if idiom == IDIOM_PAD {
                 FormFactor::Tablet
@@ -653,6 +701,13 @@ impl Platform for IosPlatform {
             return Err(bridge_error("open login", code));
         }
         Ok(returns)
+    }
+
+    async fn verify_user(&self, reason: &str) -> PlatformResult<UserVerification> {
+        let answer = start_verification(reason)?;
+        from_bridge_code(answer.await.map_err(|_| {
+            PlatformError::UserVerification("the dialog went away unanswered".to_string())
+        })?)
     }
 
     fn device_name(&self) -> Option<String> {

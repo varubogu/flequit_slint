@@ -29,6 +29,11 @@ pub enum PlatformError {
     #[error("credential store unavailable: {0}")]
     CredentialStore(String),
 
+    /// The system could not ask who is using the device right now. Says nothing
+    /// about the user; a refusal is [`crate::UserVerification::Refused`].
+    #[error("could not verify the user: {0}")]
+    UserVerification(String),
+
     /// Underlying I/O failure, with the path that caused it when known.
     #[error("io error at {path:?}: {source}")]
     Io {

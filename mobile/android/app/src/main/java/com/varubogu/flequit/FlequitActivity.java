@@ -1,11 +1,16 @@
 package com.varubogu.flequit;
 
 import android.app.Activity;
+import android.app.KeyguardManager;
 import android.content.ComponentCallbacks2;
 import android.content.Intent;
 import android.database.Cursor;
+import android.hardware.biometrics.BiometricManager;
+import android.hardware.biometrics.BiometricPrompt;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.util.Log;
@@ -14,8 +19,8 @@ import java.io.IOException;
 /**
  * Bridges the Android APIs the Rust platform layer cannot reach on its own.
  *
- * <p>The Storage Access Framework, a login page in the browser and the activity
- * lifecycle all deliver their results to the {@link Activity}, not to whoever
+ * <p>The Storage Access Framework, a login page in the browser, the check of the
+ * device's owner and the activity lifecycle all deliver their results to the {@link Activity}, not to whoever
  * asked. This class forwards them to {@code crates/flequit-platform/src/platform/android.rs}, which holds
  * the pending request and the lifecycle observers.
  *
@@ -23,7 +28,7 @@ import java.io.IOException;
  * this object but cannot look up the app's own classes. {@link Reminders} does
  * the work, also when there is no activity.
  *
- * <p>It deliberately holds no state of its own: Android may recreate the
+ * <p>It deliberately keeps nothing that has to last: Android may recreate the
  * activity at any time, and a pick that was in flight is then simply reported
  * as cancelled.
  */
@@ -36,6 +41,19 @@ public final class FlequitActivity extends android.app.NativeActivity {
     private static final int LIFECYCLE_RESUME = 1;
     private static final int LIFECYCLE_LOW_MEMORY = 2;
 
+    /** Matches {@code user_verification::from_bridge_code} on the Rust side. */
+    private static final int USER_VERIFIED = 0;
+    private static final int USER_REFUSED = 1;
+    private static final int USER_CHECK_NOT_SET_UP = 2;
+    private static final int USER_CHECK_FAILED = 3;
+
+    /** Above every code Rust hands out, which stay within 16 bits. */
+    private static final int REQUEST_CONFIRM_CREDENTIAL = 0x10000;
+
+    private boolean isResumed;
+    /** The reason of a check asked for while the app was not in front. */
+    private String waitingVerification;
+
     static {
         // Same name as the cdylib produced by `cargo build -p flequit-app`.
         System.loadLibrary("flequit_app");
@@ -45,6 +63,8 @@ public final class FlequitActivity extends android.app.NativeActivity {
             int requestCode, int resultCode, String uri, String displayName);
 
     private static native void nativeOnLoginReturn(String address);
+
+    private static native void nativeOnUserVerified(int result);
 
     private static native void nativeOnLifecycleEvent(int event);
 
@@ -101,6 +121,11 @@ public final class FlequitActivity extends android.app.NativeActivity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+
+        if (requestCode == REQUEST_CONFIRM_CREDENTIAL) {
+            nativeOnUserVerified(resultCode == Activity.RESULT_OK ? USER_VERIFIED : USER_REFUSED);
+            return;
+        }
 
         Uri uri = resultCode == Activity.RESULT_OK && data != null ? data.getData() : null;
         String reference = null;
@@ -171,6 +196,85 @@ public final class FlequitActivity extends android.app.NativeActivity {
         }
     }
 
+    // --- Owner check -------------------------------------------------------
+
+    /** Whether the device has a PIN, pattern or password. Called from Rust via JNI. */
+    public boolean canVerifyUser() {
+        KeyguardManager keyguard = getSystemService(KeyguardManager.class);
+        return keyguard != null && keyguard.isDeviceSecure();
+    }
+
+    /**
+     * Asks for a fingerprint, a face or the screen lock, and reports the answer once
+     * through {@link #nativeOnUserVerified}. Called from Rust via JNI.
+     *
+     * <p>Android turns the dialog down while the app is not in front, which is the
+     * case for a moment at startup, so it waits for {@link #onResume}.
+     */
+    public void verifyUser(String reason) {
+        runOnUiThread(() -> {
+            if (isResumed) {
+                showVerification(reason);
+            } else {
+                waitingVerification = reason;
+            }
+        });
+    }
+
+    private void showVerification(String reason) {
+        if (!canVerifyUser()) {
+            nativeOnUserVerified(USER_CHECK_NOT_SET_UP);
+            return;
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            // Older dialogs cannot offer the screen lock beside the fingerprint, or
+            // do so unreliably. The system's own unlock screen always works.
+            KeyguardManager keyguard = getSystemService(KeyguardManager.class);
+            Intent intent = keyguard.createConfirmDeviceCredentialIntent(reason, null);
+            if (intent == null) {
+                nativeOnUserVerified(USER_CHECK_NOT_SET_UP);
+            } else {
+                startActivityForResult(intent, REQUEST_CONFIRM_CREDENTIAL);
+            }
+            return;
+        }
+        BiometricPrompt prompt = new BiometricPrompt.Builder(this)
+                .setTitle(reason)
+                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK
+                        | BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+                .build();
+        prompt.authenticate(new CancellationSignal(), getMainExecutor(),
+                new BiometricPrompt.AuthenticationCallback() {
+                    @Override
+                    public void onAuthenticationSucceeded(
+                            BiometricPrompt.AuthenticationResult result) {
+                        nativeOnUserVerified(USER_VERIFIED);
+                    }
+
+                    // A finger that is not recognised is no error: the dialog stays.
+                    @Override
+                    public void onAuthenticationError(int code, CharSequence message) {
+                        nativeOnUserVerified(verificationResult(code, message));
+                    }
+                });
+    }
+
+    private static int verificationResult(int code, CharSequence message) {
+        switch (code) {
+            case BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL:
+                return USER_CHECK_NOT_SET_UP;
+            case BiometricPrompt.BIOMETRIC_ERROR_CANCELED:
+            case BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED:
+            case BiometricPrompt.BIOMETRIC_ERROR_TIMEOUT:
+            case BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT:
+            case BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT_PERMANENT:
+                return USER_REFUSED;
+            default:
+                Log.w(TAG, "the owner check failed with " + code + ": " + message);
+                return USER_CHECK_FAILED;
+        }
+    }
+
     // --- Picked folders ------------------------------------------------------
 
     /** The name of a picked folder, or null. Called from Rust via JNI. */
@@ -230,13 +334,20 @@ public final class FlequitActivity extends android.app.NativeActivity {
     @Override
     protected void onPause() {
         super.onPause();
+        isResumed = false;
         nativeOnLifecycleEvent(LIFECYCLE_SUSPEND);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        isResumed = true;
         nativeOnLifecycleEvent(LIFECYCLE_RESUME);
+        if (waitingVerification != null) {
+            String reason = waitingVerification;
+            waitingVerification = null;
+            showVerification(reason);
+        }
     }
 
     @Override

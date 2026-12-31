@@ -22,6 +22,8 @@ targets:
         CFBundleShortVersionString: "0.1.0"
         CFBundleVersion: "1"
         UILaunchScreen: {}
+        # The app lock. iOS ends an app that asks for Face ID without this text.
+        NSFaceIDUsageDescription: Flequit uses Face ID to unlock the app.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft

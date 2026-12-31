@@ -38,6 +38,7 @@ pub mod paths;
 pub mod platform;
 pub mod runtime;
 pub mod theme;
+pub mod user_verification;
 
 pub use capability::{Capabilities, Capability, FormFactor};
 pub use error::{PlatformError, PlatformResult};
@@ -51,6 +52,7 @@ pub use notification::{
 };
 pub use paths::AppPaths;
 pub use theme::{SystemTheme, SystemThemeWatcher};
+pub use user_verification::UserVerification;
 
 use std::sync::Arc;
 
@@ -101,6 +103,15 @@ pub trait Platform: Send + Sync {
     fn delete_secret(&self, name: &str) -> PlatformResult<()> {
         let _ = name;
         Err(PlatformError::Unsupported("credential store"))
+    }
+
+    /// Asks the system to check that the device's owner is there, and waits for
+    /// the answer. The dialog shows `reason`, which has to be translated.
+    ///
+    /// Only where [`Capability::OsAuthentication`] is supported.
+    async fn verify_user(&self, reason: &str) -> PlatformResult<UserVerification> {
+        let _ = reason;
+        Err(PlatformError::Unsupported("verifying the user"))
     }
 
     /// The IANA name of the system's timezone, such as `Asia/Tokyo`; `None`

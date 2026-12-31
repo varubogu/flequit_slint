@@ -28,6 +28,7 @@ Query before calling; hide the UI affordance when unavailable.
 | `OsTrash` | yes | no | no |
 | `ArbitraryFilePath` | yes | no | no |
 | `FolderPicker` | yes | yes | yes |
+| `OsAuthentication` | Windows / macOS, when set up | when set up | when set up |
 | `LocalNotification` | yes | yes | yes |
 | `FilePicker` | yes | yes | yes |
 | `BackgroundSync` | yes | limited | limited |

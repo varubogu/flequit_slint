@@ -5,12 +5,14 @@
 //! no initialisation call from `flequit-app` and stays independent of whichever
 //! `android-activity` version the UI layer links.
 //!
-//! Three operations cannot be driven from Rust alone, because Android delivers
+//! Four operations cannot be driven from Rust alone, because Android delivers
 //! their results to the `Activity` rather than to the caller:
 //!
 //! - the Storage Access Framework picker, whose result arrives in
 //!   `onActivityResult`;
 //! - the login page in the browser, whose answer arrives in `onNewIntent`;
+//! - the check that the device's owner is there, whose dialog answers a Java
+//!   callback or `onActivityResult`;
 //! - lifecycle transitions, which arrive in `onPause` / `onResume` /
 //!   `onTrimMemory`.
 //!
@@ -37,11 +39,12 @@ use jni::{Env, EnvUnowned, JavaVM, Outcome};
 
 use crate::folder_store::{folder_reference, parse_listing};
 use crate::login::LOGIN_REDIRECT;
+use crate::user_verification::{from_bridge_code, reason_or_name};
 use crate::{
     AppPaths, Capabilities, Capability, FileFilter, FileHandle, FolderEntry, FolderStore,
     FormFactor, LifecycleEvent, LifecycleHub, LifecycleObserver, LoginReturnSender, LoginReturns,
     NotificationId, NotificationRequest, PermissionState, Platform, PlatformError, PlatformResult,
-    ScheduledNotification,
+    ScheduledNotification, UserVerification,
 };
 
 /// `PackageManager.PERMISSION_GRANTED`.
@@ -331,6 +334,26 @@ fn login_in_progress() -> std::sync::MutexGuard<'static, Option<LoginReturnSende
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+type VerificationSender = tokio::sync::oneshot::Sender<i32>;
+
+/// Who waits for the answer of the owner check. Replacing it drops an earlier
+/// one, whose dialog the system closes when the next opens.
+fn pending_verification() -> std::sync::MutexGuard<'static, Option<VerificationSender>> {
+    static PENDING: Mutex<Option<VerificationSender>> = Mutex::new(None);
+    PENDING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Whether the device has a PIN, pattern or password. `false` for an APK built
+/// against a plain `NativeActivity`.
+fn can_verify_user() -> bool {
+    with_env("ask for the screen lock", |env, activity| {
+        java_call(env, activity, "canVerifyUser", "()Z", &[])?.z()
+    })
+    .unwrap_or(false)
+}
+
 // --- backend --------------------------------------------------------------
 
 pub struct AndroidPlatform {
@@ -345,14 +368,18 @@ impl AndroidPlatform {
         paths.ensure_all_exist()?;
 
         Ok(Self {
-            capabilities: Capabilities::from_supported([
-                Capability::LocalNotification,
-                Capability::FilePicker,
-                Capability::FolderPicker,
-                Capability::BackgroundSync,
-                Capability::CredentialStore,
-                Capability::BrowserLogin,
-            ]),
+            capabilities: Capabilities::from_supported(
+                [
+                    Capability::LocalNotification,
+                    Capability::FilePicker,
+                    Capability::FolderPicker,
+                    Capability::BackgroundSync,
+                    Capability::CredentialStore,
+                    Capability::BrowserLogin,
+                ]
+                .into_iter()
+                .chain(can_verify_user().then_some(Capability::OsAuthentication)),
+            ),
             paths,
             // A device we cannot measure is treated as the smaller class, so the
             // layout errs towards fitting rather than overflowing.
@@ -827,6 +854,27 @@ impl Platform for AndroidPlatform {
         Ok(returns)
     }
 
+    async fn verify_user(&self, reason: &str) -> PlatformResult<UserVerification> {
+        let (sender, answer) = tokio::sync::oneshot::channel();
+        *pending_verification() = Some(sender);
+        with_env("verify the user", |env, activity| {
+            let reason = java_string(env, reason_or_name(reason))?;
+            java_call(
+                env,
+                activity,
+                "verifyUser",
+                "(Ljava/lang/String;)V",
+                &[JValue::Object(&reason)],
+            )?;
+            Ok(())
+        })?;
+        match answer.await {
+            Ok(code) => from_bridge_code(code),
+            // A later check took its place.
+            Err(_) => Ok(UserVerification::Refused),
+        }
+    }
+
     fn device_name(&self) -> Option<String> {
         with_env("read the device model", |env, _activity| {
             let model =
@@ -1072,6 +1120,25 @@ pub unsafe extern "system" fn Java_com_varubogu_flequit_FlequitActivity_nativeOn
     match login_in_progress().as_ref() {
         Some(sender) => sender.send(address),
         None => tracing::info!("nobody waits for a login"),
+    }
+}
+
+/// Delivers the answer of the owner check, a code [`from_bridge_code`] knows.
+///
+/// # Safety
+///
+/// Called by the JVM with arguments matching `FlequitActivity`'s `native`
+/// declaration.
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn Java_com_varubogu_flequit_FlequitActivity_nativeOnUserVerified(
+    _env: EnvUnowned<'_>,
+    _class: JClass<'_>,
+    result: i32,
+) {
+    match pending_verification().take() {
+        // The receiver is gone when the awaiting task was cancelled; nothing to do.
+        Some(sender) => drop(sender.send(result)),
+        None => tracing::debug!("nobody waits for the owner check"),
     }
 }
 

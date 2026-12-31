@@ -1,5 +1,6 @@
 import AuthenticationServices
 import Foundation
+import LocalAuthentication
 import Security
 import UIKit
 import UniformTypeIdentifiers
@@ -301,6 +302,74 @@ public func flequitIosOpenLogin(
         }
         let login = LoginSession(callback: callback, context: context, anchor: anchor)
         return login.start(target) ? bridgeOK : bridgeFailed
+    }
+}
+
+// MARK: - Owner check
+
+public typealias VerificationCallback = @convention(c) (UnsafeMutableRawPointer?, Int32) -> Void
+
+/// Match `user_verification::from_bridge_code` on the Rust side.
+private let userVerified: Int32 = 0
+private let userRefused: Int32 = 1
+private let userCheckNotSetUp: Int32 = 2
+private let userCheckFailed: Int32 = 3
+
+/// Runs `body` on the main thread once the app is in front. The system turns
+/// down a dialog that an app asks for while it is still coming back.
+private func whenActive(_ body: @escaping () -> Void) {
+    DispatchQueue.main.async {
+        if UIApplication.shared.applicationState == .active {
+            body()
+            return
+        }
+        var observer: NSObjectProtocol?
+        observer = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { _ in
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+            observer = nil
+            body()
+        }
+    }
+}
+
+private func verificationResult(_ error: Error?) -> Int32 {
+    switch (error as? LAError)?.code {
+    case .passcodeNotSet:
+        return userCheckNotSetUp
+    case .authenticationFailed, .userCancel, .userFallback, .systemCancel, .appCancel:
+        return userRefused
+    default:
+        NSLog("flequit: the owner check failed: \(String(describing: error))")
+        return userCheckFailed
+    }
+}
+
+/// Whether the device has a passcode, with or without Face ID or Touch ID.
+@_cdecl("flequit_ios_can_verify_user")
+public func flequitIosCanVerifyUser() -> Int32 {
+    LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
+        ? bridgeOK : bridgeFailed
+}
+
+/// Asks for Face ID, Touch ID or the passcode. Reports exactly once.
+@_cdecl("flequit_ios_verify_user")
+public func flequitIosVerifyUser(
+    _ reason: UnsafePointer<CChar>?,
+    _ callback: @escaping VerificationCallback,
+    _ context: UnsafeMutableRawPointer?
+) {
+    let reason = string(from: reason) ?? "Flequit"
+    whenActive {
+        let authentication = LAContext()
+        authentication.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) {
+            isVerified, error in
+            // Keeps the context, and with it the dialog, until it is answered.
+            withExtendedLifetime(authentication) {
+                callback(context, isVerified ? userVerified : verificationResult(error))
+            }
+        }
     }
 }
 
