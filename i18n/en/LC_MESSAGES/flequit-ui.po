@@ -2513,8 +2513,8 @@ msgstr "Adding users kept in cloud storage or on a server will be available in a
 
 #: crates/flequit-ui/ui/views/settings/settings-categories.slint
 msgctxt "Settings"
-msgid "Account Users Display name Local Cloud storage Server Email"
-msgstr "Account Users Display name Local Cloud storage Server Email"
+msgid "Account Users Display name Local Cloud storage Server Email App lock"
+msgstr "Account Users Display name Local Cloud storage Server Email App lock"
 
 #: crates/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
@@ -3012,3 +3012,68 @@ msgstr "Calendar name"
 msgctxt "Settings"
 msgid "Choose a folder and export"
 msgstr "Choose a folder and export"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "AppLock"
+msgid "Unlock Flequit"
+msgstr "Unlock Flequit"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "AppLock"
+msgid "Change the app lock"
+msgstr "Change the app lock"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "Set up a PIN or password on this device first."
+msgstr "Set up a PIN or password on this device first."
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "Your device could not ask who you are. The app lock was not changed."
+msgstr "Your device could not ask who you are. The app lock was not changed."
+
+#: crates/flequit-ui/ui/views/lock/lock-screen.slint
+msgctxt "AppLock"
+msgid "Your device could not ask who you are. Try again."
+msgstr "Your device could not ask who you are. Try again."
+
+#: crates/flequit-ui/ui/views/lock/lock-screen.slint
+msgctxt "AppLock"
+msgid "Flequit is locked"
+msgstr "Flequit is locked"
+
+#: crates/flequit-ui/ui/views/lock/lock-screen.slint
+msgctxt "AppLock"
+msgid "Unlock"
+msgstr "Unlock"
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "App lock"
+msgstr "App lock"
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "On. Flequit asks for your fingerprint, face or device PIN when it starts and when you come back after 5 minutes."
+msgstr "On. Flequit asks for your fingerprint, face or device PIN when it starts and when you come back after 5 minutes."
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Off. When it is on, Flequit asks for your fingerprint, face or device PIN when it starts and when you come back after 5 minutes."
+msgstr "Off. When it is on, Flequit asks for your fingerprint, face or device PIN when it starts and when you come back after 5 minutes."
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "It hides the screen only. The data on this device is not encrypted, and notifications still show task names."
+msgstr "It hides the screen only. The data on this device is not encrypted, and notifications still show task names."
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Turn off app lock"
+msgstr "Turn off app lock"
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Turn on app lock"
+msgstr "Turn on app lock"

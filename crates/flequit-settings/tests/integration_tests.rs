@@ -170,6 +170,7 @@ viewItems: []
     assert_eq!(settings.background_color, "#FFFFFF");
     assert_eq!(settings.week_start, "monday");
     assert!(!settings.vim_mode);
+    assert!(!settings.app_lock);
     // 旧形式の日数配列は「日」単位のフィルタとして読む。
     assert_eq!(
         settings.custom_due_filters,
@@ -213,6 +214,7 @@ fn test_settings_are_written_in_camel_case() {
     assert!(yaml_str.contains("backgroundColor:"));
     assert!(yaml_str.contains("weekStart:"));
     assert!(yaml_str.contains("vimMode:"));
+    assert!(yaml_str.contains("appLock: false"));
     assert!(!yaml_str.contains("font_size:"));
 }
 

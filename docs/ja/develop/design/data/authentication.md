@@ -54,6 +54,15 @@
 
 - ユーザーが望むときだけ、①に OS 認証（Windows Hello / Touch ID・Face ID / Android の BiometricPrompt）を
   かけ、通るまで画面を出さない。起動時と、バックグラウンドから一定時間後に戻ったときに求める
+- 「一定時間」は 5 分で固定。離れたとみなすのは、モバイルではアプリが後ろに回ったとき、デスクトップではウィンドウから
+  フォーカスが外れたとき。時刻で測り、端末のスリープ中も数える。時計が戻されていたらロックする
+- ロック中はウィンドウの中身を描かず、キーボードとスクリーンリーダーからも届かない。開いていた画面や入力の途中は、
+  解除すると元に戻る。同期と通知は止めない
+- 設定（`settings.yml` の `appLock`、既定はオフ）を変えるときも、オン・オフのどちらでも本人確認を求める。使えない認証で
+  締め出されることと、開いたままの端末で他人がオフにすることを防ぐ
+- 確かめられなければロックしたままにし、「ロックを解除」でやり直せる。端末から PIN やパスワードが外されて確かめる手段が
+  無くなったときは開く。画面のゲートにすぎず、自分のデータを開けなくなる方が困るため
+- 隠せないもの: 通知のタスク名、OS のアプリ切り替え画面に出る縮小画像、離れている間に見えているデスクトップの画面
 - 対応していない環境（Linux、OS 認証が未設定の端末）では設定項目を出さない
   （`Capability::OsAuthentication`）
 - 暗号化（[`data-security.md` §3・§5](./data-security.md#5-鍵管理)）を使わないときは画面のゲートにすぎない。
@@ -258,7 +267,7 @@
 | 項目 | Desktop | Android | iOS | Web |
 | --- | --- | --- | --- | --- |
 | 資格情報ストア（`Capability::CredentialStore`。デスクトップは実装済み、Android / iOS はビルドの確認のみ） | Windows 資格情報マネージャー / macOS キーチェーン / Linux Secret Service | Android Keystore で包んだ値 | キーチェーン | なし（クッキー） |
-| OS 認証（`Capability::OsAuthentication`。未実装） | Windows Hello / Touch ID。Linux は無し | BiometricPrompt | LocalAuthentication | なし |
+| OS 認証（`Capability::OsAuthentication`。どの OS も画面の表示は未確認） | Windows Hello / Touch ID。Linux は無し | BiometricPrompt（10 以前は画面ロックの確認） | LocalAuthentication | なし |
 | 認可コードの受け取り（`Capability::BrowserLogin`。Android / iOS は実機では未確認） | ループバックの待ち受け（`flequit-infrastructure-remote`） | カスタムスキーム | ASWebAuthenticationSession | 同じタブのリダイレクト |
 
 ## 決めていないこと

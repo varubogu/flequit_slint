@@ -1,4 +1,5 @@
 import { Theme } from "../globals/theme.slint";
+import { AppState } from "../globals/app-state.slint";
 import { Layout } from "../globals/layout.slint";
 import { FocusRing } from "focus-ring.slint";
 import { Icon, IconName } from "icon.slint";
@@ -44,6 +45,10 @@ export component SelectField inherits Rectangle {
         // always notified while the selected option still exists.
         list-popup.close();
     }
+
+    // A popup is drawn above everything, the lock screen included.
+    private property <bool> locked: AppState.locked;
+    changed locked => { list-popup.close(); }
 
     height: Layout.touch-target;
     background: field-touch.has-hover ? Theme.surface-hover : Theme.surface;

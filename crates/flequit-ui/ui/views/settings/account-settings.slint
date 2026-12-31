@@ -168,6 +168,39 @@ component SigningKeys inherits VerticalLayout {
     }
 }
 
+// Asks who is there before the app shows anything. Changing it asks as well, so
+// it is a button and not a check box: the answer comes later, or never.
+component AppLockSection inherits VerticalLayout {
+    spacing: Theme.space-sm;
+
+    FieldLabel { text: @tr("Settings" => "App lock"); }
+    Text {
+        text: SettingsState.app-lock
+            ? @tr("Settings" => "On. Flequit asks for your fingerprint, face or device PIN when it starts and when you come back after 5 minutes.")
+            : @tr("Settings" => "Off. When it is on, Flequit asks for your fingerprint, face or device PIN when it starts and when you come back after 5 minutes.");
+        color: Theme.text-muted;
+        font-size: Theme.font-size-sm;
+        wrap: word-wrap;
+    }
+    Text {
+        text: @tr("Settings" => "It hides the screen only. The data on this device is not encrypted, and notifications still show task names.");
+        color: Theme.text-muted;
+        font-size: Theme.font-size-sm;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        alignment: start;
+
+        DialogButton {
+            label: SettingsState.app-lock
+                ? @tr("Settings" => "Turn off app lock")
+                : @tr("Settings" => "Turn on app lock");
+            enabled: !SettingsState.app-lock-busy;
+            clicked => { Actions.update-app-lock(!SettingsState.app-lock); }
+        }
+    }
+}
+
 export component AccountSettings inherits Rectangle {
     background: Theme.background;
     VerticalLayout {
@@ -195,6 +228,8 @@ export component AccountSettings inherits Rectangle {
                 user: user;
             }
         }
+
+        if Capabilities.os-authentication: AppLockSection { }
 
         if !Capabilities.server-storage: SigningKeys { }
 

@@ -158,6 +158,16 @@ export global I18n {
     }
 
     // Maps an error code emitted by a ViewModel to translated text.
+    // Shown in the system's dialog that asks who is there. macOS puts it into a
+    // sentence of its own ("... is trying to ...").
+    pure public function unlock-reason() -> string {
+        return @tr("AppLock" => "Unlock Flequit");
+    }
+
+    pure public function app-lock-change-reason() -> string {
+        return @tr("AppLock" => "Change the app lock");
+    }
+
     pure public function error-message(code: string) -> string {
         return code == "task.save-failed" ? @tr("Error" => "Could not save the task.")
             : code == "task.delete-failed" ? @tr("Error" => "Could not delete the task.")
@@ -178,6 +188,8 @@ export global I18n {
             : code == "notification.permission-denied" ? @tr("Error" => "Notification permission is required for reminders.")
             : code == "notification.permission-failed" ? @tr("Error" => "Could not request notification permission.")
             : code == "notification.schedule-failed" ? @tr("Error" => "The reminder was saved, but the notification could not be scheduled.")
+            : code == "app-lock.not-set-up" ? @tr("Error" => "Set up a PIN or password on this device first.")
+            : code == "app-lock.failed" ? @tr("Error" => "Your device could not ask who you are. The app lock was not changed.")
             : code == "server.bad-address" ? @tr("Error" => "This server address cannot be used. It has to start with https://.")
             : code == "server.unreachable" ? @tr("Error" => "Could not reach the server. Flequit tries again by itself.")
             : code == "server.login-required" ? @tr("Error" => "The login is no longer valid. Log in again.")

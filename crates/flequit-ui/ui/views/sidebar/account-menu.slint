@@ -1,6 +1,7 @@
 import { Theme } from "../../globals/theme.slint";
 import { Layout } from "../../globals/layout.slint";
 import { Actions } from "../../globals/actions.slint";
+import { AppState } from "../../globals/app-state.slint";
 import { SettingsState } from "../../globals/settings.slint";
 import { SettingsCategory } from "../../globals/types.slint";
 import { Icon, IconName } from "../../components/icon.slint";
@@ -48,6 +49,10 @@ export component AccountMenu inherits Rectangle {
     min-width: Layout.touch-target;
     border-radius: Theme.radius-sm;
     background: account-touch.has-hover ? Theme.surface-hover : transparent;
+
+    // A popup is drawn above everything, the lock screen included.
+    private property <bool> locked: AppState.locked;
+    changed locked => { account-popup.close(); }
 
     private property <string> account-label: SettingsState.account-name == ""
         ? @tr("AccountMenu" => "Local account")

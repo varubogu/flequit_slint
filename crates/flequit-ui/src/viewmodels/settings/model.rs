@@ -311,6 +311,8 @@ pub struct UserSettings {
     pub shared_project_folders: std::collections::BTreeMap<String, String>,
     /// Searches written to `.ics` files for other calendar apps.
     pub calendar_feeds: Vec<CalendarFeed>,
+    /// Ask the system who is there at startup and after a while away.
+    pub app_lock: bool,
     /// How the task list shows its tasks, restored at startup.
     pub task_view: TaskView,
 }
@@ -358,6 +360,7 @@ impl Default for UserSettings {
             manual_sync_projects: Vec::new(),
             shared_project_folders: Default::default(),
             calendar_feeds: Vec::new(),
+            app_lock: false,
             task_view: TaskView::List,
         }
     }

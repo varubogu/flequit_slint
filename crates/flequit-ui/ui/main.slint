@@ -27,6 +27,7 @@ import { OfflineNotice } from "components/offline-notice.slint";
 import { IconButton } from "components/icon-button.slint";
 import { IconName } from "components/icon.slint";
 import { SettingsDialog } from "views/settings/settings-dialog.slint";
+import { LockScreen } from "views/lock/lock-screen.slint";
 import { Toast } from "components/toast.slint";
 
 // Re-export globals so Rust can reach them through the generated bindings.
@@ -103,6 +104,12 @@ export component AppWindow inherits Window {
         || AppState.tag-manager-open || AppState.recurrence-open;
     private property <bool> keyboard-shortcuts-enabled:
         !AppState.loading && !root.dialog-open;
+
+    // What was open is still there after unlocking, so the focus goes back to it.
+    private property <bool> locked: AppState.locked;
+    changed locked => {
+        if (!self.locked) { root.focus-below-error(); }
+    }
     // Something is drawn over the content, where the error strip normally sits.
     private property <bool> shell-covered:
         root.dialog-open || (Layout.is-compact && AppState.sidebar-open);
@@ -195,6 +202,10 @@ export component AppWindow inherits Window {
     shortcut-scope := FocusScope {
         width: 100%;
         height: 100%;
+        // Hidden, not covered: a screen reader and the keyboard would still
+        // reach what is behind a cover. Popups are drawn apart from this and
+        // close themselves on `AppState.locked`.
+        visible: !AppState.locked;
 
     KeyBinding {
         keys: @keys(Control + N);
@@ -493,5 +504,10 @@ export component AppWindow inherits Window {
             height: 100%;
         }
     }
+    }
+
+    if AppState.locked: LockScreen {
+        width: 100%;
+        height: 100%;
     }
 }

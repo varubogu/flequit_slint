@@ -1,0 +1,65 @@
+import { Theme } from "../../globals/theme.slint";
+import { AppState } from "../../globals/app-state.slint";
+import { Actions } from "../../globals/actions.slint";
+import { DialogButton } from "../../components/dialog-button.slint";
+
+// Stands in for the whole window while the app is locked. Shows nothing of the
+// user's data. The system's own dialog opens by itself, once each time the
+// screen appears; the button is for trying again.
+export component LockScreen inherits Rectangle {
+    background: Theme.background;
+
+    TouchArea { }
+
+    VerticalLayout {
+        alignment: center;
+        spacing: Theme.space-lg;
+        padding: Theme.space-xl;
+
+        Text {
+            text: "Flequit";
+            color: Theme.text;
+            font-size: Theme.font-size-title;
+            font-weight: 600;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: AppState.unlock-failed
+                ? @tr("AppLock" => "Your device could not ask who you are. Try again.")
+                : @tr("AppLock" => "Flequit is locked");
+            color: Theme.text-muted;
+            font-size: Theme.font-size-base;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: center;
+
+            unlock-button := DialogButton {
+                label: @tr("AppLock" => "Unlock");
+                primary: true;
+                enabled: !AppState.unlocking;
+                clicked => { Actions.unlock(); }
+            }
+        }
+    }
+
+    // Late, not from `init`: a focus change while the accessibility tree is
+    // being built panics in the winit backend.
+    Timer {
+        interval: 0ms;
+        triggered => {
+            self.running = false;
+            unlock-button.focus();
+        }
+    }
+    // At startup the window has to be on the screen first, or the system's
+    // dialog can open behind it.
+    Timer {
+        interval: 200ms;
+        triggered => {
+            self.running = false;
+            Actions.unlock();
+        }
+    }
+}

@@ -162,6 +162,9 @@ component CrumbOption inherits Rectangle {
 // The first crumb: the project.
 component ProjectCrumb inherits CrumbButton {
     private property <int> visible-rows: 8;
+    // A popup is drawn above everything, the lock screen included.
+    private property <bool> locked: AppState.locked;
+    changed locked => { popup.close(); }
     // Focused, or choosing from its list (which holds the focus meanwhile).
     out property <bool> engaged: self.has-focus || popup.is-open;
 
@@ -215,6 +218,9 @@ component ProjectCrumb inherits CrumbButton {
 // The second crumb: a list of the project, or none.
 component PlaceCrumb inherits CrumbButton {
     private property <int> visible-rows: 8;
+    // A popup is drawn above everything, the lock screen included.
+    private property <bool> locked: AppState.locked;
+    changed locked => { popup.close(); }
     // Focused, or choosing from its list (which holds the focus meanwhile).
     out property <bool> engaged: self.has-focus || popup.is-open;
 

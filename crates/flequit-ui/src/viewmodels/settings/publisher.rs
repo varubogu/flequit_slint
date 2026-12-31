@@ -19,6 +19,7 @@ pub(super) fn publish(window: &AppWindow, settings: &UserSettings) {
     ui.set_vim_mode(settings.vim_mode);
     ui.set_tag_suggestion_count(settings.tag_suggestion_count);
     ui.set_schedule_snap_minutes(settings.schedule_snap_minutes);
+    ui.set_app_lock(settings.app_lock);
     ui.set_due_buttons(ModelRc::new(VecModel::from(
         settings
             .due_buttons

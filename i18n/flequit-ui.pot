@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-12-30 07:23+0000\n"
+"POT-Creation-Date: 2026-12-31 08:57+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -697,6 +697,16 @@ msgid "Last week"
 msgstr ""
 
 #: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "AppLock"
+msgid "Unlock Flequit"
+msgstr ""
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "AppLock"
+msgid "Change the app lock"
+msgstr ""
+
+#: crates/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
 msgid "Could not save the task."
 msgstr ""
@@ -789,6 +799,16 @@ msgstr ""
 #: crates/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
 msgid "The reminder was saved, but the notification could not be scheduled."
+msgstr ""
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "Set up a PIN or password on this device first."
+msgstr ""
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "Your device could not ask who you are. The app lock was not changed."
 msgstr ""
 
 #: crates/flequit-ui/ui/globals/i18n.slint
@@ -933,6 +953,21 @@ msgstr ""
 #: crates/flequit-ui/ui/views/habit/habit-view.slint
 msgctxt "Habits"
 msgid "Streak"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/lock/lock-screen.slint
+msgctxt "AppLock"
+msgid "Your device could not ask who you are. Try again."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/lock/lock-screen.slint
+msgctxt "AppLock"
+msgid "Flequit is locked"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/lock/lock-screen.slint
+msgctxt "AppLock"
+msgid "Unlock"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/schedule/calendar-view.slint
@@ -1118,6 +1153,42 @@ msgstr ""
 #: crates/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "I have written it down"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "App lock"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid ""
+"On. Flequit asks for your fingerprint, face or device PIN when it starts and "
+"when you come back after 5 minutes."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid ""
+"Off. When it is on, Flequit asks for your fingerprint, face or device PIN "
+"when it starts and when you come back after 5 minutes."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid ""
+"It hides the screen only. The data on this device is not encrypted, and "
+"notifications still show task names."
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Turn off app lock"
+msgstr ""
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Turn on app lock"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/account-settings.slint
@@ -2723,7 +2794,7 @@ msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/settings-categories.slint
 msgctxt "Settings"
-msgid "Account Users Display name Local Cloud storage Server Email"
+msgid "Account Users Display name Local Cloud storage Server Email App lock"
 msgstr ""
 
 #: crates/flequit-ui/ui/views/settings/settings-categories.slint

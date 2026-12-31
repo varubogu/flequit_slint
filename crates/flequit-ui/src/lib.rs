@@ -21,7 +21,7 @@ pub mod viewmodels;
 pub use bindings::AppWindow;
 pub use error::{UiError, UiResult};
 pub use viewmodels::{
-    AppViewModel, CalendarFeed, CustomDueFilter, CustomDueUnit, DateTimeFormatKind,
+    AppLock, AppViewModel, CalendarFeed, CustomDueFilter, CustomDueUnit, DateTimeFormatKind,
     DateTimeFormatPreference, DueButtonPreference, RecurrencePreset, ReminderPreset,
     SettingsSaveFuture, SettingsStore, SettingsStoreError, UserSettings, apply_system_theme,
     resolve_locale, show_connection, system_locale,

@@ -36,10 +36,10 @@ use flequit_settings::{
 };
 use flequit_ui::bindings::{Layout, RecurrenceUnit, ReminderUnit, TaskView, ThemeMode};
 use flequit_ui::{
-    AppViewModel, AppWindow, CalendarFeed, CustomDueFilter, CustomDueUnit, DateTimeFormatKind,
-    DateTimeFormatPreference, DueButtonPreference, RecurrencePreset, ReminderPreset,
-    SettingsSaveFuture, SettingsStore, SettingsStoreError, UserSettings, resolve_locale,
-    system_locale,
+    AppLock, AppViewModel, AppWindow, CalendarFeed, CustomDueFilter, CustomDueUnit,
+    DateTimeFormatKind, DateTimeFormatPreference, DueButtonPreference, RecurrencePreset,
+    ReminderPreset, SettingsSaveFuture, SettingsStore, SettingsStoreError, UserSettings,
+    resolve_locale, system_locale,
 };
 use slint::ComponentHandle;
 
@@ -85,11 +85,12 @@ fn select_backend() -> Result<(), slint::PlatformError> {
 }
 
 /// Tells the UI whether the user is pressing with a finger or a mouse, which
-/// decides whether dragging scrolls (see `Layout.touch-input`).
+/// decides whether dragging scrolls (see `Layout.touch-input`), and the app lock
+/// when the user leaves the window and comes back.
 ///
 /// Slint handles the event after this, so the very first touch already counts.
 #[cfg(not(feature = "android"))]
-fn track_touch_input(window: &AppWindow) {
+fn track_window_events(window: &AppWindow, app_lock: AppLock) {
     use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
 
     let window_weak = window.as_weak();
@@ -97,6 +98,14 @@ fn track_touch_input(window: &AppWindow) {
         let touch = match event {
             WindowEvent::Touch(_) => true,
             WindowEvent::MouseInput { .. } => false,
+            WindowEvent::Focused(true) => {
+                app_lock.come_back();
+                return EventResult::Propagate;
+            }
+            WindowEvent::Focused(false) => {
+                app_lock.leave();
+                return EventResult::Propagate;
+            }
             _ => return EventResult::Propagate,
         };
         if let Some(window) = window_weak.upgrade() {
@@ -106,9 +115,10 @@ fn track_touch_input(window: &AppWindow) {
     });
 }
 
-/// Slint's Android backend reports every pointer as a finger.
+/// Slint's Android backend reports every pointer as a finger. Leaving the app
+/// reaches the app lock as a lifecycle event.
 #[cfg(feature = "android")]
-fn track_touch_input(window: &AppWindow) {
+fn track_window_events(window: &AppWindow, _app_lock: AppLock) {
     window.global::<Layout>().set_touch_input(true);
 }
 
@@ -143,7 +153,6 @@ pub fn run() -> Result<(), BootstrapError> {
 
     select_backend()?;
     let window = AppWindow::new()?;
-    track_touch_input(&window);
     let view_model = AppViewModel::new_with_settings(
         Arc::clone(&repositories),
         Arc::clone(&platform),
@@ -156,6 +165,9 @@ pub fn run() -> Result<(), BootstrapError> {
     view_model.apply_settings(&window);
     view_model.apply_project_colors(&window);
     view_model.bind(&window);
+    let app_lock = view_model.app_lock(&window);
+    app_lock.lock_at_start(&window);
+    track_window_events(&window, app_lock);
     // Held for the whole session: the platform keeps only a weak reference, so
     // dropping this would silently stop lifecycle delivery. `None` on desktop.
     let _lifecycle = view_model.observe_lifecycle(&window);
@@ -361,6 +373,7 @@ fn to_user_settings(settings: &Settings) -> UserSettings {
                 file: feed.file,
             })
             .collect(),
+        app_lock: settings.app_lock,
         // Older files have no entry, and an unknown value is read as the list.
         task_view: match settings.task_view.as_str() {
             "grid" => TaskView::Grid,
@@ -445,6 +458,7 @@ fn apply_user_settings(stored: &mut Settings, settings: UserSettings) {
             file: feed.file,
         })
         .collect();
+    stored.app_lock = settings.app_lock;
     stored.task_view = match settings.task_view {
         TaskView::List => "list",
         TaskView::Grid => "grid",
@@ -851,6 +865,20 @@ mod tests {
         apply_user_settings(&mut stored, settings);
 
         assert_eq!(to_user_settings(&stored).calendar_feeds, [feed]);
+    }
+
+    #[test]
+    fn the_app_lock_survives_a_restart() {
+        let mut stored = Settings::default();
+        let settings = UserSettings {
+            app_lock: true,
+            ..to_user_settings(&stored)
+        };
+        assert!(!stored.app_lock);
+
+        apply_user_settings(&mut stored, settings);
+
+        assert!(to_user_settings(&stored).app_lock);
     }
 
     #[test]

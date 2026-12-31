@@ -69,6 +69,7 @@ use crate::viewmodels::search::{NameIndex, QueryEdit as SearchEdit, SearchSessio
 use crate::viewmodels::settings::{SearchMemory, SettingsStore, SettingsViewModel, UserSettings};
 
 mod account;
+mod app_lock;
 mod board;
 mod calendar_feed;
 mod deletion;
@@ -83,6 +84,7 @@ mod sync_diagnostics;
 mod web_access;
 use crate::viewmodels::tag_editor;
 use crate::viewmodels::tag_suggestion;
+pub use app_lock::AppLock;
 use query::{publish_search, refresh_tasks};
 
 const HELP_URL: &str = "https://github.com/varubogu/flequit_slint";
@@ -466,6 +468,7 @@ pub struct AppViewModel<R> {
     settings: Arc<SettingsViewModel>,
     timezone: DisplayTimezone,
     theme_monitor: Mutex<Option<ThemeMonitor>>,
+    lock_state: Arc<Mutex<app_lock::LockState>>,
 }
 
 impl<R> AppViewModel<R>
@@ -483,6 +486,7 @@ where
             settings,
             timezone: DisplayTimezone::System,
             theme_monitor: Mutex::new(None),
+            lock_state: Arc::default(),
         }
     }
 
@@ -518,6 +522,7 @@ where
             settings,
             timezone,
             theme_monitor: Mutex::new(None),
+            lock_state: Arc::default(),
         }
     }
 
@@ -537,6 +542,7 @@ where
             state: Arc::new(Mutex::new(SharedState::default())),
             timezone: DisplayTimezone::Utc,
             theme_monitor: Mutex::new(None),
+            lock_state: Arc::default(),
         }
     }
 
@@ -556,9 +562,21 @@ where
         ui.set_self_update(caps.has(Capability::SelfUpdate));
         ui.set_font_enumeration(caps.has(Capability::FontEnumeration));
         ui.set_credential_store(caps.has(Capability::CredentialStore));
+        ui.set_os_authentication(caps.has(Capability::OsAuthentication));
         ui.set_browser_login(caps.has(Capability::BrowserLogin));
         ui.set_server_storage(caps.has(Capability::ServerStorage));
         ui.set_copy_button(caps.has(Capability::CopyButton));
+    }
+
+    /// The app lock of `window`. Every handle works on the same lock.
+    pub fn app_lock(&self, window: &AppWindow) -> AppLock {
+        AppLock::new(
+            Arc::clone(&self.lock_state),
+            Arc::clone(&self.settings),
+            Arc::clone(&self.platform),
+            self.runtime.clone(),
+            window.as_weak(),
+        )
     }
 
     /// Publishes the settings-backed due-date filter buttons.
@@ -624,6 +642,7 @@ where
         self.bind_project_management(window);
         self.bind_tag_management(window);
         self.settings.bind(window);
+        self.app_lock(window).bind(window);
         sync_diagnostics::bind(window, &self.repositories, &self.runtime, self.timezone);
         account::bind(
             window,
@@ -2830,6 +2849,7 @@ where
             platform: Arc::clone(&self.platform),
             runtime: self.runtime.clone(),
             timezone: self.timezone,
+            app_lock: self.app_lock(window),
         });
 
         match self.platform.subscribe_lifecycle(Arc::clone(&observer)) {
@@ -2914,6 +2934,7 @@ struct LifecycleReactor<R> {
     platform: Arc<dyn Platform>,
     runtime: Handle,
     timezone: DisplayTimezone,
+    app_lock: AppLock,
 }
 
 impl<R> LifecycleObserver for LifecycleReactor<R>
@@ -2927,6 +2948,7 @@ where
             // is a deletion still offering undo, so it is settled now.
             LifecycleEvent::Suspend => {
                 tracing::info!("suspending");
+                self.app_lock.leave();
                 if let Some(window) = self.weak.upgrade() {
                     window.global::<AppState>().set_undo_delete_visible(false);
                 }
@@ -2952,6 +2974,7 @@ where
                 });
             }
             LifecycleEvent::Resume => {
+                self.app_lock.come_back();
                 // The database may have been changed by a share extension, or
                 // simply be hours stale, so the tree is re-read rather than
                 // trusted.
