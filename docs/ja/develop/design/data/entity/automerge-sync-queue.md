@@ -33,7 +33,7 @@
 ### インデックス対象カラム
 
 `(status, id)`（未処理の行を順に読む）、`(status, processed_at)`（処理済みの古い行を消す）
-（SQL 文は `crates/flequit-infrastructure-sqlite/src/migrator/m20260920_000003_automerge_sync_queue.rs` を正本とする）
+（SQL 文は `crates/infrastructure/flequit-infrastructure-sqlite/src/migrator/m20260920_000003_automerge_sync_queue.rs` を正本とする）
 
 ### 関連
 
@@ -43,4 +43,4 @@
 
 - `processed` の行は `processed_at` から 30 日で削除する。ただしドキュメントごとに最も新しい `processed` の行は残す
   （`failed` の行を再投入してよいかの判断に使う）。`pending` と `failed` は自動では消さない
-- Rust モデル: `crates/flequit-infrastructure-sqlite/src/models/automerge_sync_queue.rs`
+- Rust モデル: `crates/infrastructure/flequit-infrastructure-sqlite/src/models/automerge_sync_queue.rs`

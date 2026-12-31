@@ -21,16 +21,16 @@
 
 ### 1.2 主要コンポーネント
 
-- UI レイヤー（`crates/flequit-ui`）
+- UI レイヤー（`crates/client/flequit-ui`）
   - 画面定義: `.slint` ファイル（宣言的、`ui/views/` と `ui/components/`）
   - 状態表現: Slint の `property` / `Model`（`global singleton` で集約）
   - ViewModel: `src/viewmodels/`。Slint のプロパティ更新とコールバック処理を担当し、
     ドメイン操作は `flequit-core` の facade に委譲する
   - Adapter: `src/adapters/`。ドメインモデル ↔ Slint 構造体の相互変換のみを担当
-- プラットフォーム抽象化レイヤー（`crates/flequit-platform`）
+- プラットフォーム抽象化レイヤー（`crates/client/flequit-platform`）
   - データ/設定ディレクトリの解決、通知、ファイル選択、外部アプリ起動
   - 実行時 Capability 判定（トレイ非対応プラットフォームでの機能無効化など）
-- ビジネスロジックレイヤー（`crates/flequit-core`）
+- ビジネスロジックレイヤー（`crates/client/flequit-core`）
   - タスク管理 / プロジェクト管理 / 同期処理
   - facade がトランザクション境界と複数 service の協調を担当
 - データアクセスレイヤー
@@ -51,15 +51,15 @@ IPC が存在しないため、シリアライズ境界とコマンド層が不�
 ```text
 Slint UI (.slint)
     ↕  生成された Rust バインディング (property / callback / Model)
-ViewModel 層           crates/flequit-ui/src/viewmodels/
+ViewModel 層           crates/client/flequit-ui/src/viewmodels/
     ↓
-Facade 層              crates/flequit-core/src/facades/
+Facade 層              crates/client/flequit-core/src/facades/
     ↓
-Service 層             crates/flequit-core/src/services/
+Service 層             crates/client/flequit-core/src/services/
     ↓
-Repository トレイト     crates/flequit-repository/
+Repository トレイト     crates/client/flequit-repository/
     ↓
-永続化実装              crates/flequit-infrastructure-{sqlite,automerge}/
+永続化実装              crates/infrastructure/flequit-infrastructure-{sqlite,automerge}/
 ```
 
 `flequit-platform` は上記の縦の流れとは独立した横断クレートで、

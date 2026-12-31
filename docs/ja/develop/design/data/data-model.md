@@ -39,7 +39,7 @@ Slint の `struct` は `Option` を表現できないため、変換時に必ず
 | `DateTime<Utc>` | `string` | ユーザーのタイムゾーンとフォーマット設定で整形 |
 | `TaskStatus` | `enum TaskStatus` | 同名の enum を `.slint` にも定義 |
 
-変換は `crates/flequit-ui/src/adapters/` に集約し、純粋関数として実装する。
+変換は `crates/client/flequit-ui/src/adapters/` に集約し、純粋関数として実装する。
 詳細は `design/ui/core-bridge.md` の「UI 型とドメイン型」を参照。
 
 ### 注意点
@@ -72,8 +72,8 @@ Tauri 版にあった「IPC レイヤーでのシリアライズ」は存在し�
 - ユーザータイムゾーンの取得元: 設定値 `general.timezone`
   （`"system"` 設定時は OS のタイムゾーンにフォールバック）
 - フォーマット関数は `timezone: &Tz` を引数で受け取る（暗黙のグローバル参照をしない）
-- 変換の計算は `crates/flequit-query/src/datetime.rs` に置き、UI からは Adapter
-  （`crates/flequit-ui/src/adapters/datetime.rs`）を通して使う
+- 変換の計算は `crates/shared/flequit-query/src/datetime.rs` に置き、UI からは Adapter
+  （`crates/client/flequit-ui/src/adapters/datetime.rs`）を通して使う
 - `.slint` 側では整形済み文字列を受け取るだけとし、日時計算をしない
 
 ### テストのルール

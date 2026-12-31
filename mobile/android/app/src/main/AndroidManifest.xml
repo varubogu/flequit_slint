@@ -53,7 +53,7 @@
             </intent-filter>
 
             <!-- Where the login page of a sync server leads back to
-                 (LOGIN_REDIRECT in crates/flequit-platform/src/login.rs). Not an
+                 (LOGIN_REDIRECT in crates/client/flequit-platform/src/login.rs). Not an
                  App Link: those need the server's host here, and everyone can
                  run their own. Another app that takes this address cannot use
                  the code in it (PKCE). -->

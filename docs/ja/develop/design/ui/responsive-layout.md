@@ -3,7 +3,7 @@
 Flequit は Windows / macOS / Linux / Android / iOS を **単一の UI コードベース** で対応する。
 端末種別ではなく **画面幅** を基準にレイアウトを切り替える。
 
-> 実装の正本は `crates/flequit-ui/ui/globals/layout.slint` と各 `ui/views/` を参照。
+> 実装の正本は `crates/client/flequit-ui/ui/globals/layout.slint` と各 `ui/views/` を参照。
 
 ## 基本方針
 

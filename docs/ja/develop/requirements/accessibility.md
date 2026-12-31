@@ -6,7 +6,7 @@ WCAG 2.1 の一般則そのものは規格を参照する。本書は **Flequit 
 
 - **目標**: WCAG 2.1 レベル AA
 - **段階**: レベル A → レベル AA
-- **適用範囲**: すべての UI（`crates/flequit-ui`）
+- **適用範囲**: すべての UI（`crates/client/flequit-ui`）
 
 Slint はネイティブ描画であり、HTML / ARIA は存在しない。
 Web 由来のガイドライン（セマンティック HTML、`aria-*` 属性、axe-core 等の検査ツール）は
@@ -43,7 +43,7 @@ Web 由来のガイドライン（セマンティック HTML、`aria-*` 属性�
 
 ## 検証
 
-- **自動**: `crates/flequit-ui/tests/interaction.rs` がアクセシビリティツリー経由で
+- **自動**: `crates/client/flequit-ui/tests/interaction.rs` がアクセシビリティツリー経由で
   UI を駆動する。`accessible-*` が欠けている要素はこのテストから到達できず落ちるため、
   実装ルールの遵守はテストで担保される。
   設計上の制約は [`../design/testing.md`](../design/testing.md) の

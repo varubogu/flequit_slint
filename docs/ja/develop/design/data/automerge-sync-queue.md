@@ -3,8 +3,8 @@
 書き込みを SQLite だけで確定させ、Automerge への反映はキューを介してバックグラウンドで行う仕組み。
 Automerge の保存を待たずに操作を終えることで、UI の応答を速くする。
 
-> 実装の正本は `crates/flequit-infrastructure/src/automerge_sync/` と
-> `crates/flequit-infrastructure-sqlite/src/infrastructure/automerge_sync_queue.rs`。
+> 実装の正本は `crates/infrastructure/flequit-infrastructure/src/automerge_sync/` と
+> `crates/infrastructure/flequit-infrastructure-sqlite/src/infrastructure/automerge_sync_queue.rs`。
 > 本書は方針・状態遷移・運用ルールのみを述べる。
 > テーブル定義は [`entity/automerge-sync-queue.md`](./entity/automerge-sync-queue.md)。
 
@@ -237,19 +237,19 @@ Automerge にしか無いデータを読む処理は、キューが未反映だ�
 
 | 役割 | 場所 |
 | --- | --- |
-| テーブルとマイグレーション | `crates/flequit-infrastructure-sqlite/src/migrator/m20260920_000003_automerge_sync_queue.rs` |
-| キューの SQLite リポジトリ | `crates/flequit-infrastructure-sqlite/src/infrastructure/automerge_sync_queue.rs` |
-| 変更の型 | `crates/flequit-infrastructure/src/automerge_sync/change.rs` |
-| Automerge への適用 | `crates/flequit-infrastructure/src/automerge_sync/apply.rs` |
-| トランザクションとキュー登録 | `crates/flequit-infrastructure/src/automerge_sync/queue.rs` |
-| ワーカー・再試行・掃除・再投入 | `crates/flequit-infrastructure/src/automerge_sync/worker.rs` |
-| 保存済みの内容で直す | `crates/flequit-infrastructure/src/automerge_sync/repair.rs`、`crates/flequit-infrastructure-automerge/src/infrastructure/mirror.rs` |
-| 診断の Port と実装 | `crates/flequit-core/src/ports/infrastructure_repositories.rs` の `SyncDiagnosticsPort`、`crates/flequit-infrastructure/src/infrastructure_repositories/sync_diagnostics.rs` |
-| 診断画面 | `crates/flequit-ui/ui/views/settings/data-sync-settings.slint`、`crates/flequit-ui/src/viewmodels/app/sync_diagnostics.rs` |
-| 削除と復元 | `crates/flequit-infrastructure/src/infrastructure_repositories/transaction/` |
-| 起動と停止（Automerge-Repo の停止を含む） | `crates/flequit-app/src/lib.rs` の `run()` |
-| バックグラウンド移行時の反映 | `crates/flequit-app/src/automerge_sync.rs` |
-| 統合テスト | `crates/flequit-infrastructure/tests/automerge_sync_queue.rs` |
+| テーブルとマイグレーション | `crates/infrastructure/flequit-infrastructure-sqlite/src/migrator/m20260920_000003_automerge_sync_queue.rs` |
+| キューの SQLite リポジトリ | `crates/infrastructure/flequit-infrastructure-sqlite/src/infrastructure/automerge_sync_queue.rs` |
+| 変更の型 | `crates/infrastructure/flequit-infrastructure/src/automerge_sync/change.rs` |
+| Automerge への適用 | `crates/infrastructure/flequit-infrastructure/src/automerge_sync/apply.rs` |
+| トランザクションとキュー登録 | `crates/infrastructure/flequit-infrastructure/src/automerge_sync/queue.rs` |
+| ワーカー・再試行・掃除・再投入 | `crates/infrastructure/flequit-infrastructure/src/automerge_sync/worker.rs` |
+| 保存済みの内容で直す | `crates/infrastructure/flequit-infrastructure/src/automerge_sync/repair.rs`、`crates/infrastructure/flequit-infrastructure-automerge/src/infrastructure/mirror.rs` |
+| 診断の Port と実装 | `crates/client/flequit-core/src/ports/infrastructure_repositories.rs` の `SyncDiagnosticsPort`、`crates/infrastructure/flequit-infrastructure/src/infrastructure_repositories/sync_diagnostics.rs` |
+| 診断画面 | `crates/client/flequit-ui/ui/views/settings/data-sync-settings.slint`、`crates/client/flequit-ui/src/viewmodels/app/sync_diagnostics.rs` |
+| 削除と復元 | `crates/infrastructure/flequit-infrastructure/src/infrastructure_repositories/transaction/` |
+| 起動と停止（Automerge-Repo の停止を含む） | `crates/client/flequit-app/src/lib.rs` の `run()` |
+| バックグラウンド移行時の反映 | `crates/client/flequit-app/src/automerge_sync.rs` |
+| 統合テスト | `crates/infrastructure/flequit-infrastructure/tests/automerge_sync_queue.rs` |
 
 ## 12. 以前の方式との違い
 

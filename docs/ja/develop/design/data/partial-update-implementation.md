@@ -3,8 +3,8 @@
 Flequit における **フィールド単位の部分更新システム** の設計。`partially` クレートを活用して
 更新範囲を最小化し、型安全性を保つ。
 
-> 実装の正本は `crates/flequit-model/`、`crates/flequit-core/src/services/`、
-> `crates/flequit-ui/src/viewmodels/` を参照。
+> 実装の正本は `crates/shared/flequit-model/`、`crates/client/flequit-core/src/services/`、
+> `crates/client/flequit-ui/src/viewmodels/` を参照。
 
 ## 1. 背景と要件
 
@@ -52,7 +52,7 @@ Slint 版では IPC が無いため「転送量」の課題は消えたが、
 
 `models/...rs` で `#[derive(Partial)]` + `#[partially(derive(Debug, Clone, Serialize, Deserialize, Default))]` を付与する。`id` 等の更新対象外フィールドは `#[partially(omit)]` で除外。これにより `XxxPartial` 構造体が自動生成され、各フィールドが `Option<T>` または `Option<Option<T>>` でラップされる。
 
-実装参照: `crates/flequit-model/src/models/task_projects/task.rs` (該当ファイル)
+実装参照: `crates/shared/flequit-model/src/models/task_projects/task.rs` (該当ファイル)
 
 ### 4.2 各層の責務
 
@@ -69,7 +69,7 @@ Slint 版では IPC が無いため「転送量」の課題は消えたが、
 - ViewModel は編集前後の UI 型を比較し、変更フィールドのみを `Partial` に詰める
 - ViewModel は操作が変えたフィールドだけを `Some` にした `PartialXxx` を組み立てる
 
-実装: `crates/flequit-ui/src/viewmodels/app.rs`。Slint のコールバック 1 つが
+実装: `crates/client/flequit-ui/src/viewmodels/app.rs`。Slint のコールバック 1 つが
 編集対象のフィールドを 1 つ（または関連する数個）だけ変えるため、
 `PartialTask { title: Some(..), ..Default::default() }` をその場で組み立てて
 facade に渡している。編集前後の UI 型を突き合わせて差分を取る

@@ -1,6 +1,6 @@
 # UI 固有のコーディングルール
 
-対象: `crates/flequit-ui`（`.slint` ファイルと ViewModel / Adapter）
+対象: `crates/client/flequit-ui`（`.slint` ファイルと ViewModel / Adapter）
 
 本書は **レビューで確認する項目** を列挙する。各ルールの根拠と具体例は
 リンク先の設計書を参照。
@@ -82,7 +82,7 @@ use flequit_core::facades::task_facade;
 - [ ] `accessible-action-default`
 - [ ] 状態を持つ要素は該当プロパティも設定
       （`accessible-checked` / `accessible-expanded` / `accessible-item-selected` 等）
-- [ ] 新しい対話要素を追加したら `crates/flequit-ui/tests/interaction.rs` に
+- [ ] 新しい対話要素を追加したら `crates/client/flequit-ui/tests/interaction.rs` に
       ケースを追加した
 
 ## 国際化

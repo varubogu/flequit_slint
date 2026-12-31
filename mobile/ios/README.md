@@ -39,8 +39,8 @@ lifecycle observers and then calls `flequit_ios_main`, which does not return.
 
 | Concern | Location |
 | --- | --- |
-| Entry point (`flequit_ios_main`) | `crates/flequit-app/src/entry_ios.rs` |
-| Paths, capabilities, FFI declarations | `crates/flequit-platform/src/platform/ios.rs` |
+| Entry point (`flequit_ios_main`) | `crates/client/flequit-app/src/entry_ios.rs` |
+| Paths, capabilities, FFI declarations | `crates/client/flequit-platform/src/platform/ios.rs` |
 | UIKit: notifications, pickers, picked folders, URLs, login page, owner check, lifecycle | `Sources/FlequitBridge.swift` |
 
 The container paths are resolved in Rust from `HOME`, which iOS points at the

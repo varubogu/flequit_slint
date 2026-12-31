@@ -9,9 +9,9 @@ name = "flequit_infrastructure_automerge"
 crate-type = ["rlib"]
 
 [dependencies]
-flequit-types = { path = "../flequit-types" }
-flequit-model = { path = "../flequit-model" }
-flequit-repository = { path = "../flequit-repository" }
+flequit-types.workspace = true
+flequit-model.workspace = true
+flequit-repository.workspace = true
 
 # Automerge for CRDT functionality
 automerge = "0.7"
@@ -45,4 +45,4 @@ tracing = "0.1"
 
 [dev-dependencies]
 tempfile = "3"
-flequit-testing = { path = "../flequit-testing" }
+flequit-testing.workspace = true

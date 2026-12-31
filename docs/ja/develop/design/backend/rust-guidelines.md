@@ -77,9 +77,9 @@ flequit-platform (横断: flequit-types のみに依存)
 
 実装参照:
 
-- `crates/flequit-core/src/services/task_service.rs` - 単一 Option パターン
-- `crates/flequit-core/src/services/task_assignment_service.rs` - 複数 Option パターン
-- `crates/flequit-core/src/facades/task_facades.rs` - チェーン処理
+- `crates/client/flequit-core/src/services/task_service.rs` - 単一 Option パターン
+- `crates/client/flequit-core/src/services/task_assignment_service.rs` - 複数 Option パターン
+- `crates/client/flequit-core/src/facades/task_facades.rs` - チェーン処理
 
 ## エラーハンドリング
 
@@ -105,8 +105,8 @@ ViewModel の `UiError` 変換で次の表示カテゴリへ分類する。
 - `ValidationError` / `InvalidArgument` / 制約違反: 入力の検証エラー
 - その他の `RepositoryError`: ストレージ障害
 
-実装参照: `crates/flequit-types/src/errors/`, `crates/flequit-ui/src/error.rs`,
-`crates/flequit-platform/src/error.rs`
+実装参照: `crates/shared/flequit-types/src/errors/`, `crates/client/flequit-ui/src/error.rs`,
+`crates/client/flequit-platform/src/error.rs`
 
 ### コンテキスト付きエラー
 
@@ -126,9 +126,9 @@ ViewModel の `UiError` 変換で次の表示カテゴリへ分類する。
 
 実装参照:
 
-- Trait: `crates/flequit-repository/src/repositories/task_projects/task_repository_trait.rs`
-- SQLite 実装: `crates/flequit-infrastructure-sqlite/src/infrastructure/task_projects/task.rs`
-- Automerge 実装: `crates/flequit-infrastructure-automerge/src/infrastructure/task_projects/task.rs`
+- Trait: `crates/client/flequit-repository/src/repositories/task_projects/task_repository_trait.rs`
+- SQLite 実装: `crates/infrastructure/flequit-infrastructure-sqlite/src/infrastructure/task_projects/task.rs`
+- Automerge 実装: `crates/infrastructure/flequit-infrastructure-automerge/src/infrastructure/task_projects/task.rs`
 
 ### Service 層
 
@@ -136,7 +136,7 @@ ViewModel の `UiError` 変換で次の表示カテゴリへ分類する。
 - 処理パターン: 1) リソース存在確認 → 2) ビジネスルール検証 → 3) 更新 → 4) 永続化 → 5) 副作用（通知等）
 - 副作用の失敗は警告ログのみで継続するか、ロールバックするかをケースごとに判断
 
-実装参照: `crates/flequit-core/src/services/task_service.rs` の `assign_task`
+実装参照: `crates/client/flequit-core/src/services/task_service.rs` の `assign_task`
 
 ### Facade 層
 

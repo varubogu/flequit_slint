@@ -1,5 +1,5 @@
 // What the page says itself, before Flequit is open and when the login ends.
-// Everything else is Flequit's own text (crates/flequit-ui/i18n).
+// Everything else is Flequit's own text (crates/client/flequit-ui/i18n).
 
 const english = {
   loading: "Loading…",

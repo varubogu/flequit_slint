@@ -228,7 +228,7 @@
   そのフォルダを選べる
 - 同期はアプリが動いている間だけ行う
 - 使うのをやめたフォルダの写しは消さない（OS が空き容量のために消すことがある）
-- 実装: 写しは `crates/flequit-infrastructure/src/folder_sync/local_copy.rs`、フォルダの読み書きは
+- 実装: 写しは `crates/infrastructure/flequit-infrastructure/src/folder_sync/local_copy.rs`、フォルダの読み書きは
   `flequit-platform` の `FolderStore`（[`platform-abstraction.md`](../platform/platform-abstraction.md#フォルダの選択)）
 
 ## 画面
@@ -242,7 +242,7 @@
 - サイドバー: 未送信のプロジェクトの名前の横に点
 - 設定 > アカウント: 承認待ち（この端末の確認コードと、復旧鍵での承認）、承認待ちの端末（確認コード、承認・拒否）、
   鍵の一覧と失効
-- 実装: `crates/flequit-ui/src/viewmodels/app/folder_sync.rs`（共有は `folder_sync/sharing.rs`）、
+- 実装: `crates/client/flequit-ui/src/viewmodels/app/folder_sync.rs`（共有は `folder_sync/sharing.rs`）、
   `ui/views/settings/folder-sync-settings.slint`、`ui/views/settings/project-sharing-settings.slint`。
   core は `services/folder_sync_service.rs`、`services/project_sharing_service.rs`
 

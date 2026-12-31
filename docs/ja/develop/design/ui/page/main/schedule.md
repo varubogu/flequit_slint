@@ -11,9 +11,9 @@
 - 同じ週を表で見る: [習慣の記録](./habit.md)
 - ほかのカレンダーアプリへの書き出し: [外部カレンダーへの書き出し](../../../data/calendar-export.md)
 - 刻み時間の設定: [設定](../settings/settings.md)
-- 実装: `crates/flequit-ui/src/viewmodels/schedule/`（配置の計算）、
-  `crates/flequit-ui/src/viewmodels/app/schedule.rs`（ViewModel）、
-  `crates/flequit-ui/ui/views/schedule/`（`.slint`）
+- 実装: `crates/client/flequit-ui/src/viewmodels/schedule/`（配置の計算）、
+  `crates/client/flequit-ui/src/viewmodels/app/schedule.rs`（ViewModel）、
+  `crates/client/flequit-ui/ui/views/schedule/`（`.slint`）
 
 ## 1. 表示の切り替え
 

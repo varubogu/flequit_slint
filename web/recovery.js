@@ -50,7 +50,7 @@ const decode = (text) => {
 };
 
 // The other way round, as the app writes it (`recovery_code` in
-// crates/flequit-infrastructure/src/infrastructure_repositories/signing.rs).
+// crates/infrastructure/flequit-infrastructure/src/infrastructure_repositories/signing.rs).
 const encode = (bytes) => {
   let text = "";
   let buffer = 0;
@@ -91,7 +91,7 @@ const open = async (text, root) => {
 };
 
 // The entry of the key list, signed by the recovery key, that adds a key
-// (crates/flequit-infrastructure-automerge/src/signatures/key_list.rs).
+// (crates/infrastructure/flequit-infrastructure-automerge/src/signatures/key_list.rs).
 const ROLES = { server: 0x02, recovery: 0x03 };
 const add = async (sign, user, root, role, publicKey) => {
   const sig = await sign(

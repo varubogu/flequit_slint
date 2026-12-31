@@ -39,7 +39,7 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && pip install --no-cache-dir fonttools==4.69.1
 COPY scripts/build-web-font.py scripts/
 COPY i18n i18n
-COPY crates/flequit-ui/ui crates/flequit-ui/ui
+COPY crates/client/flequit-ui/ui crates/client/flequit-ui/ui
 RUN ./scripts/build-web-font.py
 
 # Volumes take over the owner of the folder they are mounted on.

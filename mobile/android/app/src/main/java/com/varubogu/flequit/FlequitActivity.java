@@ -21,7 +21,7 @@ import java.io.IOException;
  *
  * <p>The Storage Access Framework, a login page in the browser, the check of the
  * device's owner and the activity lifecycle all deliver their results to the {@link Activity}, not to whoever
- * asked. This class forwards them to {@code crates/flequit-platform/src/platform/android.rs}, which holds
+ * asked. This class forwards them to {@code crates/client/flequit-platform/src/platform/android.rs}, which holds
  * the pending request and the lifecycle observers.
  *
  * <p>Reminders go through here too, because native threads can call methods of

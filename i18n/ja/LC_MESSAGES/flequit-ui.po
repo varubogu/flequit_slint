@@ -9,798 +9,798 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: crates/flequit-ui/ui/main.slint:105
+#: crates/client/flequit-ui/ui/main.slint:105
 msgctxt "Shell"
 msgid "Open menu"
 msgstr "メニューを開く"
 
-#: crates/flequit-ui/ui/main.slint:201
+#: crates/client/flequit-ui/ui/main.slint:201
 msgctxt "Shell"
 msgid "Loading…"
 msgstr "読み込み中…"
 
-#: crates/flequit-ui/ui/views/habit/habit-view.slint
+#: crates/client/flequit-ui/ui/views/habit/habit-view.slint
 msgctxt "Habits"
 msgid "{0}, {1} {2}-{3}"
 msgstr "{0}、{2}-{3}（{1}）"
 
-#: crates/flequit-ui/ui/views/habit/habit-view.slint
+#: crates/client/flequit-ui/ui/views/habit/habit-view.slint
 msgctxt "Habits"
 msgid "{0}/{1} · Streak {2}"
 msgstr "{0}/{1}・連続 {2} 日"
 
-#: crates/flequit-ui/ui/views/habit/habit-view.slint
+#: crates/client/flequit-ui/ui/views/habit/habit-view.slint
 msgctxt "Habits"
 msgid "No habits match your search."
 msgstr "検索に一致する習慣はありません。"
 
-#: crates/flequit-ui/ui/views/habit/habit-view.slint
+#: crates/client/flequit-ui/ui/views/habit/habit-view.slint
 msgctxt "Habits"
 msgid ""
 "No habits yet. Open a repeating task and turn on \"Habit\" to track it here."
 msgstr "習慣はまだありません。繰り返しタスクを開いて「習慣」をオンにすると、ここで記録できます。"
 
-#: crates/flequit-ui/ui/views/habit/habit-view.slint
+#: crates/client/flequit-ui/ui/views/habit/habit-view.slint
 msgctxt "Habits"
 msgid "Week"
 msgstr "週"
 
-#: crates/flequit-ui/ui/views/habit/habit-view.slint
+#: crates/client/flequit-ui/ui/views/habit/habit-view.slint
 msgctxt "Habits"
 msgid "Streak"
 msgstr "連続"
 
-#: crates/flequit-ui/ui/components/task-row.slint:53
+#: crates/client/flequit-ui/ui/components/task-row.slint:53
 msgctxt "TaskList"
 msgid "Reorder {0}"
 msgstr "{0}を並び替え"
 
-#: crates/flequit-ui/ui/components/search-combo-box.slint:17
+#: crates/client/flequit-ui/ui/components/search-combo-box.slint:17
 msgctxt "SearchComboBox"
 msgid "No matches"
 msgstr "該当なし"
 
-#: crates/flequit-ui/ui/components/search-combo-box.slint:73
+#: crates/client/flequit-ui/ui/components/search-combo-box.slint:73
 msgctxt "SearchComboBox"
 msgid "Hide {0} options"
 msgstr "{0}の候補を隠す"
 
-#: crates/flequit-ui/ui/components/search-combo-box.slint:74
+#: crates/client/flequit-ui/ui/components/search-combo-box.slint:74
 msgctxt "SearchComboBox"
 msgid "Show {0} options"
 msgstr "{0}の候補を表示"
 
-#: crates/flequit-ui/ui/components/error-banner.slint:36
+#: crates/client/flequit-ui/ui/components/error-banner.slint:36
 msgctxt "ErrorBanner"
 msgid "Retry"
 msgstr "再試行"
 
-#: crates/flequit-ui/ui/components/color-picker.slint:37
+#: crates/client/flequit-ui/ui/components/color-picker.slint:37
 msgctxt "Editor"
 msgid "No colour"
 msgstr "色なし"
 
-#: crates/flequit-ui/ui/components/color-picker.slint:53
+#: crates/client/flequit-ui/ui/components/color-picker.slint:53
 msgctxt "Editor"
 msgid "Colour {0}"
 msgstr "色 {0}"
 
-#: crates/flequit-ui/ui/components/date-time-picker.slint:17
+#: crates/client/flequit-ui/ui/components/date-time-picker.slint:17
 msgctxt "DateTimePicker"
 msgid "Edit due date"
 msgstr "期限を編集"
 
-#: crates/flequit-ui/ui/components/date-time-picker.slint:18
+#: crates/client/flequit-ui/ui/components/date-time-picker.slint:18
 msgctxt "DateTimePicker"
 msgid "Clear due date"
 msgstr "期限をクリア"
 
-#: crates/flequit-ui/ui/components/date-time-picker.slint:19
+#: crates/client/flequit-ui/ui/components/date-time-picker.slint:19
 msgctxt "DateTimePicker"
 msgid "Select due date"
 msgstr "期限日を選択"
 
-#: crates/flequit-ui/ui/components/date-time-picker.slint:47
+#: crates/client/flequit-ui/ui/components/date-time-picker.slint:47
 msgctxt "DateTimePicker"
 msgid "Not set"
 msgstr "未設定"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:23
+#: crates/client/flequit-ui/ui/globals/i18n.slint:23
 msgctxt "DueFilter"
 msgid "Within {0} minutes"
 msgstr "{0}分以内"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:24
+#: crates/client/flequit-ui/ui/globals/i18n.slint:24
 msgctxt "DueFilter"
 msgid "Within {0} hours"
 msgstr "{0}時間以内"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:25
+#: crates/client/flequit-ui/ui/globals/i18n.slint:25
 msgctxt "DueFilter"
 msgid "Next {0} days"
 msgstr "{0}日以内"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:31
+#: crates/client/flequit-ui/ui/globals/i18n.slint:31
 msgctxt "DueFilter"
 msgid "Overdue"
 msgstr "期限切れ"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:32
+#: crates/client/flequit-ui/ui/globals/i18n.slint:32
 msgctxt "DueFilter"
 msgid "Today"
 msgstr "今日"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:33
+#: crates/client/flequit-ui/ui/globals/i18n.slint:33
 msgctxt "DueFilter"
 msgid "Tomorrow"
 msgstr "明日"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:34
+#: crates/client/flequit-ui/ui/globals/i18n.slint:34
 msgctxt "DueFilter"
 msgid "Next 3 days"
 msgstr "3日"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:35
+#: crates/client/flequit-ui/ui/globals/i18n.slint:35
 msgctxt "DueFilter"
 msgid "This week"
 msgstr "今週"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:36
+#: crates/client/flequit-ui/ui/globals/i18n.slint:36
 msgctxt "DueFilter"
 msgid "This month"
 msgstr "今月"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:37
+#: crates/client/flequit-ui/ui/globals/i18n.slint:37
 msgctxt "DueFilter"
 msgid "This quarter"
 msgstr "今期"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:38
+#: crates/client/flequit-ui/ui/globals/i18n.slint:38
 msgctxt "DueFilter"
 msgid "This year"
 msgstr "今年"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:39
+#: crates/client/flequit-ui/ui/globals/i18n.slint:39
 msgctxt "DueFilter"
 msgid "This fiscal year"
 msgstr "今年度"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:44
+#: crates/client/flequit-ui/ui/globals/i18n.slint:44
 msgctxt "DateTimeFormat"
 msgid "Default"
 msgstr "デフォルト"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:45
+#: crates/client/flequit-ui/ui/globals/i18n.slint:45
 msgctxt "DateTimeFormat"
 msgid "Japan (24-hour)"
 msgstr "日本（24時間）"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:46
+#: crates/client/flequit-ui/ui/globals/i18n.slint:46
 msgctxt "DateTimeFormat"
 msgid "United States (24-hour)"
 msgstr "アメリカ（24時間）"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:47
+#: crates/client/flequit-ui/ui/globals/i18n.slint:47
 msgctxt "DateTimeFormat"
 msgid "ISO 8601"
 msgstr "ISO 8601"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:48
+#: crates/client/flequit-ui/ui/globals/i18n.slint:48
 msgctxt "DateTimeFormat"
 msgid "Custom"
 msgstr "カスタム"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:54
+#: crates/client/flequit-ui/ui/globals/i18n.slint:54
 msgctxt "Recurrence"
 msgid "Minute"
 msgstr "分"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:55
+#: crates/client/flequit-ui/ui/globals/i18n.slint:55
 msgctxt "Recurrence"
 msgid "Hour"
 msgstr "時間"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:56
+#: crates/client/flequit-ui/ui/globals/i18n.slint:56
 msgctxt "Recurrence"
 msgid "Day"
 msgstr "日"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:57
+#: crates/client/flequit-ui/ui/globals/i18n.slint:57
 msgctxt "Recurrence"
 msgid "Week"
 msgstr "週"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:58
+#: crates/client/flequit-ui/ui/globals/i18n.slint:58
 msgctxt "Recurrence"
 msgid "Month"
 msgstr "月"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:59
+#: crates/client/flequit-ui/ui/globals/i18n.slint:59
 msgctxt "Recurrence"
 msgid "Quarter"
 msgstr "四半期"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:60
+#: crates/client/flequit-ui/ui/globals/i18n.slint:60
 msgctxt "Recurrence"
 msgid "Half-year"
 msgstr "半年"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:61
+#: crates/client/flequit-ui/ui/globals/i18n.slint:61
 msgctxt "Recurrence"
 msgid "Year"
 msgstr "年"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:69
+#: crates/client/flequit-ui/ui/globals/i18n.slint:69
 msgctxt "Recurrence"
 msgid "Every minute"
 msgstr "毎分"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:70
+#: crates/client/flequit-ui/ui/globals/i18n.slint:70
 msgctxt "Recurrence"
 msgid "Every hour"
 msgstr "毎時"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:71
+#: crates/client/flequit-ui/ui/globals/i18n.slint:71
 msgctxt "Recurrence"
 msgid "Every day"
 msgstr "毎日"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:72
+#: crates/client/flequit-ui/ui/globals/i18n.slint:72
 msgctxt "Recurrence"
 msgid "Every week"
 msgstr "毎週"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:73
+#: crates/client/flequit-ui/ui/globals/i18n.slint:73
 msgctxt "Recurrence"
 msgid "Every month"
 msgstr "毎月"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:74
+#: crates/client/flequit-ui/ui/globals/i18n.slint:74
 msgctxt "Recurrence"
 msgid "Every quarter"
 msgstr "四半期ごと"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:75
+#: crates/client/flequit-ui/ui/globals/i18n.slint:75
 msgctxt "Recurrence"
 msgid "Every half-year"
 msgstr "半年ごと"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:76
+#: crates/client/flequit-ui/ui/globals/i18n.slint:76
 msgctxt "Recurrence"
 msgid "Every year"
 msgstr "毎年"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:77
+#: crates/client/flequit-ui/ui/globals/i18n.slint:77
 msgctxt "Recurrence"
 msgid "Every {0} minutes"
 msgstr "{0}分ごと"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:78
+#: crates/client/flequit-ui/ui/globals/i18n.slint:78
 msgctxt "Recurrence"
 msgid "Every {0} hours"
 msgstr "{0}時間ごと"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:79
+#: crates/client/flequit-ui/ui/globals/i18n.slint:79
 msgctxt "Recurrence"
 msgid "Every {0} days"
 msgstr "{0}日ごと"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:80
+#: crates/client/flequit-ui/ui/globals/i18n.slint:80
 msgctxt "Recurrence"
 msgid "Every {0} weeks"
 msgstr "{0}週間ごと"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:81
+#: crates/client/flequit-ui/ui/globals/i18n.slint:81
 msgctxt "Recurrence"
 msgid "Every {0} months"
 msgstr "{0}か月ごと"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:82
+#: crates/client/flequit-ui/ui/globals/i18n.slint:82
 msgctxt "Recurrence"
 msgid "Every {0} quarters"
 msgstr "{0}四半期ごと"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:83
+#: crates/client/flequit-ui/ui/globals/i18n.slint:83
 msgctxt "Recurrence"
 msgid "Every {0} half-years"
 msgstr "{0}半期ごと"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:84
+#: crates/client/flequit-ui/ui/globals/i18n.slint:84
 msgctxt "Recurrence"
 msgid "Every {0} years"
 msgstr "{0}年ごと"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:89
+#: crates/client/flequit-ui/ui/globals/i18n.slint:89
 msgctxt "Weekday"
 msgid "Sunday"
 msgstr "日曜日"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:90
+#: crates/client/flequit-ui/ui/globals/i18n.slint:90
 msgctxt "Weekday"
 msgid "Monday"
 msgstr "月曜日"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:91
+#: crates/client/flequit-ui/ui/globals/i18n.slint:91
 msgctxt "Weekday"
 msgid "Tuesday"
 msgstr "火曜日"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:92
+#: crates/client/flequit-ui/ui/globals/i18n.slint:92
 msgctxt "Weekday"
 msgid "Wednesday"
 msgstr "水曜日"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:93
+#: crates/client/flequit-ui/ui/globals/i18n.slint:93
 msgctxt "Weekday"
 msgid "Thursday"
 msgstr "木曜日"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:94
+#: crates/client/flequit-ui/ui/globals/i18n.slint:94
 msgctxt "Weekday"
 msgid "Friday"
 msgstr "金曜日"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:95
+#: crates/client/flequit-ui/ui/globals/i18n.slint:95
 msgctxt "Weekday"
 msgid "Saturday"
 msgstr "土曜日"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:101
+#: crates/client/flequit-ui/ui/globals/i18n.slint:101
 msgctxt "WeekdayShort"
 msgid "Sun"
 msgstr "日"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:102
+#: crates/client/flequit-ui/ui/globals/i18n.slint:102
 msgctxt "WeekdayShort"
 msgid "Mon"
 msgstr "月"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:103
+#: crates/client/flequit-ui/ui/globals/i18n.slint:103
 msgctxt "WeekdayShort"
 msgid "Tue"
 msgstr "火"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:104
+#: crates/client/flequit-ui/ui/globals/i18n.slint:104
 msgctxt "WeekdayShort"
 msgid "Wed"
 msgstr "水"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:105
+#: crates/client/flequit-ui/ui/globals/i18n.slint:105
 msgctxt "WeekdayShort"
 msgid "Thu"
 msgstr "木"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:106
+#: crates/client/flequit-ui/ui/globals/i18n.slint:106
 msgctxt "WeekdayShort"
 msgid "Fri"
 msgstr "金"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:107
+#: crates/client/flequit-ui/ui/globals/i18n.slint:107
 msgctxt "WeekdayShort"
 msgid "Sat"
 msgstr "土"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:111
+#: crates/client/flequit-ui/ui/globals/i18n.slint:111
 msgctxt "Recurrence"
 msgid "First week"
 msgstr "第1週"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:112
+#: crates/client/flequit-ui/ui/globals/i18n.slint:112
 msgctxt "Recurrence"
 msgid "Second week"
 msgstr "第2週"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:113
+#: crates/client/flequit-ui/ui/globals/i18n.slint:113
 msgctxt "Recurrence"
 msgid "Third week"
 msgstr "第3週"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:114
+#: crates/client/flequit-ui/ui/globals/i18n.slint:114
 msgctxt "Recurrence"
 msgid "Fourth week"
 msgstr "第4週"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:115
+#: crates/client/flequit-ui/ui/globals/i18n.slint:115
 msgctxt "Recurrence"
 msgid "Last week"
 msgstr "最終週"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:120
+#: crates/client/flequit-ui/ui/globals/i18n.slint:120
 msgctxt "Error"
 msgid "Could not save the task."
 msgstr "タスクを保存できませんでした。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:121
+#: crates/client/flequit-ui/ui/globals/i18n.slint:121
 msgctxt "Error"
 msgid "Could not delete the task."
 msgstr "タスクを削除できませんでした。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:122
+#: crates/client/flequit-ui/ui/globals/i18n.slint:122
 msgctxt "Error"
 msgid "Could not load projects."
 msgstr "プロジェクトを読み込めませんでした。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:123
+#: crates/client/flequit-ui/ui/globals/i18n.slint:123
 msgctxt "Error"
 msgid "Local storage is unavailable."
 msgstr "ローカルストレージを利用できません。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:124
+#: crates/client/flequit-ui/ui/globals/i18n.slint:124
 msgctxt "Error"
 msgid "The requested item could not be found."
 msgstr "対象の項目が見つかりませんでした。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:125
+#: crates/client/flequit-ui/ui/globals/i18n.slint:125
 msgctxt "Error"
 msgid "Please check the entered values."
 msgstr "入力内容を確認してください。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:126
+#: crates/client/flequit-ui/ui/globals/i18n.slint:126
 msgctxt "Error"
 msgid "Could not access local storage."
 msgstr "ローカルストレージにアクセスできませんでした。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:127
+#: crates/client/flequit-ui/ui/globals/i18n.slint:127
 msgctxt "Error"
 msgid "You do not have permission to perform this operation."
 msgstr "この操作を行う権限がありません。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:128
+#: crates/client/flequit-ui/ui/globals/i18n.slint:128
 msgctxt "Error"
 msgid "An internal error occurred."
 msgstr "内部エラーが発生しました。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:129
+#: crates/client/flequit-ui/ui/globals/i18n.slint:129
 msgctxt "Error"
 msgid "The item could not be identified."
 msgstr "対象を特定できませんでした。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:130
+#: crates/client/flequit-ui/ui/globals/i18n.slint:130
 msgctxt "Error"
 msgid "The operation is not available on this device."
 msgstr "この端末では利用できない操作です。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:131
+#: crates/client/flequit-ui/ui/globals/i18n.slint:131
 msgctxt "Error"
 msgid "Could not save settings."
 msgstr "設定を保存できませんでした。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:132
+#: crates/client/flequit-ui/ui/globals/i18n.slint:132
 msgctxt "Error"
 msgid "Could not save the repeat schedule."
 msgstr "繰り返し設定を保存できませんでした。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:133
+#: crates/client/flequit-ui/ui/globals/i18n.slint:133
 msgctxt "Error"
 msgid "Could not remove the repeat schedule."
 msgstr "繰り返し設定を解除できませんでした。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:134
+#: crates/client/flequit-ui/ui/globals/i18n.slint:134
 msgctxt "Error"
 msgid "Could not save the reminder."
 msgstr "リマインダーを保存できませんでした。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:135
+#: crates/client/flequit-ui/ui/globals/i18n.slint:135
 msgctxt "Error"
 msgid "Choose a future time for the reminder."
 msgstr "リマインダーには未来の日時を指定してください。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:136
+#: crates/client/flequit-ui/ui/globals/i18n.slint:136
 msgctxt "Error"
 msgid "Notification permission is required for reminders."
 msgstr "リマインダーには通知の許可が必要です。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:137
+#: crates/client/flequit-ui/ui/globals/i18n.slint:137
 msgctxt "Error"
 msgid "Could not request notification permission."
 msgstr "通知の許可を要求できませんでした。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:138
+#: crates/client/flequit-ui/ui/globals/i18n.slint:138
 msgctxt "Error"
 msgid "The reminder was saved, but the notification could not be scheduled."
 msgstr "リマインダーは保存されましたが、通知を予約できませんでした。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:140
+#: crates/client/flequit-ui/ui/globals/i18n.slint:140
 msgctxt "Error"
 msgid "Something went wrong."
 msgstr "問題が発生しました。"
 
-#: crates/flequit-ui/ui/views/task-detail/recurrence-editor.slint:194
+#: crates/client/flequit-ui/ui/views/task-detail/recurrence-editor.slint:194
 msgctxt "Recurrence"
 msgid "Repeat"
 msgstr "繰り返し"
 
-#: crates/flequit-ui/ui/views/task-detail/recurrence-editor.slint:207
+#: crates/client/flequit-ui/ui/views/task-detail/recurrence-editor.slint:207
 msgctxt "Recurrence"
 msgid "Repeat this task"
 msgstr "このタスクを繰り返す"
 
-#: crates/flequit-ui/ui/views/task-detail/recurrence-editor.slint:221
+#: crates/client/flequit-ui/ui/views/task-detail/recurrence-editor.slint:221
 msgctxt "Recurrence"
 msgid "Presets"
 msgstr "プリセット"
 
-#: crates/flequit-ui/ui/views/task-detail/recurrence-editor.slint:222
+#: crates/client/flequit-ui/ui/views/task-detail/recurrence-editor.slint:222
 msgctxt "Recurrence"
 msgid "How often"
 msgstr "繰り返す間隔"
 
-#: crates/flequit-ui/ui/views/task-detail/recurrence-editor.slint:233
+#: crates/client/flequit-ui/ui/views/task-detail/recurrence-editor.slint:233
 msgctxt "Recurrence"
 msgid "Repeat interval"
 msgstr "繰り返しの間隔"
 
-#: crates/flequit-ui/ui/views/task-detail/recurrence-editor.slint:302
+#: crates/client/flequit-ui/ui/views/task-detail/recurrence-editor.slint:302
 msgctxt "Recurrence"
 msgid "On these days"
 msgstr "繰り返す曜日"
 
-#: crates/flequit-ui/ui/views/task-detail/recurrence-editor.slint:321
+#: crates/client/flequit-ui/ui/views/task-detail/recurrence-editor.slint:321
 msgctxt "Recurrence"
 msgid "Which day"
 msgstr "繰り返す日"
 
-#: crates/flequit-ui/ui/views/task-detail/recurrence-editor.slint:327
+#: crates/client/flequit-ui/ui/views/task-detail/recurrence-editor.slint:327
 msgctxt "Recurrence"
 msgid "Same day as the due date"
 msgstr "期限と同じ日"
 
-#: crates/flequit-ui/ui/views/task-detail/recurrence-editor.slint:337
+#: crates/client/flequit-ui/ui/views/task-detail/recurrence-editor.slint:337
 msgctxt "Recurrence"
 msgid "Day of the month"
 msgstr "日付を指定"
 
-#: crates/flequit-ui/ui/views/task-detail/recurrence-editor.slint:348
+#: crates/client/flequit-ui/ui/views/task-detail/recurrence-editor.slint:348
 msgctxt "Recurrence"
 msgid "Which day of the month"
 msgstr "何日に繰り返すか"
 
-#: crates/flequit-ui/ui/views/task-detail/recurrence-editor.slint:357
+#: crates/client/flequit-ui/ui/views/task-detail/recurrence-editor.slint:357
 msgctxt "Recurrence"
 msgid "A weekday of a given week"
 msgstr "第何週の曜日を指定"
 
-#: crates/flequit-ui/ui/views/task-detail/recurrence-editor.slint:421
+#: crates/client/flequit-ui/ui/views/task-detail/recurrence-editor.slint:421
 msgctxt "Recurrence"
 msgid "Ends"
 msgstr "終了条件"
 
-#: crates/flequit-ui/ui/views/task-detail/recurrence-editor.slint:429
+#: crates/client/flequit-ui/ui/views/task-detail/recurrence-editor.slint:429
 msgctxt "Recurrence"
 msgid "Never"
 msgstr "終了しない"
 
-#: crates/flequit-ui/ui/views/task-detail/recurrence-editor.slint:434
+#: crates/client/flequit-ui/ui/views/task-detail/recurrence-editor.slint:434
 msgctxt "Recurrence"
 msgid "On a date"
 msgstr "指定日まで"
 
-#: crates/flequit-ui/ui/views/task-detail/recurrence-editor.slint:439
+#: crates/client/flequit-ui/ui/views/task-detail/recurrence-editor.slint:439
 msgctxt "Recurrence"
 msgid "After a number of times"
 msgstr "指定回数まで"
 
-#: crates/flequit-ui/ui/views/task-detail/recurrence-editor.slint:468
+#: crates/client/flequit-ui/ui/views/task-detail/recurrence-editor.slint:468
 msgctxt "Recurrence"
 msgid "Choose the last date"
 msgstr "最終日を選択"
 
-#: crates/flequit-ui/ui/views/task-detail/recurrence-editor.slint:476
+#: crates/client/flequit-ui/ui/views/task-detail/recurrence-editor.slint:476
 msgctxt "Recurrence"
 msgid "Number of times"
 msgstr "繰り返す回数"
 
-#: crates/flequit-ui/ui/views/task-detail/recurrence-editor.slint:488
+#: crates/client/flequit-ui/ui/views/task-detail/recurrence-editor.slint:488
 msgctxt "Recurrence"
 msgid "Next dates"
 msgstr "次回以降の日時"
 
-#: crates/flequit-ui/ui/views/task-detail/recurrence-editor.slint
+#: crates/client/flequit-ui/ui/views/task-detail/recurrence-editor.slint
 msgctxt "Recurrence"
 msgid "Preview count"
 msgstr "プレビュー件数"
 
-#: crates/flequit-ui/ui/views/task-detail/recurrence-editor.slint:494
+#: crates/client/flequit-ui/ui/views/task-detail/recurrence-editor.slint:494
 msgctxt "Recurrence"
 msgid "This schedule has no upcoming dates."
 msgstr "この設定では次回以降の日時がありません。"
 
-#: crates/flequit-ui/ui/views/task-detail/recurrence-editor.slint:515
+#: crates/client/flequit-ui/ui/views/task-detail/recurrence-editor.slint:515
 msgctxt "Recurrence"
 msgid "Stop repeating"
 msgstr "繰り返しをやめる"
 
-#: crates/flequit-ui/ui/views/task-detail/recurrence-editor.slint:524
+#: crates/client/flequit-ui/ui/views/task-detail/recurrence-editor.slint:524
 msgctxt "Recurrence"
 msgid "Cancel"
 msgstr "キャンセル"
 
-#: crates/flequit-ui/ui/views/task-detail/recurrence-editor.slint:529
+#: crates/client/flequit-ui/ui/views/task-detail/recurrence-editor.slint:529
 msgctxt "Recurrence"
 msgid "Save"
 msgstr "保存"
 
-#: crates/flequit-ui/ui/views/task-detail/recurrence-editor.slint:541
+#: crates/client/flequit-ui/ui/views/task-detail/recurrence-editor.slint:541
 msgctxt "Recurrence"
 msgid "Select the last date"
 msgstr "最終日を選択"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:262
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:262
 msgctxt "Status"
 msgid "Not started"
 msgstr "未着手"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:263
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:263
 msgctxt "Status"
 msgid "Set status to {0}"
 msgstr "ステータスを「{0}」に設定"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:269
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:269
 msgctxt "Status"
 msgid "In progress"
 msgstr "実行中"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:281
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:281
 msgctxt "Status"
 msgid "Waiting"
 msgstr "待機中"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:288
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:288
 msgctxt "Status"
 msgid "Completed"
 msgstr "完了"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:295
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:295
 msgctxt "Status"
 msgid "Cancelled"
 msgstr "中止"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:315
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:315
 msgctxt "Priority"
 msgid "None"
 msgstr "なし"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:316
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:316
 msgctxt "Priority"
 msgid "Set priority to {0}"
 msgstr "優先度を「{0}」に設定"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:322
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:322
 msgctxt "Priority"
 msgid "Low"
 msgstr "低"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:329
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:329
 msgctxt "Priority"
 msgid "Medium"
 msgstr "中"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:336
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:336
 msgctxt "Priority"
 msgid "High"
 msgstr "高"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:75
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:75
 msgctxt "TaskDetail"
 msgid "Select a task to see its details."
 msgstr "タスクを選択すると詳細が表示されます。"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:96
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:96
 msgctxt "TaskDetail"
 msgid "Back to list"
 msgstr "一覧へ戻る"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:101
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:101
 msgctxt "TaskDetail"
 msgid "Task"
 msgstr "タスク"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:110
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:110
 msgctxt "TaskDetail"
 msgid "Delete task"
 msgstr "タスクを削除"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:126
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:126
 msgctxt "TaskDetail"
 msgid "Task title"
 msgstr "タスク名"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:94
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:94
 msgctxt "TaskDetail"
 msgid "Period"
 msgstr "期間"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:115
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:115
 msgctxt "TaskDetail"
 msgid "Start and due date"
 msgstr "開始日時と終了日時"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:116
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:116
 msgctxt "TaskDetail"
 msgid "Due date only"
 msgstr "期限のみ"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:131
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:131
 msgctxt "TaskDetail"
 msgid "Use a start and due date"
 msgstr "開始日時と終了日時を使う"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:141
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:141
 msgctxt "TaskDetail"
 msgid "Start"
 msgstr "開始"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:155
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:155
 msgctxt "TaskDetail"
 msgid "Edit start date"
 msgstr "開始日時を編集"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:156
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:156
 msgctxt "TaskDetail"
 msgid "Clear start date"
 msgstr "開始日時をクリア"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:157
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:157
 msgctxt "TaskDetail"
 msgid "Select start date"
 msgstr "開始日を選択"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:170
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:170
 msgctxt "TaskDetail"
 msgid "End"
 msgstr "終了"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:137
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:137
 msgctxt "TaskDetail"
 msgid "Due"
 msgstr "期限"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:162
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:162
 msgctxt "TaskDetail"
 msgid "Repeat"
 msgstr "繰り返し"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:183
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:183
 msgctxt "TaskDetail"
 msgid "Does not repeat"
 msgstr "繰り返さない"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:194
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:194
 msgctxt "TaskDetail"
 msgid "Edit the repeat schedule"
 msgstr "繰り返し設定を編集"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint
 msgctxt "TaskDetail"
 msgid "Habit"
 msgstr "習慣"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint
 msgctxt "TaskDetail"
 msgid "Tracked as a habit"
 msgstr "習慣として記録する"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint
 msgctxt "TaskDetail"
 msgid "Not a habit"
 msgstr "記録しない"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint
 msgctxt "TaskDetail"
 msgid "Track this task as a habit"
 msgstr "このタスクを習慣として記録する"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:203
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:203
 msgctxt "TaskDetail"
 msgid "Reminders"
 msgstr "リマインダー"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:226
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:226
 msgctxt "TaskDetail"
 msgid "Remove reminder {0}"
 msgstr "リマインダー「{0}」を削除"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:281
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:281
 msgctxt "Reminder"
 msgid "1 minute before"
 msgstr "1分前"
@@ -853,1008 +853,1008 @@ msgstr ""
 "基本 言語 週の開始 期限フィルタ カスタム期限 リマインダー カスタム項目 繰り返"
 "し プラットフォーム機能 タグの候補"
 
-#: crates/flequit-ui/ui/views/task-detail/reminder-editor.slint:140
+#: crates/client/flequit-ui/ui/views/task-detail/reminder-editor.slint:140
 msgctxt "TaskDetail"
 msgid "Select a specific reminder date"
 msgstr "リマインダー日時を直接指定"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:241
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:241
 msgctxt "TaskDetail"
 msgid "Add a reminder"
 msgstr "リマインダーを追加"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:242
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:242
 msgctxt "TaskDetail"
 msgid "Select reminder date"
 msgstr "リマインダーの日付を選択"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:253
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:253
 msgctxt "TaskDetail"
 msgid "Status"
 msgstr "ステータス"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:307
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:307
 msgctxt "TaskDetail"
 msgid "Priority"
 msgstr "優先度"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:348
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:348
 msgctxt "TaskDetail"
 msgid "Notes"
 msgstr "ノート"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:361
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:361
 msgctxt "TaskDetail"
 msgid "Tags"
 msgstr "タグ"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:413
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:413
 msgctxt "TaskDetail"
 msgid "Remove tag {0} from {1}"
 msgstr "{1}からタグ「{0}」を外す"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:414
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:414
 msgctxt "TaskDetail"
 msgid "Add tag {0} to {1}"
 msgstr "{1}にタグ「{0}」を付ける"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:430
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:430
 msgctxt "TaskDetail"
 msgid "Add a tag"
 msgstr "タグを追加"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:431
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:431
 msgctxt "TaskDetail"
 msgid "New tag name"
 msgstr "新しいタグ名"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:465
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:465
 msgctxt "TaskDetail"
 msgid "Add tag"
 msgstr "タグを追加"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:479
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:479
 msgctxt "TaskDetail"
 msgid "Subtasks"
 msgstr "サブタスク"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:547
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:547
 msgctxt "TaskDetail"
 msgid "Complete {0}"
 msgstr "{0} を完了にする"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:569
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:569
 msgctxt "TaskDetail"
 msgid "Delete subtask {0}"
 msgstr "サブタスク {0} を削除"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:575
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:575
 msgctxt "TaskDetail"
 msgid "Open subtask {0}"
 msgstr "サブタスク {0} を開く"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:523
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:523
 msgctxt "TaskDetail"
 msgid "Add a subtask"
 msgstr "サブタスクを追加"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:524
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:524
 msgctxt "TaskDetail"
 msgid "New subtask title"
 msgstr "新しいサブタスク名"
 
-#: crates/flequit-ui/ui/views/task-list/task-list.slint:145
+#: crates/client/flequit-ui/ui/views/task-list/task-list.slint:145
 msgctxt "TaskList"
 msgid "No tasks match your search."
 msgstr "検索条件に一致するタスクはありません。"
 
-#: crates/flequit-ui/ui/views/task-list/task-list.slint:147
+#: crates/client/flequit-ui/ui/views/task-list/task-list.slint:147
 msgctxt "TaskList"
 msgid "Create a project to get started."
 msgstr "まずプロジェクトを作成しましょう。"
 
-#: crates/flequit-ui/ui/views/task-list/task-list.slint:160
+#: crates/client/flequit-ui/ui/views/task-list/task-list.slint:160
 msgctxt "TaskList"
 msgid "Clear search"
 msgstr "検索をクリア"
 
-#: crates/flequit-ui/ui/views/task-list/task-list.slint:165
+#: crates/client/flequit-ui/ui/views/task-list/task-list.slint:165
 msgctxt "TaskList"
 msgid "Create project"
 msgstr "プロジェクトを作成"
 
-#: crates/flequit-ui/ui/views/task-list/task-list.slint:180
+#: crates/client/flequit-ui/ui/views/task-list/task-list.slint:180
 msgctxt "TaskList"
 msgid "Add your first task"
 msgstr "最初のタスクを追加"
 
-#: crates/flequit-ui/ui/views/task-list/task-list.slint:138
+#: crates/client/flequit-ui/ui/views/task-list/task-list.slint:138
 msgctxt "TaskList"
 msgid "Add a task"
 msgstr "タスクを追加"
 
-#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint:55
+#: crates/client/flequit-ui/ui/views/task-list/task-sort-bar.slint:55
 msgctxt "Sort"
 msgid "Manual"
 msgstr "手動"
 
-#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint:56
+#: crates/client/flequit-ui/ui/views/task-list/task-sort-bar.slint:56
 msgctxt "Sort"
 msgid "Sort by {0}"
 msgstr "{0}で並び替え"
 
-#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint:62
+#: crates/client/flequit-ui/ui/views/task-list/task-sort-bar.slint:62
 msgctxt "Sort"
 msgid "Due date"
 msgstr "期限"
 
-#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint:69
+#: crates/client/flequit-ui/ui/views/task-list/task-sort-bar.slint:69
 msgctxt "Sort"
 msgid "Priority"
 msgstr "優先度"
 
-#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint:76
+#: crates/client/flequit-ui/ui/views/task-list/task-sort-bar.slint:76
 msgctxt "Sort"
 msgid "Name"
 msgstr "名前"
 
-#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint:86
+#: crates/client/flequit-ui/ui/views/task-list/task-sort-bar.slint:86
 msgctxt "Sort"
 msgid "Show completed"
 msgstr "完了済みを表示"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint:12
+#: crates/client/flequit-ui/ui/views/settings/account-settings.slint:12
 msgctxt "Settings"
 msgid "Account settings"
 msgstr "アカウント設定"
 
-#: crates/flequit-ui/ui/views/settings/settings-dialog.slint:72
+#: crates/client/flequit-ui/ui/views/settings/settings-dialog.slint:72
 msgctxt "Settings"
 msgid "Back to settings categories"
 msgstr "設定カテゴリへ戻る"
 
-#: crates/flequit-ui/ui/views/settings/settings-dialog.slint:73
+#: crates/client/flequit-ui/ui/views/settings/settings-dialog.slint:73
 msgctxt "Settings"
 msgid "Close settings"
 msgstr "設定を閉じる"
 
-#: crates/flequit-ui/ui/views/settings/settings-dialog.slint:86
+#: crates/client/flequit-ui/ui/views/settings/settings-dialog.slint:86
 msgctxt "Settings"
 msgid "Settings"
 msgstr "設定"
 
-#: crates/flequit-ui/ui/views/settings/settings-dialog.slint:92
+#: crates/client/flequit-ui/ui/views/settings/settings-dialog.slint:92
 msgctxt "Settings"
 msgid "Configure Flequit preferences"
 msgstr "Flequit の設定を変更します"
 
-#: crates/flequit-ui/ui/views/settings/settings-controls.slint:60
+#: crates/client/flequit-ui/ui/views/settings/settings-controls.slint:60
 msgctxt "Settings"
 msgid "Available"
 msgstr "利用可能"
 
-#: crates/flequit-ui/ui/views/settings/appearance-settings.slint:14
+#: crates/client/flequit-ui/ui/views/settings/appearance-settings.slint:14
 msgctxt "Settings"
 msgid "Appearance settings"
 msgstr "外観設定"
 
-#: crates/flequit-ui/ui/views/settings/appearance-settings.slint:18
+#: crates/client/flequit-ui/ui/views/settings/appearance-settings.slint:18
 msgctxt "Settings"
 msgid "Theme"
 msgstr "テーマ"
 
-#: crates/flequit-ui/ui/views/settings/appearance-settings.slint:22
+#: crates/client/flequit-ui/ui/views/settings/appearance-settings.slint:22
 msgctxt "Settings"
 msgid "Use System theme"
 msgstr "システムテーマを使用"
 
-#: crates/flequit-ui/ui/views/settings/appearance-settings.slint:27
+#: crates/client/flequit-ui/ui/views/settings/appearance-settings.slint:27
 msgctxt "Settings"
 msgid "Use Light theme"
 msgstr "ライトテーマを使用"
 
-#: crates/flequit-ui/ui/views/settings/appearance-settings.slint:32
+#: crates/client/flequit-ui/ui/views/settings/appearance-settings.slint:32
 msgctxt "Settings"
 msgid "Use Dark theme"
 msgstr "ダークテーマを使用"
 
-#: crates/flequit-ui/ui/views/settings/appearance-settings.slint:41
+#: crates/client/flequit-ui/ui/views/settings/appearance-settings.slint:41
 msgctxt "Settings"
 msgid "Font"
 msgstr "フォント"
 
-#: crates/flequit-ui/ui/views/settings/appearance-settings.slint:45
+#: crates/client/flequit-ui/ui/views/settings/appearance-settings.slint:45
 msgctxt "Settings"
 msgid "Default font"
 msgstr "デフォルトフォント"
 
-#: crates/flequit-ui/ui/views/settings/appearance-settings.slint:64
+#: crates/client/flequit-ui/ui/views/settings/appearance-settings.slint:64
 msgctxt "Settings"
 msgid "Font size"
 msgstr "フォントサイズ"
 
-#: crates/flequit-ui/ui/views/settings/appearance-settings.slint:76
+#: crates/client/flequit-ui/ui/views/settings/appearance-settings.slint:76
 msgctxt "Settings"
 msgid "Font color"
 msgstr "フォント色"
 
-#: crates/flequit-ui/ui/views/settings/appearance-settings.slint:80
+#: crates/client/flequit-ui/ui/views/settings/appearance-settings.slint:80
 msgctxt "Settings"
 msgid "Default font color"
 msgstr "デフォルトのフォント色"
 
-#: crates/flequit-ui/ui/views/settings/appearance-settings.slint:85
+#: crates/client/flequit-ui/ui/views/settings/appearance-settings.slint:85
 msgctxt "Settings"
 msgid "Black font color"
 msgstr "黒のフォント色"
 
-#: crates/flequit-ui/ui/views/settings/appearance-settings.slint:90
+#: crates/client/flequit-ui/ui/views/settings/appearance-settings.slint:90
 msgctxt "Settings"
 msgid "White font color"
 msgstr "白のフォント色"
 
-#: crates/flequit-ui/ui/views/settings/appearance-settings.slint:99
+#: crates/client/flequit-ui/ui/views/settings/appearance-settings.slint:99
 msgctxt "Settings"
 msgid "Background color"
 msgstr "背景色"
 
-#: crates/flequit-ui/ui/views/settings/appearance-settings.slint:103
+#: crates/client/flequit-ui/ui/views/settings/appearance-settings.slint:103
 msgctxt "Settings"
 msgid "Default background color"
 msgstr "デフォルトの背景色"
 
-#: crates/flequit-ui/ui/views/settings/appearance-settings.slint:108
+#: crates/client/flequit-ui/ui/views/settings/appearance-settings.slint:108
 msgctxt "Settings"
 msgid "White background color"
 msgstr "白の背景色"
 
-#: crates/flequit-ui/ui/views/settings/appearance-settings.slint:113
+#: crates/client/flequit-ui/ui/views/settings/appearance-settings.slint:113
 msgctxt "Settings"
 msgid "Black background color"
 msgstr "黒の背景色"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:44
+#: crates/client/flequit-ui/ui/views/settings/datetime-settings.slint:44
 msgctxt "Settings"
 msgid "Date and time"
 msgstr "日時"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:48
+#: crates/client/flequit-ui/ui/views/settings/datetime-settings.slint:48
 msgctxt "Settings"
 msgid "Timezone"
 msgstr "タイムゾーン"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:58
+#: crates/client/flequit-ui/ui/views/settings/datetime-settings.slint:58
 msgctxt "Settings"
 msgid "Type to narrow the list, then pick an IANA timezone, UTC, or system."
 msgstr ""
 "入力して絞り込み、IANA タイムゾーン・UTC・system のいずれかを選択します。"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:67
+#: crates/client/flequit-ui/ui/views/settings/datetime-settings.slint:67
 msgctxt "Settings"
 msgid "Preview date and time"
 msgstr "プレビュー日時"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:77
+#: crates/client/flequit-ui/ui/views/settings/datetime-settings.slint:77
 msgctxt "Settings"
 msgid "Edit preview date and time"
 msgstr "プレビュー日時を編集"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:78
+#: crates/client/flequit-ui/ui/views/settings/datetime-settings.slint:78
 msgctxt "Settings"
 msgid "Select preview date"
 msgstr "プレビュー日付を選択"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:92
+#: crates/client/flequit-ui/ui/views/settings/datetime-settings.slint:92
 msgctxt "Settings"
 msgid "Current date and time format"
 msgstr "現在の日時フォーマット"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:101
+#: crates/client/flequit-ui/ui/views/settings/datetime-settings.slint:101
 msgctxt "Settings"
 msgid "Unable to preview this format"
 msgstr "このフォーマットはプレビューできません"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:106
+#: crates/client/flequit-ui/ui/views/settings/datetime-settings.slint:106
 msgctxt "Settings"
 msgid "Copy current format to test"
 msgstr "現在のフォーマットをテストへコピー"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:116
+#: crates/client/flequit-ui/ui/views/settings/datetime-settings.slint:116
 msgctxt "Settings"
 msgid "Test format preset"
 msgstr "テスト用プリセット"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:131
+#: crates/client/flequit-ui/ui/views/settings/datetime-settings.slint:131
 msgctxt "Settings"
 msgid "Test date and time format"
 msgstr "テスト用日時フォーマット"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:144
+#: crates/client/flequit-ui/ui/views/settings/datetime-settings.slint:144
 msgctxt "Settings"
 msgid "Use test format"
 msgstr "テスト用フォーマットを適用"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:154
+#: crates/client/flequit-ui/ui/views/settings/datetime-settings.slint:154
 msgctxt "Settings"
 msgid "Rename custom format"
 msgstr "カスタムフォーマット名を変更"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:155
+#: crates/client/flequit-ui/ui/views/settings/datetime-settings.slint:155
 msgctxt "Settings"
 msgid "Custom format name"
 msgstr "カスタムフォーマット名"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:164
+#: crates/client/flequit-ui/ui/views/settings/datetime-settings.slint:164
 msgctxt "Settings"
 msgid "Add custom format"
 msgstr "カスタムフォーマットを追加"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:173
+#: crates/client/flequit-ui/ui/views/settings/datetime-settings.slint:173
 msgctxt "Settings"
 msgid "Overwrite custom format"
 msgstr "カスタムフォーマットを上書き"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:180
+#: crates/client/flequit-ui/ui/views/settings/datetime-settings.slint:180
 msgctxt "Settings"
 msgid "Delete custom format"
 msgstr "カスタムフォーマットを削除"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint:185
+#: crates/client/flequit-ui/ui/views/settings/datetime-settings.slint:185
 msgctxt "Settings"
 msgid "Delete custom format for good"
 msgstr "カスタムフォーマットを完全に削除"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:21
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:21
 msgctxt "Settings"
 msgid "Basic settings"
 msgstr "基本設定"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:27
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:27
 msgctxt "Settings"
 msgid "Language"
 msgstr "言語"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:25
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:25
 msgctxt "Settings"
 msgid "Week starts on"
 msgstr "週の開始曜日"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:60
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:60
 msgctxt "Settings"
 msgid "Keyboard"
 msgstr "キーボード"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:62
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:62
 msgctxt "Settings"
 msgid "Enable Vim task navigation (j/k and g/G)"
 msgstr "Vim式のタスク移動（j/k、g/G）を有効にする"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:29
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:29
 msgctxt "Settings"
 msgid "Sunday"
 msgstr "日曜日"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:34
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:34
 msgctxt "Settings"
 msgid "Monday"
 msgstr "月曜日"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:43
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:43
 msgctxt "Settings"
 msgid "Due filter buttons"
 msgstr "期限フィルターボタン"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:45
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:45
 msgctxt "Settings"
 msgid "Show Overdue due filter"
 msgstr "期限切れフィルターを表示"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:46
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:46
 msgctxt "Settings"
 msgid "Show Today due filter"
 msgstr "今日フィルターを表示"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:47
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:47
 msgctxt "Settings"
 msgid "Show Tomorrow due filter"
 msgstr "明日フィルターを表示"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:48
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:48
 msgctxt "Settings"
 msgid "Show Next 3 days due filter"
 msgstr "3日以内フィルターを表示"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:49
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:49
 msgctxt "Settings"
 msgid "Show This week due filter"
 msgstr "今週フィルターを表示"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:50
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:50
 msgctxt "Settings"
 msgid "Show This month due filter"
 msgstr "今月フィルターを表示"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:51
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:51
 msgctxt "Settings"
 msgid "Show This quarter due filter"
 msgstr "今期フィルターを表示"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:52
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:52
 msgctxt "Settings"
 msgid "Show This year due filter"
 msgstr "今年フィルターを表示"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:53
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:53
 msgctxt "Settings"
 msgid "Show This fiscal year due filter"
 msgstr "今年度フィルターを表示"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:61
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:61
 msgctxt "Settings"
 msgid "Custom due filters"
 msgstr "カスタム期限フィルタ"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:73
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:73
 msgctxt "Settings"
 msgid "Remove the {0} filter"
 msgstr "「{0}」フィルタを削除"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:82
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:82
 msgctxt "Settings"
 msgid "Minutes"
 msgstr "分"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:87
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:87
 msgctxt "Settings"
 msgid "Hours"
 msgstr "時間"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:92
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:92
 msgctxt "Settings"
 msgid "Days"
 msgstr "日"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:105
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:105
 msgctxt "Settings"
 msgid "Due filter amount"
 msgstr "期限フィルタの値"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:108
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:108
 msgctxt "Settings"
 msgid "Add due filter"
 msgstr "期限フィルターを追加"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:136
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:136
 msgctxt "Settings"
 msgid "Custom recurrence presets"
 msgstr "繰り返しのカスタム項目"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:148
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:148
 msgctxt "Settings"
 msgid "Remove the {0} preset"
 msgstr "「{0}」の項目を削除"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:159
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:159
 msgctxt "Recurrence"
 msgid "Days"
 msgstr "日"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:164
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:164
 msgctxt "Recurrence"
 msgid "Weeks"
 msgstr "週"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:169
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:169
 msgctxt "Recurrence"
 msgid "Months"
 msgstr "月"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:174
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:174
 msgctxt "Recurrence"
 msgid "Years"
 msgstr "年"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:185
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:185
 msgctxt "Settings"
 msgid "Recurrence interval"
 msgstr "繰り返しの間隔"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:188
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:188
 msgctxt "Settings"
 msgid "Add recurrence preset"
 msgstr "繰り返し項目を追加"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:117
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:117
 msgctxt "Settings"
 msgid "Reminder notifications"
 msgstr "リマインダー通知"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:120
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:120
 msgctxt "Settings"
 msgid "Notification permission is granted."
 msgstr "通知は許可されています。"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:122
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:122
 msgctxt "Settings"
 msgid "Notification permission was denied. You can request it again here."
 msgstr "通知が拒否されました。ここからもう一度許可を要求できます。"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:123
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:123
 msgctxt "Settings"
 msgid "Allow notifications to receive task reminders."
 msgstr "タスクのリマインダーを受け取るには通知を許可してください。"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:131
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:131
 msgctxt "Settings"
 msgid "Requesting notification permission…"
 msgstr "通知の許可を要求しています…"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:132
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:132
 msgctxt "Settings"
 msgid "Allow notifications"
 msgstr "通知を許可"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:142
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:142
 msgctxt "Settings"
 msgid "Platform features"
 msgstr "プラットフォーム機能"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:144
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:144
 msgctxt "Settings"
 msgid "System tray"
 msgstr "システムトレイ"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:145
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:145
 msgctxt "Settings"
 msgid "This device supports keeping Flequit in the system tray."
 msgstr "この端末では Flequit をシステムトレイに常駐できます。"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:148
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:148
 msgctxt "Settings"
 msgid "Global shortcuts"
 msgstr "グローバルショートカット"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:149
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:149
 msgctxt "Settings"
 msgid "This device supports shortcuts outside the app."
 msgstr "この端末ではアプリ外からショートカットを使用できます。"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:152
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:152
 msgctxt "Settings"
 msgid "Automatic updates"
 msgstr "自動アップデート"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:153
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:153
 msgctxt "Settings"
 msgid "This installation supports in-app updates."
 msgstr "このインストールではアプリ内アップデートを利用できます。"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:156
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:156
 msgctxt "Settings"
 msgid "Custom export location"
 msgstr "エクスポート先の指定"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:157
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:157
 msgctxt "Settings"
 msgid "This device supports choosing any export folder."
 msgstr "この端末では任意のエクスポート先を選択できます。"
 
-#: crates/flequit-ui/ui/views/settings/settings-categories.slint:50
+#: crates/client/flequit-ui/ui/views/settings/settings-categories.slint:50
 msgctxt "Settings"
 msgid "Search settings"
 msgstr "設定を検索"
 
-#: crates/flequit-ui/ui/views/settings/settings-categories.slint:58
+#: crates/client/flequit-ui/ui/views/settings/settings-categories.slint:58
 msgctxt "Settings"
 msgid "Appearance Theme Font Font size Font color Background color"
 msgstr "外観 テーマ フォント フォントサイズ フォント色 背景色"
 
-#: crates/flequit-ui/ui/views/settings/settings-categories.slint:68
+#: crates/client/flequit-ui/ui/views/settings/settings-categories.slint:68
 msgctxt "Settings"
 msgid "Basic"
 msgstr "基本"
 
-#: crates/flequit-ui/ui/views/settings/settings-categories.slint:69
+#: crates/client/flequit-ui/ui/views/settings/settings-categories.slint:69
 msgctxt "Settings"
 msgid "Dates and platform preferences"
 msgstr "日付とプラットフォームの設定"
 
-#: crates/flequit-ui/ui/views/settings/settings-categories.slint:75
+#: crates/client/flequit-ui/ui/views/settings/settings-categories.slint:75
 msgctxt "Settings"
 msgid "Timezone and display formats"
 msgstr "タイムゾーンと表示形式"
 
-#: crates/flequit-ui/ui/views/settings/settings-categories.slint:80
+#: crates/client/flequit-ui/ui/views/settings/settings-categories.slint:80
 msgctxt "Settings"
 msgid "Appearance"
 msgstr "外観"
 
-#: crates/flequit-ui/ui/views/settings/settings-categories.slint:81
+#: crates/client/flequit-ui/ui/views/settings/settings-categories.slint:81
 msgctxt "Settings"
 msgid "Theme, font, and colors"
 msgstr "テーマ、フォント、配色"
 
-#: crates/flequit-ui/ui/views/settings/settings-categories.slint:86
+#: crates/client/flequit-ui/ui/views/settings/settings-categories.slint:86
 msgctxt "Settings"
 msgid "Account"
 msgstr "アカウント"
 
-#: crates/flequit-ui/ui/views/settings/settings-categories.slint:87
+#: crates/client/flequit-ui/ui/views/settings/settings-categories.slint:87
 msgctxt "Settings"
 msgid "Current account information"
 msgstr "現在のアカウント情報"
 
-#: crates/flequit-ui/ui/views/tags/tag-manager.slint:70
+#: crates/client/flequit-ui/ui/views/tags/tag-manager.slint:70
 msgctxt "Tags"
 msgid "Tags"
 msgstr "タグ"
 
-#: crates/flequit-ui/ui/views/tags/tag-manager.slint:78
+#: crates/client/flequit-ui/ui/views/tags/tag-manager.slint:78
 msgctxt "Tags"
 msgid "New tag"
 msgstr "新しいタグ"
 
-#: crates/flequit-ui/ui/views/tags/tag-manager.slint:93
+#: crates/client/flequit-ui/ui/views/tags/tag-manager.slint:93
 msgctxt "Tags"
 msgid "No tags in this project."
 msgstr "このプロジェクトにはタグがありません。"
 
-#: crates/flequit-ui/ui/views/tags/tag-manager.slint:128
+#: crates/client/flequit-ui/ui/views/tags/tag-manager.slint:128
 msgctxt "Tags"
 msgid "Unpin tag {0}"
 msgstr "タグ「{0}」の固定を解除"
 
-#: crates/flequit-ui/ui/views/tags/tag-manager.slint:129
+#: crates/client/flequit-ui/ui/views/tags/tag-manager.slint:129
 msgctxt "Tags"
 msgid "Pin tag {0}"
 msgstr "タグ「{0}」を固定"
 
-#: crates/flequit-ui/ui/views/tags/tag-manager.slint:138
+#: crates/client/flequit-ui/ui/views/tags/tag-manager.slint:138
 msgctxt "Tags"
 msgid "Edit tag {0}"
 msgstr "タグ「{0}」を編集"
 
-#: crates/flequit-ui/ui/views/tags/tag-manager.slint:157
+#: crates/client/flequit-ui/ui/views/tags/tag-manager.slint:157
 msgctxt "Tags"
 msgid "Tag name"
 msgstr "タグ名"
 
-#: crates/flequit-ui/ui/views/tags/tag-manager.slint:169
+#: crates/client/flequit-ui/ui/views/tags/tag-manager.slint:169
 msgctxt "Tags"
 msgid "Delete tag {0}? It will be removed from every task."
 msgstr "タグ「{0}」を削除しますか？すべてのタスクから外れます。"
 
-#: crates/flequit-ui/ui/views/tags/tag-manager.slint:180
+#: crates/client/flequit-ui/ui/views/tags/tag-manager.slint:180
 msgctxt "Tags"
 msgid "Delete"
 msgstr "削除"
 
-#: crates/flequit-ui/ui/views/tags/tag-manager.slint:186
+#: crates/client/flequit-ui/ui/views/tags/tag-manager.slint:186
 msgctxt "Tags"
 msgid "Cancel"
 msgstr "キャンセル"
 
-#: crates/flequit-ui/ui/views/tags/tag-manager.slint:186
+#: crates/client/flequit-ui/ui/views/tags/tag-manager.slint:186
 msgctxt "Tags"
 msgid "Close"
 msgstr "閉じる"
 
-#: crates/flequit-ui/ui/views/tags/tag-manager.slint:199
+#: crates/client/flequit-ui/ui/views/tags/tag-manager.slint:199
 msgctxt "Tags"
 msgid "Delete for good"
 msgstr "完全に削除"
 
-#: crates/flequit-ui/ui/views/tags/tag-manager.slint:208
+#: crates/client/flequit-ui/ui/views/tags/tag-manager.slint:208
 msgctxt "Tags"
 msgid "Save"
 msgstr "保存"
 
-#: crates/flequit-ui/ui/views/sidebar/account-menu.slint:53
+#: crates/client/flequit-ui/ui/views/sidebar/account-menu.slint:53
 msgctxt "AccountMenu"
 msgid "Local account"
 msgstr "ローカルアカウント"
 
-#: crates/flequit-ui/ui/views/sidebar/account-menu.slint:92
+#: crates/client/flequit-ui/ui/views/sidebar/account-menu.slint:92
 msgctxt "AccountMenu"
 msgid "Open account menu"
 msgstr "アカウントメニューを開く"
 
-#: crates/flequit-ui/ui/views/sidebar/account-menu.slint:151
+#: crates/client/flequit-ui/ui/views/sidebar/account-menu.slint:151
 msgctxt "AccountMenu"
 msgid "Settings"
 msgstr "設定"
 
-#: crates/flequit-ui/ui/views/sidebar/account-menu.slint:160
+#: crates/client/flequit-ui/ui/views/sidebar/account-menu.slint:160
 msgctxt "AccountMenu"
 msgid "Account settings"
 msgstr "アカウント設定"
 
-#: crates/flequit-ui/ui/views/sidebar/account-menu.slint:170
+#: crates/client/flequit-ui/ui/views/sidebar/account-menu.slint:170
 msgctxt "AccountMenu"
 msgid "Help"
 msgstr "ヘルプ"
 
-#: crates/flequit-ui/ui/views/sidebar/item-editor.slint:78
+#: crates/client/flequit-ui/ui/views/sidebar/item-editor.slint:78
 msgctxt "Editor"
 msgid "New project"
 msgstr "新しいプロジェクト"
 
-#: crates/flequit-ui/ui/views/sidebar/item-editor.slint:79
+#: crates/client/flequit-ui/ui/views/sidebar/item-editor.slint:79
 msgctxt "Editor"
 msgid "Edit project"
 msgstr "プロジェクトを編集"
 
-#: crates/flequit-ui/ui/views/sidebar/item-editor.slint:80
+#: crates/client/flequit-ui/ui/views/sidebar/item-editor.slint:80
 msgctxt "Editor"
 msgid "New list"
 msgstr "新しいリスト"
 
-#: crates/flequit-ui/ui/views/sidebar/item-editor.slint:81
+#: crates/client/flequit-ui/ui/views/sidebar/item-editor.slint:81
 msgctxt "Editor"
 msgid "Edit list"
 msgstr "リストを編集"
 
-#: crates/flequit-ui/ui/views/sidebar/item-editor.slint:87
+#: crates/client/flequit-ui/ui/views/sidebar/item-editor.slint:87
 msgctxt "Editor"
 msgid "Name"
 msgstr "名前"
 
-#: crates/flequit-ui/ui/views/sidebar/item-editor.slint:101
+#: crates/client/flequit-ui/ui/views/sidebar/item-editor.slint:101
 msgctxt "Editor"
 msgid "Delete {0} and everything in it?"
 msgstr "{0} とその中のすべてを削除しますか？"
 
-#: crates/flequit-ui/ui/views/sidebar/item-editor.slint:102
+#: crates/client/flequit-ui/ui/views/sidebar/item-editor.slint:102
 msgctxt "Editor"
 msgid "Delete {0} and its tasks?"
 msgstr "{0} とそのタスクを削除しますか？"
 
-#: crates/flequit-ui/ui/views/sidebar/item-editor.slint:113
+#: crates/client/flequit-ui/ui/views/sidebar/item-editor.slint:113
 msgctxt "Editor"
 msgid "Delete"
 msgstr "削除"
 
-#: crates/flequit-ui/ui/views/sidebar/item-editor.slint:120
+#: crates/client/flequit-ui/ui/views/sidebar/item-editor.slint:120
 msgctxt "Editor"
 msgid "Unarchive"
 msgstr "アーカイブを解除"
 
-#: crates/flequit-ui/ui/views/sidebar/item-editor.slint:121
+#: crates/client/flequit-ui/ui/views/sidebar/item-editor.slint:121
 msgctxt "Editor"
 msgid "Archive"
 msgstr "アーカイブ"
 
-#: crates/flequit-ui/ui/views/sidebar/item-editor.slint:130
+#: crates/client/flequit-ui/ui/views/sidebar/item-editor.slint:130
 msgctxt "Editor"
 msgid "Cancel"
 msgstr "キャンセル"
 
-#: crates/flequit-ui/ui/views/sidebar/item-editor.slint:141
+#: crates/client/flequit-ui/ui/views/sidebar/item-editor.slint:141
 msgctxt "Editor"
 msgid "Delete for good"
 msgstr "完全に削除"
 
-#: crates/flequit-ui/ui/views/sidebar/item-editor.slint:147
+#: crates/client/flequit-ui/ui/views/sidebar/item-editor.slint:147
 msgctxt "Editor"
 msgid "Save"
 msgstr "保存"
 
-#: crates/flequit-ui/ui/views/sidebar/sidebar.slint:46
+#: crates/client/flequit-ui/ui/views/sidebar/sidebar.slint:46
 msgctxt "Sidebar"
 msgid "Toggle sidebar"
 msgstr "サイドバーを開閉"
 
-#: crates/flequit-ui/ui/views/sidebar/sidebar.slint:82
+#: crates/client/flequit-ui/ui/views/sidebar/sidebar.slint:82
 msgctxt "Sidebar"
 msgid "Projects"
 msgstr "プロジェクト"
 
-#: crates/flequit-ui/ui/views/sidebar/sidebar.slint:91
+#: crates/client/flequit-ui/ui/views/sidebar/sidebar.slint:91
 msgctxt "Sidebar"
 msgid "New project"
 msgstr "新しいプロジェクト"
 
-#: crates/flequit-ui/ui/views/sidebar/sidebar.slint:115
+#: crates/client/flequit-ui/ui/views/sidebar/sidebar.slint:115
 msgctxt "Sidebar"
 msgid "Manage tags"
 msgstr "タグを管理"
 
-#: crates/flequit-ui/ui/views/sidebar/sidebar.slint:138
+#: crates/client/flequit-ui/ui/views/sidebar/sidebar.slint:138
 msgctxt "Sidebar"
 msgid "Hide archived projects"
 msgstr "アーカイブ済みプロジェクトを隠す"
 
-#: crates/flequit-ui/ui/views/sidebar/sidebar.slint:139
+#: crates/client/flequit-ui/ui/views/sidebar/sidebar.slint:139
 msgctxt "Sidebar"
 msgid "Show archived projects"
 msgstr "アーカイブ済みプロジェクトを表示"
 
-#: crates/flequit-ui/ui/views/sidebar/project-row.slint:53
+#: crates/client/flequit-ui/ui/views/sidebar/project-row.slint:53
 msgctxt "Sidebar"
 msgid "Expand {0}"
 msgstr "{0} を展開"
 
-#: crates/flequit-ui/ui/views/sidebar/project-row.slint:99
+#: crates/client/flequit-ui/ui/views/sidebar/project-row.slint:99
 msgctxt "Sidebar"
 msgid "Edit {0}"
 msgstr "{0}を編集"
 
-#: crates/flequit-ui/ui/views/sidebar/project-row.slint:105
+#: crates/client/flequit-ui/ui/views/sidebar/project-row.slint:105
 msgctxt "Sidebar"
 msgid "Add a list to {0}"
 msgstr "{0}にリストを追加"
 
-#: crates/flequit-ui/ui/views/sidebar/tag-bookmark-list.slint:12
+#: crates/client/flequit-ui/ui/views/sidebar/tag-bookmark-list.slint:12
 msgctxt "Sidebar"
 msgid "Pinned tags"
 msgstr "固定したタグ"
 
-#: crates/flequit-ui/ui/views/sidebar/tag-bookmark-list.slint:50
+#: crates/client/flequit-ui/ui/views/sidebar/tag-bookmark-list.slint:50
 msgctxt "Sidebar"
 msgid "Filter by tag {0}"
 msgstr "タグ「{0}」で絞り込む"
 
-#: crates/flequit-ui/ui/views/sidebar/search-box.slint:23
+#: crates/client/flequit-ui/ui/views/sidebar/search-box.slint:23
 msgctxt "SearchSuggestion"
 msgid "Due date"
 msgstr "期限"
 
-#: crates/flequit-ui/ui/views/sidebar/search-box.slint:25
+#: crates/client/flequit-ui/ui/views/sidebar/search-box.slint:25
 msgctxt "SearchSuggestion"
 msgid "Project"
 msgstr "プロジェクト"
 
-#: crates/flequit-ui/ui/views/sidebar/search-box.slint:27
+#: crates/client/flequit-ui/ui/views/sidebar/search-box.slint:27
 msgctxt "SearchSuggestion"
 msgid "Task list"
 msgstr "タスクリスト"
 
-#: crates/flequit-ui/ui/views/sidebar/search-box.slint:31
+#: crates/client/flequit-ui/ui/views/sidebar/search-box.slint:31
 msgctxt "SearchSuggestion"
 msgid "Tag"
 msgstr "タグ"
 
-#: crates/flequit-ui/ui/views/sidebar/search-box.slint:58
+#: crates/client/flequit-ui/ui/views/sidebar/search-box.slint:58
 msgctxt "Sidebar"
 msgid "Search"
 msgstr "検索"
 
-#: crates/flequit-ui/ui/views/sidebar/search-box.slint:46
+#: crates/client/flequit-ui/ui/views/sidebar/search-box.slint:46
 msgctxt "Sidebar"
 msgid "Search tasks"
 msgstr "タスクを検索"
 
-#: crates/flequit-ui/ui/views/sidebar/search-box.slint:139
+#: crates/client/flequit-ui/ui/views/sidebar/search-box.slint:139
 msgctxt "SearchSuggestion"
 msgid "Use search suggestion {0}"
 msgstr "検索候補 {0} を使用"
 
-#: crates/flequit-ui/ui/components/calendar-popup.slint:124
+#: crates/client/flequit-ui/ui/components/calendar-popup.slint:124
 msgctxt "Calendar"
 msgid "Previous month"
 msgstr "前の月"
 
-#: crates/flequit-ui/ui/components/calendar-popup.slint:140
+#: crates/client/flequit-ui/ui/components/calendar-popup.slint:140
 msgctxt "Calendar"
 msgid "Next month"
 msgstr "次の月"
 
-#: crates/flequit-ui/ui/components/calendar-popup.slint:198
+#: crates/client/flequit-ui/ui/components/calendar-popup.slint:198
 msgctxt "Calendar"
 msgid "Day {0} of {1}"
 msgstr "{1} {0}日"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:95
+#: crates/client/flequit-ui/ui/globals/i18n.slint:95
 msgctxt "Calendar"
 msgid "January {0}"
 msgstr "{0}年1月"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:96
+#: crates/client/flequit-ui/ui/globals/i18n.slint:96
 msgctxt "Calendar"
 msgid "February {0}"
 msgstr "{0}年2月"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:97
+#: crates/client/flequit-ui/ui/globals/i18n.slint:97
 msgctxt "Calendar"
 msgid "March {0}"
 msgstr "{0}年3月"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:98
+#: crates/client/flequit-ui/ui/globals/i18n.slint:98
 msgctxt "Calendar"
 msgid "April {0}"
 msgstr "{0}年4月"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:99
+#: crates/client/flequit-ui/ui/globals/i18n.slint:99
 msgctxt "Calendar"
 msgid "May {0}"
 msgstr "{0}年5月"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:100
+#: crates/client/flequit-ui/ui/globals/i18n.slint:100
 msgctxt "Calendar"
 msgid "June {0}"
 msgstr "{0}年6月"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:101
+#: crates/client/flequit-ui/ui/globals/i18n.slint:101
 msgctxt "Calendar"
 msgid "July {0}"
 msgstr "{0}年7月"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:102
+#: crates/client/flequit-ui/ui/globals/i18n.slint:102
 msgctxt "Calendar"
 msgid "August {0}"
 msgstr "{0}年8月"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:103
+#: crates/client/flequit-ui/ui/globals/i18n.slint:103
 msgctxt "Calendar"
 msgid "September {0}"
 msgstr "{0}年9月"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:104
+#: crates/client/flequit-ui/ui/globals/i18n.slint:104
 msgctxt "Calendar"
 msgid "October {0}"
 msgstr "{0}年10月"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:105
+#: crates/client/flequit-ui/ui/globals/i18n.slint:105
 msgctxt "Calendar"
 msgid "November {0}"
 msgstr "{0}年11月"
 
-#: crates/flequit-ui/ui/globals/i18n.slint:106
+#: crates/client/flequit-ui/ui/globals/i18n.slint:106
 msgctxt "Calendar"
 msgid "December {0}"
 msgstr "{0}年12月"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:306
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:306
 msgctxt "TaskDetail"
 msgid "Change status"
 msgstr "ステータスを変更"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:325
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:325
 msgctxt "TaskDetail"
 msgid "Change priority"
 msgstr "優先度を変更"
 
-#: crates/flequit-ui/ui/components/calendar-popup.slint:157
+#: crates/client/flequit-ui/ui/components/calendar-popup.slint:157
 msgctxt "Calendar"
 msgid "2026/9/15 13:30"
 msgstr "2026/9/15 13:30"
 
-#: crates/flequit-ui/ui/components/calendar-popup.slint:158
+#: crates/client/flequit-ui/ui/components/calendar-popup.slint:158
 msgctxt "Calendar"
 msgid "2026/9/15"
 msgstr "2026/9/15"
 
-#: crates/flequit-ui/ui/components/calendar-popup.slint:160
+#: crates/client/flequit-ui/ui/components/calendar-popup.slint:160
 msgctxt "Calendar"
 msgid "Type a date and time"
 msgstr "日付と時刻を入力"
 
-#: crates/flequit-ui/ui/components/calendar-popup.slint:161
+#: crates/client/flequit-ui/ui/components/calendar-popup.slint:161
 msgctxt "Calendar"
 msgid "Type a date"
 msgstr "日付を入力"
 
-#: crates/flequit-ui/ui/components/calendar-popup.slint:246
+#: crates/client/flequit-ui/ui/components/calendar-popup.slint:246
 msgctxt "Calendar"
 msgid "Time"
 msgstr "時刻"
 
-#: crates/flequit-ui/ui/components/calendar-popup.slint:256
+#: crates/client/flequit-ui/ui/components/calendar-popup.slint:256
 msgctxt "Calendar"
 msgid "Hour"
 msgstr "時"
 
-#: crates/flequit-ui/ui/components/calendar-popup.slint:271
+#: crates/client/flequit-ui/ui/components/calendar-popup.slint:271
 msgctxt "Calendar"
 msgid "Minute"
 msgstr "分"
 
-#: crates/flequit-ui/ui/components/calendar-popup.slint:283
+#: crates/client/flequit-ui/ui/components/calendar-popup.slint:283
 msgctxt "Calendar"
 msgid "Cancel"
 msgstr "キャンセル"
 
-#: crates/flequit-ui/ui/components/calendar-popup.slint:288
+#: crates/client/flequit-ui/ui/components/calendar-popup.slint:288
 msgctxt "Calendar"
 msgid "OK"
 msgstr "OK"
@@ -1996,22 +1996,22 @@ msgid ""
 "Not queued because newer changes to the same data were already added: {0}"
 msgstr "同じデータのより新しい変更が追加済みのため再試行しなかった変更: {0} 件"
 
-#: crates/flequit-ui/ui/views/settings/data-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/data-sync-settings.slint
 msgctxt "Settings"
 msgid "Changes that cannot be queued again can be fixed by adding what is saved on this device now to the sync history."
 msgstr "再試行に戻せない変更は、この端末に保存してある今の内容を同期履歴へ書き込むと直せます。"
 
-#: crates/flequit-ui/ui/views/settings/data-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/data-sync-settings.slint
 msgctxt "Settings"
 msgid "Fix with saved data"
 msgstr "保存済みの内容で直す"
 
-#: crates/flequit-ui/ui/views/settings/data-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/data-sync-settings.slint
 msgctxt "Settings"
 msgid "Fixed with saved data: {0}"
 msgstr "保存済みの内容で直したデータ: {0} 件"
 
-#: crates/flequit-ui/ui/views/settings/data-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/data-sync-settings.slint
 msgctxt "Settings"
 msgid "Could not be fixed: {0}. Try again after the next sync."
 msgstr "直せなかったデータ: {0} 件。次の同期のあとに、もう一度試してください。"
@@ -2028,22 +2028,22 @@ msgctxt "Settings"
 msgid "Sync history status and failed changes"
 msgstr "同期履歴の状態と失敗した変更"
 
-#: crates/flequit-ui/ui/components/toast.slint:72
+#: crates/client/flequit-ui/ui/components/toast.slint:72
 msgctxt "Toast"
 msgid "Dismiss"
 msgstr "閉じる"
 
-#: crates/flequit-ui/ui/main.slint:355
+#: crates/client/flequit-ui/ui/main.slint:355
 msgctxt "Toast"
 msgid "Task deleted"
 msgstr "タスクを削除しました"
 
-#: crates/flequit-ui/ui/main.slint:356
+#: crates/client/flequit-ui/ui/main.slint:356
 msgctxt "Toast"
 msgid "Deleted \"{0}\""
 msgstr "「{0}」を削除しました"
 
-#: crates/flequit-ui/ui/main.slint:357
+#: crates/client/flequit-ui/ui/main.slint:357
 msgctxt "Toast"
 msgid "Undo"
 msgstr "元に戻す"
@@ -2064,88 +2064,88 @@ msgctxt "Settings"
 msgid "Number of tag suggestions"
 msgstr "タグ候補の表示件数"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:76
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:76
 msgctxt "TaskDetail"
 msgid "Delete subtask"
 msgstr "サブタスクを削除"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:118
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:118
 msgctxt "TaskDetail"
 msgid "Open {0}"
 msgstr "{0} を開く"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:65
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:65
 msgctxt "TaskDetail"
 msgid "Subtask"
 msgstr "サブタスク"
 
-#: crates/flequit-ui/ui/views/task-detail/task-detail.slint:479
+#: crates/client/flequit-ui/ui/views/task-detail/task-detail.slint:479
 msgctxt "TaskDetail"
 msgid "{0} subtasks"
 msgstr "サブタスク {0} 件"
 
-#: crates/flequit-ui/ui/views/task-list/task-list.slint:257
+#: crates/client/flequit-ui/ui/views/task-list/task-list.slint:257
 msgctxt "TaskList"
 msgid "Create a project to add a task"
 msgstr "プロジェクトを作成するとタスクを追加できます"
 
-#: crates/flequit-ui/ui/views/task-list/add-target-picker.slint:45
+#: crates/client/flequit-ui/ui/views/task-list/add-target-picker.slint:45
 msgctxt "TaskList"
 msgid "No project"
 msgstr "プロジェクトなし"
 
-#: crates/flequit-ui/ui/components/task-row.slint:97
+#: crates/client/flequit-ui/ui/components/task-row.slint:97
 msgctxt "TaskList"
 msgid "Show subtasks of {0}"
 msgstr "{0} のサブタスクを表示"
 
-#: crates/flequit-ui/ui/components/task-row.slint:195
+#: crates/client/flequit-ui/ui/components/task-row.slint:195
 msgctxt "TaskList"
 msgid "{0}, matches the search"
 msgstr "{0}（検索に一致）"
 
-#: crates/flequit-ui/ui/views/task-list/quick-add-due.slint:82
+#: crates/client/flequit-ui/ui/views/task-list/quick-add-due.slint:82
 msgctxt "TaskList"
 msgid "Clear the due date of the new task"
 msgstr "追加するタスクの期限をクリア"
 
-#: crates/flequit-ui/ui/views/task-list/quick-add-due.slint:67
+#: crates/client/flequit-ui/ui/views/task-list/quick-add-due.slint:67
 msgctxt "TaskList"
 msgid "Due date of the new task"
 msgstr "追加するタスクの期限"
 
-#: crates/flequit-ui/ui/views/task-list/quick-add-due.slint:43
+#: crates/client/flequit-ui/ui/views/task-list/quick-add-due.slint:43
 msgctxt "TaskList"
 msgid "Due date"
 msgstr "期限"
 
-#: crates/flequit-ui/ui/views/task-list/add-target-picker.slint:180
+#: crates/client/flequit-ui/ui/views/task-list/add-target-picker.slint:180
 msgctxt "TaskList"
 msgid "List of new tasks: {0}. Change"
 msgstr "追加先のリスト: {0}（変更）"
 
-#: crates/flequit-ui/ui/views/task-list/quick-add-due.slint:59
+#: crates/client/flequit-ui/ui/views/task-list/quick-add-due.slint:59
 msgctxt "TaskList"
 msgid "New task due {0}. Change"
 msgstr "追加するタスクの期限: {0}（変更）"
 
-#: crates/flequit-ui/ui/views/task-list/add-target-picker.slint:179
+#: crates/client/flequit-ui/ui/views/task-list/add-target-picker.slint:179
 msgctxt "TaskList"
 msgid "New tasks belong to no list. Change"
 msgstr "追加先のリスト: なし（変更）"
 
-#: crates/flequit-ui/ui/views/task-list/add-target-picker.slint:175
-#: crates/flequit-ui/ui/views/task-list/add-target-picker.slint:201
+#: crates/client/flequit-ui/ui/views/task-list/add-target-picker.slint:175
+#: crates/client/flequit-ui/ui/views/task-list/add-target-picker.slint:201
 msgctxt "TaskList"
 msgid "No list"
 msgstr "リストなし"
 
-#: crates/flequit-ui/ui/views/task-list/add-target-picker.slint:132
+#: crates/client/flequit-ui/ui/views/task-list/add-target-picker.slint:132
 msgctxt "TaskList"
 msgid "Project of new tasks: {0}. Change"
 msgstr "追加先のプロジェクト: {0}（変更）"
 
-#: crates/flequit-ui/ui/views/task-list/quick-add-due.slint:60
+#: crates/client/flequit-ui/ui/views/task-list/quick-add-due.slint:60
 msgctxt "TaskList"
 msgid "Set a due date for the new task"
 msgstr "追加するタスクの期限を設定"
@@ -2254,12 +2254,12 @@ msgctxt "TagMenu"
 msgid "Delete"
 msgstr "削除"
 
-#: crates/flequit-ui/ui/views/settings/settings-controls.slint:16
+#: crates/client/flequit-ui/ui/views/settings/settings-controls.slint:16
 msgctxt "Settings"
 msgid "Name for {0}"
 msgstr "「{0}」の呼び名"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:77
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:77
 msgctxt "Settings"
 msgid ""
 "Type a name to call a filter what you usually call it. Leave it empty to use "
@@ -2268,67 +2268,67 @@ msgstr ""
 "普段の呼び名で表示したい場合は名前を入力してください。空欄なら既定の名前を使"
 "います。"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:178
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:178
 msgctxt "Settings"
 msgid "Due filter name"
 msgstr "期限フィルターの名前"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:181
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:181
 msgctxt "Settings"
 msgid "Save due filter"
 msgstr "期限フィルターを保存"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:268
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:268
 msgctxt "Settings"
 msgid "Recurrence preset name"
 msgstr "繰り返し項目の名前"
 
-#: crates/flequit-ui/ui/views/settings/basic-settings.slint:271
+#: crates/client/flequit-ui/ui/views/settings/basic-settings.slint:271
 msgctxt "Settings"
 msgid "Save recurrence preset"
 msgstr "繰り返し項目を保存"
 
-#: crates/flequit-ui/ui/views/settings/reminder-settings.slint:86
+#: crates/client/flequit-ui/ui/views/settings/reminder-settings.slint:86
 msgctxt "Settings"
 msgid "Reminder preset name"
 msgstr "リマインダー候補の名前"
 
-#: crates/flequit-ui/ui/views/settings/reminder-settings.slint:89
+#: crates/client/flequit-ui/ui/views/settings/reminder-settings.slint:89
 msgctxt "Settings"
 msgid "Save reminder preset"
 msgstr "リマインダー候補を保存"
 
-#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
+#: crates/client/flequit-ui/ui/views/task-list/task-sort-bar.slint
 msgctxt "TaskView"
 msgid "Show as {0}"
 msgstr "{0}で表示"
 
-#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
+#: crates/client/flequit-ui/ui/views/task-list/task-sort-bar.slint
 msgctxt "TaskView"
 msgid "List"
 msgstr "リスト"
 
-#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
+#: crates/client/flequit-ui/ui/views/task-list/task-sort-bar.slint
 msgctxt "TaskView"
 msgid "Grid"
 msgstr "グリッド"
 
-#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
+#: crates/client/flequit-ui/ui/views/task-list/task-sort-bar.slint
 msgctxt "TaskView"
 msgid "Kanban"
 msgstr "カンバン"
 
-#: crates/flequit-ui/ui/views/task-list/task-board.slint
+#: crates/client/flequit-ui/ui/views/task-list/task-board.slint
 msgctxt "TaskBoard"
 msgid "{0} column, {1} tasks"
 msgstr "{0}の列、{1} 件"
 
-#: crates/flequit-ui/ui/views/task-list/task-board.slint
+#: crates/client/flequit-ui/ui/views/task-list/task-board.slint
 msgctxt "TaskBoard"
 msgid "Change the status of {0}"
 msgstr "{0}の状態を変更"
 
-#: crates/flequit-ui/ui/views/settings/settings-categories.slint:57
+#: crates/client/flequit-ui/ui/views/settings/settings-categories.slint:57
 msgctxt "Settings"
 msgid ""
 "Date time Timezone Format Preset Preview Custom Drag step Calendar Gantt"
@@ -2336,433 +2336,433 @@ msgstr ""
 "日時 タイムゾーン フォーマット プリセット プレビュー カスタム 刻み時間 カレン"
 "ダー ガント"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/datetime-settings.slint
 msgctxt "Settings"
 msgid "Drag step"
 msgstr "刻み時間"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/datetime-settings.slint
 msgctxt "Settings"
 msgid "{0} min"
 msgstr "{0}分"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/datetime-settings.slint
 msgctxt "Settings"
 msgid "1 hour"
 msgstr "1時間"
 
-#: crates/flequit-ui/ui/views/settings/datetime-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/datetime-settings.slint
 msgctxt "Settings"
 msgid ""
 "How far a drag on the calendar or the Gantt chart moves a start or due date."
 msgstr ""
 "カレンダーとガントチャートで、ドラッグして開始・期限を動かすときの単位です。"
 
-#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+#: crates/client/flequit-ui/ui/views/schedule/schedule-bar.slint
 msgctxt "TaskView"
 msgid "Calendar"
 msgstr "カレンダー"
 
-#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+#: crates/client/flequit-ui/ui/views/schedule/schedule-bar.slint
 msgctxt "TaskView"
 msgid "Gantt"
 msgstr "ガント"
 
-#: crates/flequit-ui/ui/views/task-list/task-sort-bar.slint
+#: crates/client/flequit-ui/ui/views/task-list/task-sort-bar.slint
 msgctxt "TaskView"
 msgid "Habits"
 msgstr "習慣"
 
-#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+#: crates/client/flequit-ui/ui/views/schedule/schedule-bar.slint
 msgctxt "TaskView"
 msgid "Month"
 msgstr "月"
 
-#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+#: crates/client/flequit-ui/ui/views/schedule/schedule-bar.slint
 msgctxt "TaskView"
 msgid "Week"
 msgstr "週"
 
-#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+#: crates/client/flequit-ui/ui/views/schedule/schedule-bar.slint
 msgctxt "TaskView"
 msgid "Day"
 msgstr "日"
 
-#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+#: crates/client/flequit-ui/ui/views/schedule/schedule-bar.slint
 msgctxt "TaskView"
 msgid "Show by {0}"
 msgstr "{0}単位で表示"
 
-#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+#: crates/client/flequit-ui/ui/views/schedule/schedule-bar.slint
 msgctxt "TaskView"
 msgid "Previous"
 msgstr "前へ"
 
-#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+#: crates/client/flequit-ui/ui/views/schedule/schedule-bar.slint
 msgctxt "TaskView"
 msgid "Today"
 msgstr "今日"
 
-#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+#: crates/client/flequit-ui/ui/views/schedule/schedule-bar.slint
 msgctxt "TaskView"
 msgid "Next"
 msgstr "次へ"
 
-#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+#: crates/client/flequit-ui/ui/views/schedule/calendar-view.slint
 msgctxt "Calendar"
 msgid "{0}, {1}"
 msgstr "{0}、{1}"
 
-#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+#: crates/client/flequit-ui/ui/views/schedule/calendar-view.slint
 msgctxt "Calendar"
 msgid "{0} ({1})"
 msgstr "{0}（{1}）"
 
-#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+#: crates/client/flequit-ui/ui/views/schedule/calendar-view.slint
 msgctxt "Calendar"
 msgid "No tasks"
 msgstr "タスクなし"
 
-#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+#: crates/client/flequit-ui/ui/views/schedule/calendar-view.slint
 msgctxt "Calendar"
 msgid "Open {0}-{1}-{2}"
 msgstr "{0}年{1}月{2}日を開く"
 
-#: crates/flequit-ui/ui/views/schedule/calendar-view.slint
+#: crates/client/flequit-ui/ui/views/schedule/calendar-view.slint
 msgctxt "Calendar"
 msgid "+{0} more"
 msgstr "+{0}件"
 
-#: crates/flequit-ui/ui/views/schedule/gantt-view.slint
+#: crates/client/flequit-ui/ui/views/schedule/gantt-view.slint
 msgctxt "Gantt"
 msgid "Expand {0}"
 msgstr "{0}を開く"
 
-#: crates/flequit-ui/ui/views/schedule/gantt-view.slint
+#: crates/client/flequit-ui/ui/views/schedule/gantt-view.slint
 msgctxt "Gantt"
 msgid "Collapse {0}"
 msgstr "{0}を折りたたむ"
 
-#: crates/flequit-ui/ui/views/schedule/gantt-view.slint
+#: crates/client/flequit-ui/ui/views/schedule/gantt-view.slint
 msgctxt "Gantt"
 msgid "{0} {1}"
 msgstr "{1}({0})"
 
-#: crates/flequit-ui/ui/views/schedule/gantt-view.slint
+#: crates/client/flequit-ui/ui/views/schedule/gantt-view.slint
 msgctxt "Gantt"
 msgid "No tasks match your search."
 msgstr "検索条件に一致するタスクはありません。"
 
-#: crates/flequit-ui/ui/views/schedule/schedule-bar.slint
+#: crates/client/flequit-ui/ui/views/schedule/schedule-bar.slint
 msgctxt "TaskView"
 msgid "Go to today"
 msgstr "今日へ移動"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "Stored on this device"
 msgstr "この端末に保存"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "Cloud storage"
 msgstr "クラウドストレージ"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "Server"
 msgstr "サーバ"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "Display name"
 msgstr "表示名"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "Default"
 msgstr "既定"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "Display name of {0}"
 msgstr "{0} の表示名"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "{0} · {1}"
 msgstr "{0}・{1}"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "Users on this device"
 msgstr "この端末のユーザー"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "Other people see these names on projects you share and tasks assigned to you. This device's own account is not shown to anyone."
 msgstr "共有したプロジェクトや割り当てられたタスクで、ほかの人にはこの名前が表示されます。この端末自体のアカウントは誰にも表示されません。"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "Adding users kept in cloud storage or on a server will be available in a future version."
 msgstr "クラウドストレージやサーバのユーザーの追加は、今後のバージョンで対応します。"
 
-#: crates/flequit-ui/ui/views/settings/settings-categories.slint
+#: crates/client/flequit-ui/ui/views/settings/settings-categories.slint
 msgctxt "Settings"
 msgid "Account Users Display name Local Cloud storage Server Email App lock"
 msgstr "アカウント ユーザー 表示名 ローカル クラウドストレージ サーバ メール アプリロック"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "Signing keys"
 msgstr "署名の鍵"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "Your changes are signed with a key kept on this device, so people you share projects with can tell they come from you."
 msgstr "変更はこの端末にある鍵で署名されます。プロジェクトを共有する相手は、その変更が本当にあなたのものか確かめられます。"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "Fingerprint: {0}"
 msgstr "指紋: {0}"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "Make signing keys"
 msgstr "署名の鍵を作る"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "This device has no secure place to keep keys, so changes made here are not signed."
 msgstr "この端末には鍵を安全に置く場所が無いため、ここでの変更には署名されません。"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "Write down your recovery key"
 msgstr "復旧鍵を書き留めてください"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "It is shown only now and is not kept on this device. You need it to approve a new device if you lose all of yours."
 msgstr "表示されるのは今だけで、この端末には残りません。すべての端末を失ったとき、新しい端末を承認するのに必要です。"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "Recovery key"
 msgstr "復旧鍵"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "I have written it down"
 msgstr "書き留めた"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Join as {0}"
 msgstr "{0} として参加"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Sync folder"
 msgstr "同期フォルダ"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Choose a folder that your cloud storage keeps in sync, such as Dropbox or OneDrive. Your other devices that use the same folder receive your projects. Changes are signed, and unverified ones are held back."
 msgstr "Dropbox や OneDrive など、クラウドストレージが同期するフォルダを選びます。同じフォルダを使う自分の他の端末にプロジェクトが届きます。変更には署名が付き、確かめられない変更は取り込みません。"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "On phones and tablets, not every cloud storage app lets other apps use its folders. If you cannot choose yours, use an app that keeps a folder on this device in sync."
 msgstr "スマートフォンやタブレットでは、ほかのアプリにフォルダを使わせないクラウドストレージのアプリもあります。使いたいフォルダを選べないときは、この端末の中のフォルダを同期するアプリを使ってください。"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Sync folders are not available on this device yet."
 msgstr "この端末ではまだ同期フォルダを使えません。"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Sync now"
 msgstr "今すぐ同期"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Stop using this folder"
 msgstr "このフォルダを使うのをやめる"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Last sync: {0} changes added, {1} held back. Some changes made during the sync will be added next time."
 msgstr "前回の同期: {0} 件を取り込み、{1} 件を保留しました。同期中の変更の一部は次回取り込みます。"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Last sync: {0} changes added, {1} held back."
 msgstr "前回の同期: {0} 件を取り込み、{1} 件を保留しました。"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Sync only when I press Sync now"
 msgstr "「今すぐ同期」を押したときだけ同期する"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Choose a sync folder"
 msgstr "同期フォルダを選ぶ"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "This folder already has data from another device. To share it, join as that user, then approve this device on the other one."
 msgstr "このフォルダには他の端末のデータがあります。共有するには、そのユーザーとして参加し、もう一方の端末でこの端末を承認してください。"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Use for my own data"
 msgstr "自分のデータに使う"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Cancel"
 msgstr "キャンセル"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Changes held back"
 msgstr "保留中の変更"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "{0} changes from other devices could not be verified and were not added. They are checked again on every sync, for example after a device is approved."
 msgstr "他の端末からの {0} 件の変更は確かめられなかったため、取り込んでいません。端末を承認した後など、同期のたびに確かめ直します。"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Discard held-back changes"
 msgstr "保留中の変更を破棄"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Code: {0}"
 msgstr "コード: {0}"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Approve {0}"
 msgstr "{0} を承認"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Reject {0}"
 msgstr "{0} を拒否"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "This device"
 msgstr "この端末"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Another device"
 msgstr "他の端末"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "{0} · revoked"
 msgstr "{0}・失効済み"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Revoke {0}"
 msgstr "{0} を失効"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Waiting for approval"
 msgstr "承認待ち"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "On one of your other devices, open Settings > Account and approve this device if it shows the same code."
 msgstr "自分の他の端末で 設定 > アカウント を開き、同じコードが表示されていればこの端末を承認してください。"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Confirmation code {0}"
 msgstr "確認コード {0}"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "If you have no other device, enter your recovery key."
 msgstr "他に端末が無いときは、復旧鍵を入力してください。"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Recovery key to approve this device"
 msgstr "この端末を承認する復旧鍵"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Approve with the recovery key"
 msgstr "復旧鍵で承認"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Waiting for your approval"
 msgstr "承認待ち"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Approve only what you logged in yourself, if it shows the same code."
 msgstr "自分でログインしたもので、同じコードが出ているときだけ承認してください。"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "Keys"
 msgstr "鍵"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Owner"
 msgstr "所有者"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Viewer"
 msgstr "閲覧者"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Commenter"
 msgstr "コメンター"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Editor"
 msgstr "編集者"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Role for {0}"
 msgstr "{0} の役割"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "{0} (you)"
 msgstr "{0}（自分）"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Make {0} the owner"
 msgstr "{0} を所有者にする"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid ""
 "You are no longer a member. The project stays on this device, but your "
@@ -2771,7 +2771,7 @@ msgstr ""
 "メンバーではなくなりました。プロジェクトはこの端末に残りますが、変更は他の人"
 "に届きません。"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid ""
 "{0} will manage the members and can delete the project. You stay as an "
@@ -2780,12 +2780,12 @@ msgstr ""
 "{0} がメンバーを管理し、プロジェクトを削除できるようになります。自分は編集者"
 "として残ります。元に戻せるのは {0} だけです。"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Hand over to {0}"
 msgstr "{0} に引き継ぐ"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid ""
 "The project stays on this device but no longer syncs. To come back, the "
@@ -2794,22 +2794,22 @@ msgstr ""
 "プロジェクトはこの端末に残りますが、同期しなくなります。戻るには、所有者にも"
 "う一度承認してもらう必要があります。"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Leave now"
 msgstr "退出する"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Leave {0}"
 msgstr "{0} から退出"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Shared on your other devices"
 msgstr "他の端末で参加しているプロジェクト"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid ""
 "These projects sync through your other device. Choose the shared folder to "
@@ -2818,843 +2818,843 @@ msgstr ""
 "これらのプロジェクトは、参加している端末を通して同期しています。共有フォルダ"
 "を選ぶと、この端末から直接同期します。"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Choose the shared folder of {0}"
 msgstr "{0} の共有フォルダを選ぶ"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Remove {0}"
 msgstr "{0} をメンバーから外す"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Waiting for the project to arrive"
 msgstr "プロジェクトの到着を待っています"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Invite code"
 msgstr "招待コード"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid ""
 "Share the folder with the people you invite in your cloud storage, and send "
 "them this code."
 msgstr "招待する人とクラウドストレージでこのフォルダを共有し、このコードを送ってください。"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Invite code for {0}"
 msgstr "{0} の招待コード"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Asking to join"
 msgstr "参加の依頼"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Approve only if the fingerprint matches the one on their screen."
 msgstr "相手の画面の指紋と一致するときだけ承認してください。"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Members"
 msgstr "メンバー"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Stop syncing {0} on this device"
 msgstr "この端末で {0} の同期をやめる"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Sharing with other people"
 msgstr "他の人との共有"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Share {0}"
 msgstr "{0} を共有する"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Join a shared project"
 msgstr "共有されたプロジェクトに参加する"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Invite code to join a project"
 msgstr "プロジェクトに参加するための招待コード"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid ""
 "Asked to join. Tell the owner this fingerprint so they can check it before "
 "approving."
 msgstr "参加を依頼しました。所有者が承認の前に確かめられるよう、この指紋を伝えてください。"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Your fingerprint {0}"
 msgstr "あなたの指紋 {0}"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Done"
 msgstr "完了"
 
-#: crates/flequit-ui/ui/views/sidebar/project-row.slint
+#: crates/client/flequit-ui/ui/views/sidebar/project-row.slint
 msgctxt "Sidebar"
 msgid "{0} (not yet synced)"
 msgstr "{0}（未送信）"
 
-#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/calendar-feed-settings.slint
 msgctxt "Settings"
 msgid "All tasks"
 msgstr "すべてのタスク"
 
-#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/calendar-feed-settings.slint
 msgctxt "Settings"
 msgid "Search: {0}"
 msgstr "検索: {0}"
 
-#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/calendar-feed-settings.slint
 msgctxt "Settings"
 msgid "Not updated: the search names something that no longer exists. Use another search for this calendar."
 msgstr "更新できません: 検索の条件に、もう無いものが含まれています。別の検索に変えてください。"
 
-#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/calendar-feed-settings.slint
 msgctxt "Settings"
 msgid "Not updated: the file could not be written. Check that the folder still exists."
 msgstr "更新できません: ファイルに書き込めませんでした。フォルダが残っているか確かめてください。"
 
-#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/calendar-feed-settings.slint
 msgctxt "Settings"
 msgid "Waiting to be written"
 msgstr "書き出しを待っています"
 
-#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/calendar-feed-settings.slint
 msgctxt "Settings"
 msgid "Up to date · events: {0}"
 msgstr "最新 · 予定 {0} 件"
 
-#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/calendar-feed-settings.slint
 msgctxt "Settings"
 msgid "Use the current search for {0}"
 msgstr "{0} を今の検索に変える"
 
-#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/calendar-feed-settings.slint
 msgctxt "Settings"
 msgid "Stop exporting {0}"
 msgstr "{0} の書き出しをやめる"
 
-#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/calendar-feed-settings.slint
 msgctxt "Settings"
 msgid "Calendar export"
 msgstr "カレンダーへの書き出し"
 
-#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/calendar-feed-settings.slint
 msgctxt "Settings"
 msgid "Writes the tasks a search finds to a calendar file (.ics) and keeps it up to date while Flequit is running. Subscribe to the file from Outlook, Thunderbird or Apple Calendar, or share it through your cloud storage."
 msgstr "検索に当たるタスクをカレンダーのファイル（.ics）に書き出し、Flequit の起動中は最新に保ちます。Outlook・Thunderbird・Apple カレンダーでこのファイルを購読するか、クラウドストレージで共有して使います。"
 
-#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/calendar-feed-settings.slint
 msgctxt "Settings"
 msgid "Anyone who can read the file sees the titles and dates of these tasks. Notes are not included."
 msgstr "ファイルを読める人には、これらのタスクの名前と日時が見えます。メモは含みません。"
 
-#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/calendar-feed-settings.slint
 msgctxt "Settings"
 msgid "The current search has a condition that cannot be read. Fix it in the search box first."
 msgstr "今の検索に読み取れない条件があります。先に検索ボックスで直してください。"
 
-#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/calendar-feed-settings.slint
 msgctxt "Settings"
 msgid "The search box is empty, so a new calendar gets all tasks. To choose tasks, search for them first."
 msgstr "検索ボックスが空なので、新しいカレンダーにはすべてのタスクが入ります。タスクを選ぶには、先に検索してください。"
 
-#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/calendar-feed-settings.slint
 msgctxt "Settings"
 msgid "A new calendar gets the tasks of the current search: {0}"
 msgstr "新しいカレンダーには、今の検索に当たるタスクが入ります: {0}"
 
-#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/calendar-feed-settings.slint
 msgctxt "Settings"
 msgid "Calendar name"
 msgstr "カレンダーの名前"
 
-#: crates/flequit-ui/ui/views/settings/calendar-feed-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/calendar-feed-settings.slint
 msgctxt "Settings"
 msgid "Choose a folder and export"
 msgstr "フォルダを選んで書き出す"
 
-#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-calendar-settings.slint
 msgctxt "Settings"
 msgid "No calendar app has fetched it yet"
 msgstr "まだどのカレンダーアプリも取りに来ていません"
 
-#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-calendar-settings.slint
 msgctxt "Settings"
 msgid "Last fetched: {0}"
 msgstr "最後に取りに来た日時: {0}"
 
-#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-calendar-settings.slint
 msgctxt "Settings"
 msgid "Not handed out: the search names something that no longer exists. Use another search for this calendar."
 msgstr "配信を止めています。検索条件が、もう無いものを指しています。別の検索をこのカレンダーに使ってください。"
 
-#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-calendar-settings.slint
 msgctxt "Settings"
 msgid "The server is still preparing it"
 msgstr "サーバが準備しています"
 
-#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-calendar-settings.slint
 msgctxt "Settings"
 msgid "Not handed out: none of your projects is on the server."
 msgstr "配信を止めています。サーバに載っているプロジェクトがありません。"
 
-#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-calendar-settings.slint
 msgctxt "Settings"
 msgid "Not handed out: the server cannot read your projects."
 msgstr "配信を止めています。サーバがプロジェクトの中身を読めません。"
 
-#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-calendar-settings.slint
 msgctxt "Settings"
 msgid "Some projects are missing: the server cannot read them."
 msgstr "サーバが中身を読めないプロジェクトの分が欠けています。"
 
-#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-calendar-settings.slint
 msgctxt "Settings"
 msgid "Not handed out. Update the app to see why."
 msgstr "配信を止めています。理由を見るにはアプリを更新してください。"
 
-#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-calendar-settings.slint
 msgctxt "Settings"
 msgid "Make a new link for {0}"
 msgstr "{0} のリンクを作り直す"
 
-#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-calendar-settings.slint
 msgctxt "Settings"
 msgid "Calendar apps using the old link stop getting this calendar."
 msgstr "前のリンクを使っているカレンダーアプリには、このカレンダーが届かなくなります。"
 
-#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-calendar-settings.slint
 msgctxt "Settings"
 msgid "Replace the link"
 msgstr "リンクを作り直す"
 
-#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-calendar-settings.slint
 msgctxt "Settings"
 msgid "Delete the link of {0}"
 msgstr "{0} のリンクを削除"
 
-#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-calendar-settings.slint
 msgctxt "Settings"
 msgid "Calendar links"
 msgstr "カレンダーのリンク"
 
-#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-calendar-settings.slint
 msgctxt "Settings"
 msgid "The sync server hands out the tasks a search finds at a secret link. Calendar apps, Google Calendar included, can subscribe to it, even while Flequit is not running."
 msgstr "検索で見つかるタスクを、同期サーバが秘密のリンクで配信します。Google カレンダーなどのカレンダーアプリで購読でき、Flequit を起動していない間も届きます。"
 
-#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-calendar-settings.slint
 msgctxt "Settings"
 msgid "Not available here: this server cannot read your tasks. Use the calendar export instead."
 msgstr "このサーバはタスクの中身を読めないため、使えません。代わりにカレンダーの書き出しを使ってください。"
 
-#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-calendar-settings.slint
 msgctxt "Settings"
 msgid "These links stop working soon: the people who run the server are changing it so that it cannot read your tasks."
 msgstr "これらのリンクはまもなく使えなくなります。サーバの運営者が、サーバがタスクの中身を読めない方式に変えています。"
 
-#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-calendar-settings.slint
 msgctxt "Settings"
 msgid "Link for {0}"
 msgstr "{0} のリンク"
 
-#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-calendar-settings.slint
 msgctxt "Settings"
 msgid "Copy the link into your calendar app now. It is not shown again."
 msgstr "今、カレンダーアプリにコピーしてください。もう一度は表示されません。"
 
-#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-calendar-settings.slint
 msgctxt "Settings"
 msgid "Calendar link"
 msgstr "カレンダーのリンク"
 
-#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-calendar-settings.slint
 msgctxt "Settings"
 msgid "I copied the link"
 msgstr "リンクをコピーした"
 
-#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-calendar-settings.slint
 msgctxt "Settings"
 msgid "Anyone who has the link can read the titles and dates of these tasks, without logging in. Notes are not included."
 msgstr "リンクを知っている人はだれでも、ログインせずにこれらのタスクのタイトルと日時を読めます。メモは含みません。"
 
-#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-calendar-settings.slint
 msgctxt "Settings"
 msgid "The search box is empty, so a new link gets all tasks on the server. To choose tasks, search for them first."
 msgstr "検索欄が空なので、新しいリンクはサーバにあるすべてのタスクを配信します。タスクを選ぶには、先に検索してください。"
 
-#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-calendar-settings.slint
 msgctxt "Settings"
 msgid "A new link gets the tasks of the current search: {0}"
 msgstr "新しいリンクは今の検索のタスクを配信します: {0}"
 
-#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-calendar-settings.slint
 msgctxt "Settings"
 msgid "There are as many links as the server allows. Delete one to make another."
 msgstr "リンクの数がサーバの上限に達しています。新しく作るには、どれかを削除してください。"
 
-#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-calendar-settings.slint
 msgctxt "Settings"
 msgid "Name of the calendar link"
 msgstr "カレンダーのリンクの名前"
 
-#: crates/flequit-ui/ui/views/settings/server-calendar-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-calendar-settings.slint
 msgctxt "Settings"
 msgid "Make a calendar link"
 msgstr "カレンダーのリンクを作る"
 
-#: crates/flequit-ui/ui/globals/i18n.slint
+#: crates/client/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
 msgid "This server address cannot be used. It has to start with https://."
 msgstr "このサーバのアドレスは使えません。https:// で始まるアドレスを入力してください。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint
+#: crates/client/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
 msgid "Could not reach the server. Flequit tries again by itself."
 msgstr "サーバに接続できませんでした。自動でもう一度試します。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint
+#: crates/client/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
 msgid "The login is no longer valid. Log in again."
 msgstr "ログインの有効期限が切れました。もう一度ログインしてください。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint
+#: crates/client/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
 msgid "This device is not approved for the server, or its key was revoked."
 msgstr "この端末はサーバで承認されていないか、鍵が失効しています。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint
+#: crates/client/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
 msgid "This account belongs to another user registered on this device."
 msgstr "このアカウントは、この端末に登録された別のユーザーのものです。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint
+#: crates/client/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
 msgid "The project owner's storage on the server is full, so the change was taken back."
 msgstr "プロジェクトの所有者がサーバに保存できる量の上限に達しているため、変更を元に戻しました。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint
+#: crates/client/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
 msgid "The project owner's storage on the server is full."
 msgstr "プロジェクトの所有者がサーバに保存できる量の上限に達しています。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint
+#: crates/client/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
 msgid "The server did not accept the request."
 msgstr "サーバが要求を受け付けませんでした。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint
+#: crates/client/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
 msgid "The timezone of this device is unknown. Choose one in the date and time settings first."
 msgstr "この端末のタイムゾーンが分かりません。先に日付と時刻の設定で選んでください。"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "Sync server"
 msgstr "同期サーバ"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "Sync servers are not available on this device yet."
 msgstr "この端末ではまだ同期サーバを使えません。"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "Server address"
 msgstr "サーバのアドレス"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "Log in to a server"
 msgstr "サーバにログイン"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "Continue in your browser. Create an account there if you have none."
 msgstr "ブラウザで続けてください。アカウントが無ければ、そこで作れます。"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "Cancel login"
 msgstr "ログインをやめる"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "Logged in as {0}"
 msgstr "{0} でログイン中"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid ""
 "This device joins the account's user once it is approved. The code is in "
 "Settings > Account."
 msgstr "承認されると、この端末はアカウントのユーザーとして参加します。確認コードは「設定 > アカウント」にあります。"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "Log in again"
 msgstr "もう一度ログイン"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "Sync with the server now"
 msgstr "サーバと今すぐ同期"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "Stop joining"
 msgstr "参加をやめる"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "Log out of the server"
 msgstr "サーバからログアウト"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "Change how you log in"
 msgstr "ログイン方法を変える"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "Last sync: {0} changes added, {1} held back, {2} records sent."
 msgstr "前回の同期: {0} 件を取り込み、{1} 件を保留し、{2} 件を送りました。"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "Projects on the server"
 msgstr "サーバに載せるプロジェクト"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid ""
 "Turning a project off deletes it from the server. Your devices keep their "
 "copies."
 msgstr "オフにすると、サーバからプロジェクトを削除します。端末にある分は残ります。"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "Keep {0} on the server"
 msgstr "{0} をサーバに載せる"
 
-#: crates/flequit-ui/ui/views/settings/settings-categories.slint
+#: crates/client/flequit-ui/ui/views/settings/settings-categories.slint
 msgctxt "Settings"
 msgid ""
 "Data sync Sync history Failed changes Retry Diagnostics Calendar export Sync "
 "server"
 msgstr "データ同期 同期履歴 失敗した変更 再試行 診断 カレンダー 書き出し 同期サーバ"
 
-#: crates/flequit-ui/ui/globals/i18n.slint
+#: crates/client/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
 msgid "This invite code cannot be used. Ask the owner for a new one."
 msgstr "この招待コードは使えません。所有者に新しいコードをもらってください。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint
+#: crates/client/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
 msgid "This invite code is for a server you are not logged in to."
 msgstr "この招待コードは、ログインしていないサーバのものです。"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "On the sync server"
 msgstr "同期サーバに載っています"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Asked to join. The project arrives once the owner approves you."
 msgstr "参加を依頼しました。所有者が承認するとプロジェクトが届きます。"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Invite people to {0}"
 msgstr "{0} に招待"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Invite code for the server"
 msgstr "サーバの招待コード"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Send this code to the people you invite. They need an account on the same server."
 msgstr "招待する人にこのコードを送ってください。相手にも同じサーバのアカウントが必要です。"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Server invite code for {0}"
 msgstr "{0} のサーバの招待コード"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Stop asking to join {0}"
 msgstr "{0} への参加の依頼を取り下げる"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Stop asking to join"
 msgstr "参加の依頼を取り下げる"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Put a project on the sync server and send people its invite code, or share it through a folder of its own, separate from your sync folder."
 msgstr "プロジェクトを同期サーバに載せて招待コードを送るか、同期フォルダとは別の専用のフォルダで共有します。"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Sharing is not available on this device yet."
 msgstr "この端末ではまだ共有を使えません。"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Share a project through a folder"
 msgstr "フォルダでプロジェクトを共有"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Ask to join"
 msgstr "参加を依頼"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "If the code is for a shared folder, you choose that folder next."
 msgstr "共有フォルダのコードのときは、続けてそのフォルダを選びます。"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "This invite is for {0}. Log in to that server first."
 msgstr "この招待は {0} のものです。先にそのサーバへログインしてください。"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "The members stop receiving {0} through the server. They keep their copies."
 msgstr "メンバーにはサーバから {0} が届かなくなります。メンバーの手元にある分は残ります。"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "Delete {0} from the server"
 msgstr "{0} をサーバから削除"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "Sync your devices through a Flequit server. Depending on the server, the people who run it can read what is on it. You see which before you finish logging in."
 msgstr "Flequit のサーバを通して端末どうしを同期します。運営者が載せた内容を読めるかどうかはサーバによって違い、ログインを終える前に表示します。"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "The people who run this server cannot read what is on it. If you lose all your devices, only the recovery key brings it back."
 msgstr "このサーバの運営者は、載せた内容を読めません。端末をすべて失ったとき、取り戻せるのは復旧鍵だけです。"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "The people who run this server can read what is on it."
 msgstr "このサーバの運営者は、載せた内容を読めます。"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "Some projects cannot be opened yet. They appear once one of your devices, or the owner's, has synced."
 msgstr "まだ開けないプロジェクトがあります。自分のほかの端末か、所有者の端末が同期すると表示されます。"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "The recovery key cannot bring back what is on this server yet. Enter it once to change that."
 msgstr "このサーバの内容は、まだ復旧鍵では取り戻せません。復旧鍵を 1 度入力すると、取り戻せるようになります。"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "Recovery key for the server"
 msgstr "サーバ用に入力する復旧鍵"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "Use the recovery key for the server"
 msgstr "復旧鍵で取り戻せるようにする"
 
-#: crates/flequit-ui/ui/globals/i18n.slint
+#: crates/client/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
 msgid "The server changed who can read what is on it. Sync with it once, answer what it asks, and try again."
 msgstr "サーバの中身を読める人の範囲が変わりました。1 度同期し、表示される確認に答えてから、もう一度行ってください。"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "The people who run this server are changing it so that they can no longer read what is on it. Your devices do their part when they sync."
 msgstr "このサーバの運営者は、載せた内容を自分たちが読めない方式に変えています。必要な作業は、端末が同期のときに行います。"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "The people who run this server want to be able to read what is on it. Your own projects stay hidden from them until you allow it. In projects shared with you, the owner decides for everything in them. You can leave those projects."
 msgstr "このサーバの運営者は、載せた内容を自分たちが読める方式に変えようとしています。あなたのプロジェクトは、許可するまで読まれません。共有されているプロジェクトでは、所有者が全体について決めます。同意できないプロジェクトからは退出できます。"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "Let them read it"
 msgstr "読めるようにする"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "They can then read everything your projects have on the server, including what you and the members wrote before. This cannot be taken back."
 msgstr "あなたのプロジェクトのうちサーバにあるものを、自分やメンバーがこれまでに書いた分も含めて、すべて読めるようになります。この許可は取り消せません。"
 
-#: crates/flequit-ui/ui/views/settings/server-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-sync-settings.slint
 msgctxt "Settings"
 msgid "Allow reading"
 msgstr "読むことを許可"
 
-#: crates/flequit-ui/ui/components/offline-notice.slint
+#: crates/client/flequit-ui/ui/components/offline-notice.slint
 msgctxt "Connection"
 msgid "No connection to the server. Some of your changes have not reached it yet: keep this page open."
 msgstr "サーバにつながりません。まだ届いていない変更があるので、このページを開いたままにしてください。"
 
-#: crates/flequit-ui/ui/components/offline-notice.slint
+#: crates/client/flequit-ui/ui/components/offline-notice.slint
 msgctxt "Connection"
 msgid "No connection to the server. You can look at everything, but not change it."
 msgstr "サーバにつながりません。見ることはできますが、変更はできません。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint
+#: crates/client/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
 msgid "There is no connection to the server, so nothing was changed. Try again once it is back."
 msgstr "サーバにつながらないため、変更していません。つながってからもう一度お試しください。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint
+#: crates/client/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
 msgid "The server did not accept a change, so it was taken back."
 msgstr "サーバが変更を受け付けなかったため、元に戻しました。"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "Your profile"
 msgstr "プロフィール"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "Other people see this name on projects you share and tasks assigned to you."
 msgstr "共有したプロジェクトと、あなたが担当のタスクで、この名前がほかの人に見えます。"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Send people the invite code of a project, or join with a code you were given. Handing a project over is done in the app."
 msgstr "招待コードを送って人を招くか、受け取ったコードで参加します。所有者の交代は、アプリで行います。"
 
-#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-storage-settings.slint
 msgctxt "Settings"
 msgid "Your data is on this server. This browser keeps none of it once you close the page."
 msgstr "データはこのサーバにあります。ページを閉じると、ブラウザには何も残りません。"
 
-#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-storage-settings.slint
 msgctxt "Settings"
 msgid "No connection"
 msgstr "つながっていません"
 
-#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-storage-settings.slint
 msgctxt "Settings"
 msgid "Sending your changes…"
 msgstr "変更を送っています…"
 
-#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-storage-settings.slint
 msgctxt "Settings"
 msgid "Everything has reached the server."
 msgstr "すべてサーバに届いています。"
 
-#: crates/flequit-ui/ui/views/settings/settings-categories.slint
+#: crates/client/flequit-ui/ui/views/settings/settings-categories.slint
 msgctxt "Settings"
 msgid "Display and input settings last until you close this page."
 msgstr "表示と入力の設定は、このページを閉じるまで有効です。"
 
-#: crates/flequit-ui/ui/components/offline-notice.slint
+#: crates/client/flequit-ui/ui/components/offline-notice.slint
 msgctxt "Connection"
 msgid "Connect now"
 msgstr "今すぐつなぐ"
 
-#: crates/flequit-ui/ui/views/settings/folder-sync-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/folder-sync-settings.slint
 msgctxt "Settings"
 msgid "A browser. The server signs the changes you make in it for you."
 msgstr "ブラウザです。そこでの変更には、サーバがあなたの代わりに署名します。"
 
-#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-storage-settings.slint
 msgctxt "Settings"
 msgid "Sign out"
 msgstr "サインアウト"
 
-#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/web-access-settings.slint
 msgctxt "Settings"
 msgid "This browser"
 msgstr "このブラウザ"
 
-#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/web-access-settings.slint
 msgctxt "Settings"
 msgid "Browser · last used {0}"
 msgstr "ブラウザ · 最後に使った日時 {0}"
 
-#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/web-access-settings.slint
 msgctxt "Settings"
 msgid "App · last used {0}"
 msgstr "アプリ · 最後に使った日時 {0}"
 
-#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/web-access-settings.slint
 msgctxt "Settings"
 msgid "Sign out {0}"
 msgstr "{0} をサインアウト"
 
-#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/web-access-settings.slint
 msgctxt "Settings"
 msgid "Use on the web"
 msgstr "Web で使う"
 
-#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/web-access-settings.slint
 msgctxt "Settings"
 msgid "Open your projects in a browser, without the app. The server then signs the changes you make there for you, so its operator could make changes in your name."
 msgstr "アプリの無い端末でも、ブラウザでプロジェクトを開けます。ブラウザでの変更にはサーバがあなたの代わりに署名するので、運営者はあなたの名前で変更することもできるようになります。"
 
-#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/web-access-settings.slint
 msgctxt "Settings"
 msgid "Allow use on the web"
 msgstr "Web で使えるようにする"
 
-#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/web-access-settings.slint
 msgctxt "Settings"
 msgid "Open {0} in a browser and log in. You approve each new browser once, in Settings > Account."
 msgstr "ブラウザで {0} を開いてログインしてください。新しいブラウザは、最初に 1 度「設定 > アカウント」で承認します。"
 
-#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/web-access-settings.slint
 msgctxt "Settings"
 msgid "Stop use on the web"
 msgstr "Web で使うのをやめる"
 
-#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/web-access-settings.slint
 msgctxt "Settings"
 msgid "All your browsers are signed out. What you changed in them stays."
 msgstr "すべてのブラウザがサインアウトされます。ブラウザで変更した内容は残ります。"
 
-#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/web-access-settings.slint
 msgctxt "Settings"
 msgid "Stop and sign out the browsers"
 msgstr "やめてブラウザをサインアウトする"
 
-#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/web-access-settings.slint
 msgctxt "Settings"
 msgid "Logged in to the server"
 msgstr "サーバにログイン中"
 
-#: crates/flequit-ui/ui/views/settings/web-access-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/web-access-settings.slint
 msgctxt "Settings"
 msgid "If you do not know one of these, sign it out and change how you log in."
 msgstr "心当たりの無いものがあれば、サインアウトさせて、ログイン方法を変えてください。"
 
-#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-storage-settings.slint
 msgctxt "Settings"
 msgid "Your recovery key"
 msgstr "復旧鍵"
 
-#: crates/flequit-ui/ui/views/settings/server-storage-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/server-storage-settings.slint
 msgctxt "Settings"
 msgid "You use Flequit only in browsers so far. Check that you still have the recovery key you wrote down when you started: adding the app takes it, and it cannot be shown again."
 msgstr "まだブラウザだけで使っています。始めたときに書き留めた復旧鍵が、手元にあるか確かめてください。アプリを足すのに要り、もう一度表示することはできません。"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "The project is no longer shown here. To come back, the owner has to approve you again."
 msgstr "プロジェクトはここに表示されなくなります。戻るには、所有者にもう一度承認してもらう必要があります。"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Copied"
 msgstr "コピーしました"
 
-#: crates/flequit-ui/ui/views/settings/project-sharing-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/project-sharing-settings.slint
 msgctxt "Settings"
 msgid "Copy the code"
 msgstr "コードをコピー"
 
-#: crates/flequit-ui/ui/globals/i18n.slint
+#: crates/client/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
 msgid "The browser did not allow copying."
 msgstr "ブラウザがコピーを許可しませんでした。"
 
-#: crates/flequit-ui/ui/components/error-banner.slint
+#: crates/client/flequit-ui/ui/components/error-banner.slint
 msgctxt "ErrorBanner"
 msgid "Dismiss the error"
 msgstr "エラーを閉じる"
 
-#: crates/flequit-ui/ui/globals/i18n.slint
+#: crates/client/flequit-ui/ui/globals/i18n.slint
 msgctxt "AppLock"
 msgid "Unlock Flequit"
 msgstr "Flequit のロックを解除"
 
-#: crates/flequit-ui/ui/globals/i18n.slint
+#: crates/client/flequit-ui/ui/globals/i18n.slint
 msgctxt "AppLock"
 msgid "Change the app lock"
 msgstr "アプリロックの設定を変更"
 
-#: crates/flequit-ui/ui/globals/i18n.slint
+#: crates/client/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
 msgid "Set up a PIN or password on this device first."
 msgstr "先に、この端末に PIN かパスワードを設定してください。"
 
-#: crates/flequit-ui/ui/globals/i18n.slint
+#: crates/client/flequit-ui/ui/globals/i18n.slint
 msgctxt "Error"
 msgid "Your device could not ask who you are. The app lock was not changed."
 msgstr "端末の本人確認を開けませんでした。アプリロックの設定は変えていません。"
 
-#: crates/flequit-ui/ui/views/lock/lock-screen.slint
+#: crates/client/flequit-ui/ui/views/lock/lock-screen.slint
 msgctxt "AppLock"
 msgid "Your device could not ask who you are. Try again."
 msgstr "端末の本人確認を開けませんでした。もう一度お試しください。"
 
-#: crates/flequit-ui/ui/views/lock/lock-screen.slint
+#: crates/client/flequit-ui/ui/views/lock/lock-screen.slint
 msgctxt "AppLock"
 msgid "Flequit is locked"
 msgstr "Flequit はロックされています"
 
-#: crates/flequit-ui/ui/views/lock/lock-screen.slint
+#: crates/client/flequit-ui/ui/views/lock/lock-screen.slint
 msgctxt "AppLock"
 msgid "Unlock"
 msgstr "ロックを解除"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "App lock"
 msgstr "アプリロック"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "On. Flequit asks for your fingerprint, face or device PIN when it starts and when you come back after 5 minutes."
 msgstr "オン。起動したときと、5 分以上離れて戻ったときに、指紋・顔・端末の PIN などでの本人確認を求めます。"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "Off. When it is on, Flequit asks for your fingerprint, face or device PIN when it starts and when you come back after 5 minutes."
 msgstr "オフ。オンにすると、起動したときと、5 分以上離れて戻ったときに、指紋・顔・端末の PIN などでの本人確認を求めます。"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "It hides the screen only. The data on this device is not encrypted, and notifications still show task names."
 msgstr "隠すのは画面だけです。端末のデータは暗号化されず、通知にはタスク名が表示されます。"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "Turn off app lock"
 msgstr "ロックをオフにする"
 
-#: crates/flequit-ui/ui/views/settings/account-settings.slint
+#: crates/client/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
 msgid "Turn on app lock"
 msgstr "ロックをオンにする"

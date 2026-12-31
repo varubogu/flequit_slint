@@ -2,9 +2,9 @@
 
 設定画面で日時フォーマットをカスタマイズする UI の仕様。
 
-> 実装の正本: `crates/flequit-settings/src/models/datetime_format.rs` (ドメイン型)。
-> UI 側の実装: `crates/flequit-ui/src/viewmodels/settings/datetime_format.rs` と
-> `crates/flequit-ui/ui/views/settings/datetime-settings.slint`。
+> 実装の正本: `crates/client/flequit-settings/src/models/datetime_format.rs` (ドメイン型)。
+> UI 側の実装: `crates/client/flequit-ui/src/viewmodels/settings/datetime_format.rs` と
+> `crates/client/flequit-ui/ui/views/settings/datetime-settings.slint`。
 
 ## 適用先
 

@@ -37,7 +37,7 @@ Node.js / Bun への依存はない。
 
 | 用途 | コマンド |
 | --- | --- |
-| 単一 `.slint` のライブプレビュー | `slint-viewer crates/flequit-ui/ui/views/task-list/task-list.slint` |
+| 単一 `.slint` のライブプレビュー | `slint-viewer crates/client/flequit-ui/ui/views/task-list/task-list.slint` |
 | `slint-viewer` の導入 | `cargo install slint-viewer` |
 
 ## 国際化 (i18n)
@@ -338,7 +338,7 @@ macOS + Xcode が必要。Xcode の pre-build スクリプトが `cargo build` �
 
 ## Web ビルド
 
-`crates/flequit-web` はアプリの画面をブラウザで動かし、データは同期サーバに置く。
+`crates/client/flequit-web` はアプリの画面をブラウザで動かし、データは同期サーバに置く。
 詳細は `web/README.md`。
 
 | 用途 | コマンド |

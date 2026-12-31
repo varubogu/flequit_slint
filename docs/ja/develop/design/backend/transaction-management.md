@@ -45,8 +45,8 @@ ViewModel → Facade ──┐
 4. 同じトランザクションで SQLite の関連 (tag_bookmark, task_tag) とタグ本体を削除する
 5. 全成功 → `commit`（コミット後にワーカーへ通知）／ 失敗 → `rollback`（キューの行も消える）
 
-実装参照: `crates/flequit-core/src/facades/tag_facades.rs` の `delete_tag`、
-`crates/flequit-infrastructure/src/infrastructure_repositories/transaction/tag.rs`
+実装参照: `crates/client/flequit-core/src/facades/tag_facades.rs` の `delete_tag`、
+`crates/infrastructure/flequit-infrastructure/src/infrastructure_repositories/transaction/tag.rs`
 
 ### 統合リポジトリの書き込み
 
@@ -91,7 +91,7 @@ Automerge へは直接書き込まない（[`../data/automerge-sync-queue.md`](.
 
 ### `AppContext`
 
-`crates/flequit-app/src/lib.rs`
+`crates/client/flequit-app/src/lib.rs`
 
 - `repositories: Arc<InfrastructureRepositories>` と
   `transaction_manager: Arc<dyn TransactionManager<Transaction = DatabaseTransaction>>` を保持
@@ -182,11 +182,11 @@ Automerge 側のロールバック（以前のスナップショット復元）�
 
 実装ファイル参照:
 
-- TransactionManager: `crates/flequit-model/src/traits/transaction.rs`
-- SQLite 実装: `crates/flequit-infrastructure-sqlite/src/infrastructure/database_manager.rs`
-- パイロット (タグ削除): `crates/flequit-core/src/facades/tag_facades.rs`
-- カスケード削除 (タスク): `crates/flequit-core/src/facades/task_facades.rs`
-- カスケード削除 (プロジェクト): `crates/flequit-core/src/facades/project_facades.rs`
+- TransactionManager: `crates/shared/flequit-model/src/traits/transaction.rs`
+- SQLite 実装: `crates/infrastructure/flequit-infrastructure-sqlite/src/infrastructure/database_manager.rs`
+- パイロット (タグ削除): `crates/client/flequit-core/src/facades/tag_facades.rs`
+- カスケード削除 (タスク): `crates/client/flequit-core/src/facades/task_facades.rs`
+- カスケード削除 (プロジェクト): `crates/client/flequit-core/src/facades/project_facades.rs`
 
 ## 11. 新エンティティへの実装ガイドライン
 

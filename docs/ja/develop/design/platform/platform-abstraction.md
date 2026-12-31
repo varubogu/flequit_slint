@@ -4,7 +4,7 @@ Flequit は Windows / macOS / Linux / Android / iOS を単一コードベース�
 OS ごとに可否と実装が異なる機能は **`flequit-platform` クレート** に隔離し、
 他のクレートからは条件コンパイルを排除する。
 
-> 実装の正本は `crates/flequit-platform/` を参照。
+> 実装の正本は `crates/client/flequit-platform/` を参照。
 
 ## 設計原則
 
@@ -22,7 +22,7 @@ OS ごとに可否と実装が異なる機能は **`flequit-platform` クレー�
 ## モジュール構成
 
 ```text
-crates/flequit-platform/src/
+crates/client/flequit-platform/src/
 ├── lib.rs
 ├── capability.rs        # Capability の定義と問い合わせ
 ├── paths.rs             # ディレクトリ解決

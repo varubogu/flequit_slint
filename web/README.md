@@ -8,7 +8,7 @@ The JavaScript here logs in (`login.js`), waits for the approval of the browser
 or starts without the app (`recovery.js` has what takes the recovery key), and
 shows what there is to say before and over the canvas (`messages.js`, English
 and Japanese).
-Everything else is `crates/flequit-web`.
+Everything else is `crates/client/flequit-web`.
 
 ## Prerequisites
 

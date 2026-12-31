@@ -22,7 +22,7 @@ GitHub Actions が push (main) と PR で実行する。ワークフローの実
 
 - **単体テスト**: ドメインロジック、Repository、ViewModel、Adapter、ユーティリティ
 - **結合テスト**: Facade → Repository、Automerge と SQLite の整合性、
-  UI 操作がハンドラへ届くこと（`crates/flequit-ui/tests/interaction.rs`）
+  UI 操作がハンドラへ届くこと（`crates/client/flequit-ui/tests/interaction.rs`）
 - **システムテスト**: 実利用シナリオ（プロジェクト作成 → タスク追加 → 完了 → 削除）
 - **将来**: 同期サーバ実装後にマルチアカウント同期・競合解決のシナリオを追加する
 
@@ -35,7 +35,7 @@ GitHub Actions が push (main) と PR で実行する。ワークフローの実
 
 **カバレッジの数値目標は設けない**。計測基盤（`cargo-llvm-cov` 等）を
 導入しておらず、CI ゲートにもできないため、達成状況を誰も確認できない。
-代わりに「新しい対話要素を追加したら `crates/flequit-ui/tests/interaction.rs` に
+代わりに「新しい対話要素を追加したら `crates/client/flequit-ui/tests/interaction.rs` に
 ケースを追加する」のような、**レビューで確認できる具体的なルール** で担保する
 （[`../rules/testing.md`](../rules/testing.md) 参照）。
 

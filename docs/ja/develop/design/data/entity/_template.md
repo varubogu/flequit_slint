@@ -24,7 +24,7 @@
 
 ### インデックス対象カラム
 
-`column_a`, `column_b` (SQL 文は実装側 `crates/flequit-infrastructure-sqlite/...` のマイグレーションを正本とする)
+`column_a`, `column_b` (SQL 文は実装側 `crates/infrastructure/flequit-infrastructure-sqlite/...` のマイグレーションを正本とする)
 
 ### 関連
 
@@ -48,4 +48,4 @@
 ## SQL/コード例の方針
 
 - **記載しない**。SQL DDL、Sea-ORM コード、Slint の `struct` 定義、Rust サービスコードはこのドキュメント群に置かない。
-- 実装は `crates/flequit-infrastructure-sqlite/` 等の正本を参照する。
+- 実装は `crates/infrastructure/flequit-infrastructure-sqlite/` 等の正本を参照する。

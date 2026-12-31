@@ -25,7 +25,7 @@ Slint 版は Rust 単一言語のため、言語横断の変換規約は不要�
 - 1 ファイル 1 機能
 - ファイル名から機能が推測できる命名
 - **View と ViewModel の分離**: `.slint` は表示のみ。
-  状態遷移・副作用・ドメイン呼び出しは `crates/flequit-ui/src/viewmodels/` で実装する
+  状態遷移・副作用・ドメイン呼び出しは `crates/client/flequit-ui/src/viewmodels/` で実装する
 
 ### ファイルサイズ
 

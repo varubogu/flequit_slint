@@ -1,14 +1,14 @@
 ---
 description: Backend-specific rules
 globs:
-  - "crates/flequit-core/**/*.rs"
-  - "crates/flequit-repository/**/*.rs"
-  - "crates/flequit-model/**/*.rs"
-  - "crates/flequit-types/**/*.rs"
-  - "crates/flequit-infrastructure/**/*.rs"
-  - "crates/flequit-infrastructure-sqlite/**/*.rs"
-  - "crates/flequit-infrastructure-automerge/**/*.rs"
-  - "crates/flequit-settings/**/*.rs"
+  - "crates/client/flequit-core/**/*.rs"
+  - "crates/client/flequit-repository/**/*.rs"
+  - "crates/shared/flequit-model/**/*.rs"
+  - "crates/shared/flequit-types/**/*.rs"
+  - "crates/infrastructure/flequit-infrastructure/**/*.rs"
+  - "crates/infrastructure/flequit-infrastructure-sqlite/**/*.rs"
+  - "crates/infrastructure/flequit-infrastructure-automerge/**/*.rs"
+  - "crates/client/flequit-settings/**/*.rs"
   - "**/Cargo.toml"
 alwaysApply: true
 ---

@@ -3,9 +3,9 @@
 タスク詳細からタスクとサブタスク間をナビゲートする機能の設計。
 サブタスクは「親を持つタスク」で、深さに制限は無い（[メイン画面](./page/main/main.md) の「データ構造について」）。
 
-> 実装の正本は `crates/flequit-ui/src/viewmodels/task_list_ui.rs`、
-> `crates/flequit-ui/src/viewmodels/app.rs`（`open_task`）と
-> `crates/flequit-ui/ui/views/task-list/` を参照。
+> 実装の正本は `crates/client/flequit-ui/src/viewmodels/task_list_ui.rs`、
+> `crates/client/flequit-ui/src/viewmodels/app.rs`（`open_task`）と
+> `crates/client/flequit-ui/ui/views/task-list/` を参照。
 
 ## 要件
 

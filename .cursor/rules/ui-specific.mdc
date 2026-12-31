@@ -1,8 +1,8 @@
 ---
 description: UI-specific rules (Slint / ViewModel)
 globs:
-  - "crates/flequit-ui/**/*.slint"
-  - "crates/flequit-ui/**/*.rs"
+  - "crates/client/flequit-ui/**/*.slint"
+  - "crates/client/flequit-ui/**/*.rs"
 alwaysApply: true
 ---
 

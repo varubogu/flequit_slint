@@ -35,7 +35,7 @@ Use this skill for compile errors, runtime failures, failed tests, and UI issues
 | Callback never fires | Callback declared in `.slint` but not registered in Rust |
 | Layout wrong at some size | Breakpoint condition, or hardcoded pixel value |
 
-Isolate a single file with `slint-viewer crates/flequit-ui/ui/<path>.slint`
+Isolate a single file with `slint-viewer crates/client/flequit-ui/ui/<path>.slint`
 to separate layout problems from data problems.
 
 ## Thread-boundary bugs

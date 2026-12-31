@@ -5,8 +5,8 @@
 クエリを書き換える手段として働く。
 
 - 画面全体の構成: [メイン画面](./main.md)
-- 実装: `crates/flequit-query/src/search/`（構文・評価）、
-  `crates/flequit-ui/src/viewmodels/search/`（候補と入力欄の操作）、`crates/flequit-ui/src/viewmodels/app.rs`
+- 実装: `crates/shared/flequit-query/src/search/`（構文・評価）、
+  `crates/client/flequit-ui/src/viewmodels/search/`（候補と入力欄の操作）、`crates/client/flequit-ui/src/viewmodels/app.rs`
 
 ## 1. 基本方針
 
@@ -488,8 +488,8 @@ term     = "@" , keyword | "#" , tag | text ;
 
 ### 8.1 モジュール
 
-検索のルールは `crates/flequit-query/src/search/`（同期サーバと共通）、候補の表示と入力欄の操作は
-`crates/flequit-ui/src/viewmodels/search/` に置く。いずれもウィンドウなしでテストできる純粋な処理とする。
+検索のルールは `crates/shared/flequit-query/src/search/`（同期サーバと共通）、候補の表示と入力欄の操作は
+`crates/client/flequit-ui/src/viewmodels/search/` に置く。いずれもウィンドウなしでテストできる純粋な処理とする。
 
 | モジュール | 役割 |
 | --- | --- |
@@ -505,7 +505,7 @@ term     = "@" , keyword | "#" , tag | text ;
 | `suggestion` | 入力候補と曖昧さ解消の候補 |
 | `session` | 上記をまとめた検索ボックスの状態。ViewModel はこれだけを使う |
 
-Slint との橋渡しは `crates/flequit-ui/src/viewmodels/app/query.rs` が担う
+Slint との橋渡しは `crates/client/flequit-ui/src/viewmodels/app/query.rs` が担う
 （検索ボックスの公開、サイドバーのハイライトと件数、タスク一覧の再構築、追加先ピッカー、保存）。
 
 ### 8.2 入力欄と対応表の同期

@@ -11,7 +11,7 @@ pub struct TestPathGenerator;
 impl TestPathGenerator {
     pub fn generate_test_base_dir() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../..")
+            .join("../../..")
             .join(".tmp/tests/cargo")
     }
 
@@ -53,16 +53,15 @@ impl TestPathGenerator {
     }
 
     /// ファイルパスからクレート名を抽出
-    /// 例: "src-tauri/crates/flequit-settings/tests/integration_tests.rs" -> "flequit-settings"
+    /// 例: "crates/client/flequit-settings/tests/integration_tests.rs" -> "flequit-settings"
     fn extract_crate_name(file_path: &str) -> String {
         let path = std::path::Path::new(file_path);
 
-        // "crates/" を含むパスからクレート名を抽出
-        if let Some(crates_pos) = file_path.find("crates/") {
-            let after_crates = &file_path[crates_pos + 7..]; // "crates/".len() = 7
-            if let Some(next_slash_pos) = after_crates.find('/') {
-                return after_crates[..next_slash_pos].to_string();
-            }
+        // "crates/<フォルダ>/<クレート名>/" からクレート名を抽出
+        if let Some((_, after_crates)) = file_path.split_once("crates/")
+            && let [_, crate_name, _, ..] = after_crates.split('/').collect::<Vec<_>>()[..]
+        {
+            return crate_name.to_string();
         }
 
         // フォールバック: パスの親ディレクトリ名から推測
@@ -74,7 +73,7 @@ impl TestPathGenerator {
     }
 
     /// ファイルパスからテストファイルの相対パスを抽出
-    /// 例: "src-tauri/crates/flequit-settings/tests/integration_tests.rs" -> "tests/integration_tests"
+    /// 例: "crates/client/flequit-settings/tests/integration_tests.rs" -> "tests/integration_tests"
     fn extract_test_relative_path(file_path: &str) -> PathBuf {
         let path = std::path::Path::new(file_path);
 
