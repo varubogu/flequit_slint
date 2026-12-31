@@ -7,12 +7,13 @@
 //! 設計: `docs/ja/develop/design/data/folder-sync.md`
 
 mod local_copy;
+mod port;
 mod quarantine;
 mod rebuild;
 mod rebuild_mark;
 mod requests;
 
-use flequit_infrastructure_automerge::infrastructure::signing::SigningState;
+use flequit_infrastructure_automerge::signing::SigningState;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -24,7 +25,7 @@ use flequit_automerge::signatures::{
     KeyEntry, KeyId, KeyList, QuarantineReason, QuarantinedChange, SignatureLog, document_rules,
     signatures_dir,
 };
-use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentManager;
+use flequit_infrastructure_automerge::document_manager::DocumentManager;
 use flequit_model::models::users::user::User;
 use flequit_model::types::id_types::{DeviceId, ProjectId, UserId};
 use flequit_repository::RepositoryError;
@@ -36,6 +37,7 @@ pub use rebuild::Rebuild;
 pub use requests::{DeviceRequest, MemberRequestFile};
 
 pub(crate) use local_copy::{LocalCopy, SentFiles};
+pub(crate) use port::{Incoming, not_configured, project_owner};
 pub(crate) use quarantine::Quarantine;
 pub(crate) use rebuild::Rebuilder;
 pub(crate) use rebuild_mark::RebuildMark;

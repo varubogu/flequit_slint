@@ -24,7 +24,7 @@ use flequit_model::types::id_types::{
     AccountId, ProjectId, RecurrenceRuleId, TagId, TaskId, TaskListId, UserId,
 };
 
-pub use flequit_infrastructure_automerge::infrastructure::task_projects::legacy_subtasks::LegacySubTask;
+pub use flequit_infrastructure_automerge::repositories::task_projects::legacy_subtasks::LegacySubTask;
 
 /// Automerge へ反映する 1 件の変更
 ///

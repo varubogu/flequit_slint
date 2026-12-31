@@ -42,7 +42,7 @@ IPC が存在しないため、Tauri 版にあった Commands 層とシリアラ
 
 以前は全員のプロフィールと個人設定を `user.automerge` 1 つに入れていた。共有するものとしないものを
 文書の単位で分けるため②ごとの 2 つに分け、起動時に移し替えて `user.automerge` は `.deleted/` へ移す
-（`crates/infrastructure/flequit-infrastructure-automerge/src/infrastructure/users/legacy.rs`）。
+（`crates/infrastructure/flequit-infrastructure-automerge/src/repositories/users/legacy.rs`）。
 
 ### 設計根拠
 
@@ -135,7 +135,7 @@ Repository（統合リポジトリ）
 4. **マッピング構築**: 双方向マップをメモリ内に構築
 5. **実行時アクセス**: 全ファイル操作でインメモリマッピングを使用
 
-実装参照: `crates/infrastructure/flequit-infrastructure-automerge/src/infrastructure/file_storage.rs`
+実装参照: `crates/infrastructure/flequit-infrastructure-automerge/src/file_storage.rs`
 
 ### ファイルポータビリティの利点
 

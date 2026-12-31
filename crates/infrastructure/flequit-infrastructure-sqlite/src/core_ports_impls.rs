@@ -4,7 +4,7 @@ use flequit_model::models::user_preferences::tag_bookmark::TagBookmark;
 use flequit_model::types::id_types::{ProjectId, TagBookmarkId, TagId, UserId};
 use flequit_repository::RepositoryError;
 
-use crate::infrastructure::user_preferences::tag_bookmark::TagBookmarkLocalSqliteRepository;
+use crate::repositories::user_preferences::tag_bookmark::TagBookmarkLocalSqliteRepository;
 
 #[async_trait]
 impl TagBookmarkRepositoryPort for TagBookmarkLocalSqliteRepository {

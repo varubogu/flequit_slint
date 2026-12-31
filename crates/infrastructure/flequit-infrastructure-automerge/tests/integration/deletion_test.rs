@@ -4,7 +4,7 @@
 //! get_active_*/get_deleted_*, restore_project, restore_all_* の動作を検証する
 
 use chrono::Utc;
-use flequit_infrastructure_automerge::infrastructure::task_projects::project::ProjectLocalAutomergeRepository;
+use flequit_infrastructure_automerge::repositories::task_projects::project::ProjectLocalAutomergeRepository;
 use flequit_model::models::task_projects::project::Project;
 use flequit_model::models::task_projects::tag::Tag;
 use flequit_model::models::task_projects::task::Task;

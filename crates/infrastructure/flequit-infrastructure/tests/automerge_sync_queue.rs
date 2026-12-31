@@ -17,9 +17,9 @@ use flequit_core::ports::infrastructure_repositories::{
 use flequit_infrastructure::automerge_sync::worker::backoff_after;
 use flequit_infrastructure::automerge_sync::{AutomergeChange, ProjectChange, TrashChange};
 use flequit_infrastructure::{InfrastructureRepositories, UnifiedConfig};
-use flequit_infrastructure_automerge::infrastructure::document::Document;
-use flequit_infrastructure_sqlite::infrastructure::automerge_sync_queue::NewSyncQueueEntry;
+use flequit_infrastructure_automerge::document::Document;
 use flequit_infrastructure_sqlite::models::automerge_sync_queue::SyncQueueStatus;
+use flequit_infrastructure_sqlite::repositories::automerge_sync_queue::NewSyncQueueEntry;
 use flequit_model::models::task_projects::{
     project::Project,
     recurrence_rule::RecurrenceRule,

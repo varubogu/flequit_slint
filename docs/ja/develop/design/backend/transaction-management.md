@@ -76,14 +76,14 @@ Automerge へは直接書き込まない（[`../data/automerge-sync-queue.md`](.
 
 ### `TransactionManager` トレイト
 
-`flequit-model/src/traits/transaction.rs`
+`flequit-repository/src/transaction.rs`
 
 - 関連型: `type Transaction: Send + Sync`
 - メソッド: `async fn begin() -> Result<Self::Transaction, RepositoryError>`, `async fn commit(txn: Self::Transaction) -> Result<...>`, `async fn rollback(txn: Self::Transaction) -> Result<...>`
 
 ### SQLite 実装
 
-`flequit-infrastructure-sqlite/src/infrastructure/database_manager.rs`
+`flequit-infrastructure-sqlite/src/database_manager.rs`
 
 - `DatabaseManager` が `TransactionManager` を実装
 - `Transaction = sea_orm::DatabaseTransaction`
@@ -182,8 +182,8 @@ Automerge 側のロールバック（以前のスナップショット復元）�
 
 実装ファイル参照:
 
-- TransactionManager: `crates/shared/flequit-model/src/traits/transaction.rs`
-- SQLite 実装: `crates/infrastructure/flequit-infrastructure-sqlite/src/infrastructure/database_manager.rs`
+- TransactionManager: `crates/client/flequit-repository/src/transaction.rs`
+- SQLite 実装: `crates/infrastructure/flequit-infrastructure-sqlite/src/database_manager.rs`
 - パイロット (タグ削除): `crates/client/flequit-core/src/facades/tag_facades.rs`
 - カスケード削除 (タスク): `crates/client/flequit-core/src/facades/task_facades.rs`
 - カスケード削除 (プロジェクト): `crates/client/flequit-core/src/facades/project_facades.rs`

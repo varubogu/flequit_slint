@@ -5,8 +5,8 @@ use chrono::{DateTime, Utc};
 use tracing::info;
 
 // RecurrenceRuleリポジトリ実装をインポート
-use flequit_infrastructure_automerge::infrastructure::task_projects::recurrence_rule::RecurrenceRuleLocalAutomergeRepository;
-use flequit_infrastructure_sqlite::infrastructure::task_projects::recurrence_rule::RecurrenceRuleLocalSqliteRepository;
+use flequit_infrastructure_automerge::repositories::task_projects::recurrence_rule::RecurrenceRuleLocalAutomergeRepository;
+use flequit_infrastructure_sqlite::repositories::task_projects::recurrence_rule::RecurrenceRuleLocalSqliteRepository;
 use flequit_model::{
     models::task_projects::recurrence_rule::RecurrenceRule,
     types::id_types::{ProjectId, RecurrenceRuleId, UserId},

@@ -39,4 +39,4 @@ pub use users::UserUnifiedRepository;
 
 // Infrastructure層リポジトリの再エクスポート
 pub use flequit_infrastructure_automerge::LocalAutomergeRepositories;
-pub use flequit_infrastructure_sqlite::infrastructure::local_sqlite_repositories::LocalSqliteRepositories;
+pub use flequit_infrastructure_sqlite::local_sqlite_repositories::LocalSqliteRepositories;

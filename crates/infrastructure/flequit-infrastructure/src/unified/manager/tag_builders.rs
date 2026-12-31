@@ -5,10 +5,10 @@
 use super::{UnifiedManager, get_default_automerge_path};
 use crate::automerge_sync::QueuedSqlite;
 use crate::unified::{TagUnifiedRepository, TaskTagUnifiedRepository};
-use flequit_infrastructure_automerge::infrastructure::task_projects::{
+use flequit_infrastructure_automerge::repositories::task_projects::{
     tag::TagLocalAutomergeRepository, task_tag::TaskTagLocalAutomergeRepository,
 };
-use flequit_infrastructure_sqlite::infrastructure::task_projects::{
+use flequit_infrastructure_sqlite::repositories::task_projects::{
     tag::TagLocalSqliteRepository, task_tag::TaskTagLocalSqliteRepository,
 };
 

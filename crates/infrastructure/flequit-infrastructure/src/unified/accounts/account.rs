@@ -8,8 +8,8 @@ use chrono::{DateTime, Utc};
 use flequit_repository::patchable_trait::Patchable;
 use tracing::info;
 
-use flequit_infrastructure_automerge::infrastructure::accounts::account::AccountLocalAutomergeRepository;
-use flequit_infrastructure_sqlite::infrastructure::accounts::account::AccountLocalSqliteRepository;
+use flequit_infrastructure_automerge::repositories::accounts::account::AccountLocalAutomergeRepository;
+use flequit_infrastructure_sqlite::repositories::accounts::account::AccountLocalSqliteRepository;
 use flequit_model::models::accounts::account::Account;
 use flequit_model::types::id_types::{AccountId, UserId};
 use flequit_repository::RepositoryError;

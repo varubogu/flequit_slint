@@ -5,11 +5,11 @@
 use super::{UnifiedManager, get_default_automerge_path};
 use crate::automerge_sync::QueuedSqlite;
 use crate::unified::{RecurrenceRuleUnifiedRepository, TaskRecurrenceUnifiedRepository};
-use flequit_infrastructure_automerge::infrastructure::task_projects::{
+use flequit_infrastructure_automerge::repositories::task_projects::{
     recurrence_rule::RecurrenceRuleLocalAutomergeRepository,
     task_recurrence::TaskRecurrenceLocalAutomergeRepository,
 };
-use flequit_infrastructure_sqlite::infrastructure::task_projects::{
+use flequit_infrastructure_sqlite::repositories::task_projects::{
     recurrence_rule::RecurrenceRuleLocalSqliteRepository,
     task_recurrence::TaskRecurrenceLocalSqliteRepository,
 };

@@ -126,8 +126,8 @@ ViewModel の `UiError` 変換で次の表示カテゴリへ分類する。
 実装参照:
 
 - Trait: `crates/client/flequit-repository/src/repositories/task_projects/task_repository_trait.rs`
-- SQLite 実装: `crates/infrastructure/flequit-infrastructure-sqlite/src/infrastructure/task_projects/task.rs`
-- Automerge 実装: `crates/infrastructure/flequit-infrastructure-automerge/src/infrastructure/task_projects/task.rs`
+- SQLite 実装: `crates/infrastructure/flequit-infrastructure-sqlite/src/repositories/task_projects/task.rs`
+- Automerge 実装: `crates/infrastructure/flequit-infrastructure-automerge/src/repositories/task_projects/task.rs`
 
 ### Service 層
 

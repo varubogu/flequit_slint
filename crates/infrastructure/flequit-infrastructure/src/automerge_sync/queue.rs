@@ -11,10 +11,10 @@ use chrono::Utc;
 use sea_orm::DatabaseTransaction;
 use tokio::sync::{Notify, RwLock};
 
-use flequit_infrastructure_sqlite::infrastructure::automerge_sync_queue::{
+use flequit_infrastructure_sqlite::database_manager::DatabaseManager;
+use flequit_infrastructure_sqlite::repositories::automerge_sync_queue::{
     AutomergeSyncQueueLocalSqliteRepository, NewSyncQueueEntry,
 };
-use flequit_infrastructure_sqlite::infrastructure::database_manager::DatabaseManager;
 use flequit_repository::RepositoryError;
 use flequit_repository::TransactionManager;
 

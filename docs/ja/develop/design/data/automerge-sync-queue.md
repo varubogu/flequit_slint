@@ -4,7 +4,7 @@
 Automerge の保存を待たずに操作を終えることで、UI の応答を速くする。
 
 > 実装の正本は `crates/infrastructure/flequit-infrastructure/src/automerge_sync/` と
-> `crates/infrastructure/flequit-infrastructure-sqlite/src/infrastructure/automerge_sync_queue.rs`。
+> `crates/infrastructure/flequit-infrastructure-sqlite/src/repositories/automerge_sync_queue.rs`。
 > 本書は方針・状態遷移・運用ルールのみを述べる。
 > テーブル定義は [`entity/automerge-sync-queue.md`](./entity/automerge-sync-queue.md)。
 
@@ -238,7 +238,7 @@ Automerge にしか無いデータを読む処理は、キューが未反映だ�
 | 役割 | 場所 |
 | --- | --- |
 | テーブルとマイグレーション | `crates/infrastructure/flequit-infrastructure-sqlite/src/migrator/m20260920_000003_automerge_sync_queue.rs` |
-| キューの SQLite リポジトリ | `crates/infrastructure/flequit-infrastructure-sqlite/src/infrastructure/automerge_sync_queue.rs` |
+| キューの SQLite リポジトリ | `crates/infrastructure/flequit-infrastructure-sqlite/src/repositories/automerge_sync_queue.rs` |
 | 変更の型 | `crates/infrastructure/flequit-infrastructure/src/automerge_sync/change.rs` |
 | Automerge への適用 | `crates/infrastructure/flequit-infrastructure/src/automerge_sync/apply.rs` |
 | トランザクションとキュー登録 | `crates/infrastructure/flequit-infrastructure/src/automerge_sync/queue.rs` |

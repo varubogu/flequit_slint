@@ -7,8 +7,8 @@ use flequit_automerge::DocumentType;
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
-use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentManager;
-use flequit_infrastructure_automerge::infrastructure::file_storage::FileStorage;
+use flequit_infrastructure_automerge::document_manager::DocumentManager;
+use flequit_infrastructure_automerge::file_storage::FileStorage;
 use flequit_model::types::id_types::ProjectId;
 
 // TestPathGeneratorを使用するためのインポート

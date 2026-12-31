@@ -3,8 +3,8 @@
 //! testing.mdルール準拠のSQLiteユーザーリポジトリテスト
 
 use chrono::{DateTime, Utc};
-use flequit_infrastructure_sqlite::infrastructure::database_manager::DatabaseManager;
-use flequit_infrastructure_sqlite::infrastructure::users::user::UserLocalSqliteRepository;
+use flequit_infrastructure_sqlite::database_manager::DatabaseManager;
+use flequit_infrastructure_sqlite::repositories::users::user::UserLocalSqliteRepository;
 use flequit_model::models::users::user::User;
 use flequit_model::types::id_types::UserId;
 use flequit_repository::repositories::base_repository_trait::Repository;

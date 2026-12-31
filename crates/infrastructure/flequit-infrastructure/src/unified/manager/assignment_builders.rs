@@ -5,8 +5,8 @@
 use super::{UnifiedManager, get_default_automerge_path};
 use crate::automerge_sync::QueuedSqlite;
 use crate::unified::TaskAssignmentUnifiedRepository;
-use flequit_infrastructure_automerge::infrastructure::task_projects::task_assignments::TaskAssignmentLocalAutomergeRepository;
-use flequit_infrastructure_sqlite::infrastructure::task_projects::task_assignments::TaskAssignmentLocalSqliteRepository;
+use flequit_infrastructure_automerge::repositories::task_projects::task_assignments::TaskAssignmentLocalAutomergeRepository;
+use flequit_infrastructure_sqlite::repositories::task_projects::task_assignments::TaskAssignmentLocalSqliteRepository;
 
 impl UnifiedManager {
     /// TaskAssignment用UnifiedRepositoryを構築

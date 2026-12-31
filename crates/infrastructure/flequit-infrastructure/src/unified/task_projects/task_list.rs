@@ -4,8 +4,8 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use tracing::info;
 
-use flequit_infrastructure_automerge::infrastructure::task_projects::task_list::TaskListLocalAutomergeRepository;
-use flequit_infrastructure_sqlite::infrastructure::task_projects::task_list::TaskListLocalSqliteRepository;
+use flequit_infrastructure_automerge::repositories::task_projects::task_list::TaskListLocalAutomergeRepository;
+use flequit_infrastructure_sqlite::repositories::task_projects::task_list::TaskListLocalSqliteRepository;
 use flequit_model::models::task_projects::task_list::TaskList;
 use flequit_model::types::id_types::{ProjectId, TaskListId, UserId};
 use flequit_repository::RepositoryError;
