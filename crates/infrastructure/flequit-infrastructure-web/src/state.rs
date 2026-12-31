@@ -12,7 +12,7 @@ use flequit_model::models::user_preferences::tag_bookmark::TagBookmark;
 use flequit_model::models::users::user::User;
 use flequit_model::types::id_types::{AccountId, DeviceId, ProjectId, TagId, UserId};
 use flequit_model::types::project_types::MemberRole;
-use flequit_types::errors::repository_error::RepositoryError;
+use flequit_repository::RepositoryError;
 use flequit_web_api::{
     AskedProject, Contents, Document, DocumentId, DocumentVersion, Documents, Edits,
     PreferencesEdit, ProjectEdit, WriteRequest, Written,

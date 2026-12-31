@@ -42,7 +42,7 @@ Slint 版では UI とドメインが同一プロセスに同居する。IPC の
 
 依存ルール:
 
-- ✅ `flequit-model` / `flequit-types` / `flequit-query` / 生成された Slint 型を参照
+- ✅ `flequit-model` / `flequit-query` / 生成された Slint 型を参照
 - ❌ `flequit-core` / `flequit-infrastructure` を参照しない
 - ❌ ViewModel を参照しない
 

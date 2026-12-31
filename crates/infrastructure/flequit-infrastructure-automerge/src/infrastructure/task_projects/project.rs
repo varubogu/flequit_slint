@@ -17,9 +17,9 @@ use flequit_model::models::task_projects::{
 use flequit_model::traits::Trackable;
 use flequit_model::types::id_types::{ProjectId, TagId, TaskId, TaskListId, UserId};
 use flequit_model::types::project_types::ProjectStatus;
+use flequit_repository::RepositoryError;
 use flequit_repository::base_repository_trait::Repository;
 use flequit_repository::repositories::task_projects::project_repository_trait::ProjectRepositoryTrait;
-use flequit_types::errors::repository_error::RepositoryError;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};

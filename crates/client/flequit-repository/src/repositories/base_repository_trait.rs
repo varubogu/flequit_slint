@@ -1,7 +1,7 @@
+use crate::RepositoryError;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use flequit_model::types::id_types::UserId;
-use flequit_types::errors::repository_error::RepositoryError;
 
 /// 汎用的なリポジトリトレイト
 ///
@@ -27,7 +27,7 @@ use flequit_types::errors::repository_error::RepositoryError;
 /// # use chrono::{DateTime, Utc};
 /// # use flequit_model::types::id_types::UserId;
 /// # use flequit_repository::repositories::base_repository_trait::Repository;
-/// # use flequit_types::errors::repository_error::RepositoryError;
+/// # use flequit_repository::RepositoryError;
 /// # struct Project;
 /// # struct ProjectId;
 /// # struct LocalSqliteProjectRepository;

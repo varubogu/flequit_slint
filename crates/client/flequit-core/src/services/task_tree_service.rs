@@ -4,12 +4,12 @@
 
 use std::collections::HashMap;
 
+use crate::ServiceError;
 use flequit_model::models::task_projects::recurrence_rule::RecurrenceRule;
 use flequit_model::types::id_types::{ProjectId, RecurrenceRuleId, TaskId};
 use flequit_query::tree::{ProjectTasks, assemble, to_tree};
 use flequit_repository::project_relation_repository_trait::ProjectRelationRepository;
 use flequit_repository::repositories::project_repository_trait::ProjectRepository;
-use flequit_types::errors::service_error::ServiceError;
 
 use crate::InfrastructureRepositoriesTrait;
 use crate::services::task_list_service;

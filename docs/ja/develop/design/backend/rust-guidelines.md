@@ -25,10 +25,8 @@ flequit-repository (Repository trait)
 flequit-query (検索・繰り返し・予定表の純粋な計算)
     ↓
 flequit-model
-    ↓
-flequit-types
 
-flequit-platform (横断: flequit-types のみに依存)
+flequit-platform (横断: ほかのクレートに依存しない)
 ```
 
 ### クレート間アクセス制御
@@ -36,20 +34,20 @@ flequit-platform (横断: flequit-types のみに依存)
 | クレート | 依存可能先 |
 | --- | --- |
 | `flequit-app` | `flequit-ui`, `flequit-infrastructure`, `flequit-settings`, `flequit-platform` |
-| `flequit-ui` | `flequit-core`, `flequit-platform`, `flequit-query`, `flequit-model`, `flequit-types` |
-| `flequit-infrastructure` | `flequit-infrastructure-*`, `flequit-sync`, `flequit-core`, `flequit-repository`, `flequit-model`, `flequit-types` |
-| `flequit-infrastructure-*` | `flequit-repository`, `flequit-model`, `flequit-types`, `flequit-platform` |
+| `flequit-ui` | `flequit-core`, `flequit-platform`, `flequit-query`, `flequit-model` |
+| `flequit-infrastructure` | `flequit-infrastructure-*`, `flequit-sync`, `flequit-core`, `flequit-repository`, `flequit-model` |
+| `flequit-infrastructure-*` | `flequit-repository`, `flequit-model`, `flequit-platform` |
 | `flequit-infrastructure-remote` | `flequit-sync`, `flequit-web-api` |
-| `flequit-sync` | `flequit-infrastructure-automerge`, `flequit-model`, `flequit-types` |
-| `flequit-server` | `flequit-sync`, `flequit-web-api`, `flequit-infrastructure-automerge`, `flequit-query`, `flequit-model`, `flequit-types` |
-| `flequit-core` | `flequit-repository`, `flequit-query`, `flequit-model`, `flequit-types` |
-| `flequit-repository` | `flequit-model`, `flequit-types` |
+| `flequit-sync` | `flequit-infrastructure-automerge`, `flequit-model` |
+| `flequit-server` | `flequit-sync`, `flequit-web-api`, `flequit-infrastructure-automerge`, `flequit-query`, `flequit-model` |
+| `flequit-core` | `flequit-repository`, `flequit-query`, `flequit-model` |
+| `flequit-repository` | `flequit-model` |
 | `flequit-query` | `flequit-model` |
 | `flequit-web-api` | `flequit-model` |
-| `flequit-infrastructure-web` | `flequit-core`, `flequit-repository`, `flequit-model`, `flequit-types`, `flequit-platform`, `flequit-web-api` |
+| `flequit-infrastructure-web` | `flequit-core`, `flequit-repository`, `flequit-model`, `flequit-platform`, `flequit-web-api` |
 | `flequit-web` | `flequit-ui`, `flequit-infrastructure-web`, `flequit-model`, `flequit-platform` |
-| `flequit-model` | `flequit-types` |
-| `flequit-platform` | `flequit-types` |
+| `flequit-model` | なし |
+| `flequit-platform` | なし |
 
 ### 各クレート内部のアクセス制御
 
@@ -105,7 +103,7 @@ ViewModel の `UiError` 変換で次の表示カテゴリへ分類する。
 - `ValidationError` / `InvalidArgument` / 制約違反: 入力の検証エラー
 - その他の `RepositoryError`: ストレージ障害
 
-実装参照: `crates/shared/flequit-types/src/errors/`, `crates/client/flequit-ui/src/error.rs`,
+実装参照: `crates/client/flequit-repository/src/error.rs`, `crates/client/flequit-core/src/error.rs`, `crates/client/flequit-ui/src/error.rs`,
 `crates/client/flequit-platform/src/error.rs`
 
 ### コンテキスト付きエラー

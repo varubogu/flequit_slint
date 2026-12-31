@@ -22,7 +22,7 @@ API の一覧は [`../api/api.md`](../api/api.md) を参照。
 
 | クレート | 内容 | 依存 |
 | --- | --- | --- |
-| `flequit-sync` | 端末とサーバの共通部分。API の型、荷、アクセスの一覧、封（暗号化）の形 | `flequit-types`・`flequit-model`・`flequit-infrastructure-automerge`（署名） |
+| `flequit-sync` | 端末とサーバの共通部分。API の型、荷、アクセスの一覧、封（暗号化）の形 | `flequit-model`・`flequit-infrastructure-automerge`（署名） |
 | `flequit-infrastructure-remote` | 端末側の HTTP クライアントと、ブラウザでのログイン（ループバックでの受け取りと、戻ったアドレスの確認） | `flequit-sync`・`flequit-web-api`（ブラウザの承認の型） |
 | `flequit-server` | サーバの実行ファイル `flequit-server` | `flequit-sync`・`flequit-infrastructure-automerge` |
 

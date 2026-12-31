@@ -8,10 +8,10 @@ use flequit_infrastructure_automerge::infrastructure::task_projects::task_list::
 use flequit_infrastructure_sqlite::infrastructure::task_projects::task_list::TaskListLocalSqliteRepository;
 use flequit_model::models::task_projects::task_list::TaskList;
 use flequit_model::types::id_types::{ProjectId, TaskListId, UserId};
+use flequit_repository::RepositoryError;
 use flequit_repository::repositories::project_patchable_trait::ProjectPatchable;
 use flequit_repository::repositories::project_repository_trait::ProjectRepository;
 use flequit_repository::repositories::task_projects::task_list_repository_trait::TaskListRepositoryTrait;
-use flequit_types::errors::repository_error::RepositoryError;
 
 use crate::automerge_sync::{AutomergeChange, ProjectChange, QueuedSqlite};
 

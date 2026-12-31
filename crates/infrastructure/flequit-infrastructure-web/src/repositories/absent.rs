@@ -18,7 +18,7 @@ use flequit_core::ports::signing::{DeviceKey, NewSigningIdentity, SecretStore, S
 use flequit_core::services::project_sharing_service;
 use flequit_model::types::id_types::{DeviceId, ProjectId, UserId};
 use flequit_model::types::project_types::MemberRole;
-use flequit_types::errors::repository_error::RepositoryError;
+use flequit_repository::RepositoryError;
 use flequit_web_api::ProjectEdit;
 
 use super::sync::only_in_the_app;

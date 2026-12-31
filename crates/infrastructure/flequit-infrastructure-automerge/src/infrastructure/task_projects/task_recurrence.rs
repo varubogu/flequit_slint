@@ -9,10 +9,10 @@ use flequit_model::models::task_projects::task_recurrence::TaskRecurrence;
 use flequit_model::types::id_types::{
     ProjectId, RecurrenceRuleId, TaskId, TaskRecurrenceId, UserId,
 };
+use flequit_repository::RepositoryError;
 use flequit_repository::repositories::base_repository_trait::Repository;
 use flequit_repository::repositories::project_relation_repository_trait::ProjectRelationRepository;
 use flequit_repository::repositories::task_projects::task_recurrence_repository_trait::TaskRecurrenceRepositoryTrait;
-use flequit_types::errors::repository_error::RepositoryError;
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::Arc};
 use tokio::sync::Mutex;

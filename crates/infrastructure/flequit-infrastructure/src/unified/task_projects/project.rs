@@ -9,9 +9,9 @@ use flequit_infrastructure_automerge::infrastructure::task_projects::project::Pr
 use flequit_infrastructure_sqlite::infrastructure::task_projects::project::ProjectLocalSqliteRepository;
 use flequit_model::models::task_projects::project::Project;
 use flequit_model::types::id_types::{ProjectId, UserId};
+use flequit_repository::RepositoryError;
 use flequit_repository::repositories::base_repository_trait::Repository;
 use flequit_repository::repositories::task_projects::project_repository_trait::ProjectRepositoryTrait;
-use flequit_types::errors::repository_error::RepositoryError;
 
 use crate::automerge_sync::{AutomergeChange, QueuedSqlite, RootChange};
 

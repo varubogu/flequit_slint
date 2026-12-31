@@ -11,6 +11,7 @@ use flequit_core::ports::server_sync::{ServerConnection, ServerIdentity, ServerS
 use flequit_core::ports::signing::SecretStore;
 use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyList, KeyRole, ReceiveKey};
 use flequit_infrastructure_remote::{Client, ServerUrl};
+use flequit_repository::RepositoryError;
 use flequit_repository::repositories::base_repository_trait::Repository;
 use flequit_sync::api::{
     AddKeyWraps, Keys, NewKeys, PutAccess, SpaceSummary, WireKeyWrap, WirePreviousKey,
@@ -19,7 +20,6 @@ use flequit_sync::{
     AccessList, AccessListDraft, ContentMode, KeyEpoch, KeyRing, KeyWrap, PreviousKey, Principal,
     ReceiveSecret, SpaceId,
 };
-use flequit_types::errors::repository_error::RepositoryError;
 use serde_json::Value;
 
 use super::session::remote;

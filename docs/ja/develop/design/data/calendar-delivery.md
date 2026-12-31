@@ -93,7 +93,7 @@
 | 平らなタスクから木を作る | `tree.rs` |
 | 条件に当たるタスクを探す | `tasks.rs` |
 
-- 依存は `flequit-types → flequit-model → flequit-query`。`flequit-core` の下に置き、Slint・Tokio・データベースを使わない
+- 依存は `flequit-model → flequit-query`。`flequit-core` の下に置き、Slint・Tokio・データベースを使わない
 
 ## サーバでの文書の組み立て
 

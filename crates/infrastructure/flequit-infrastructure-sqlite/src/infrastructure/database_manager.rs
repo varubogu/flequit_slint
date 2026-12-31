@@ -5,8 +5,8 @@
 
 use crate::errors::sqlite_error::SQLiteError;
 use async_trait::async_trait;
-use flequit_model::traits::TransactionManager;
-use flequit_types::errors::repository_error::RepositoryError;
+use flequit_repository::RepositoryError;
+use flequit_repository::TransactionManager;
 use sea_orm::{
     ConnectOptions, Database, DatabaseConnection, DatabaseTransaction, TransactionTrait,
 };

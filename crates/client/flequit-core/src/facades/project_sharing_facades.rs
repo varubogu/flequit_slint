@@ -3,9 +3,9 @@
 use std::collections::HashSet;
 use std::path::Path;
 
+use crate::ServiceError;
 use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_model::types::project_types::MemberRole;
-use flequit_types::errors::service_error::ServiceError;
 
 use crate::InfrastructureRepositoriesTrait;
 use crate::ports::folder_sync::FolderSyncReport;

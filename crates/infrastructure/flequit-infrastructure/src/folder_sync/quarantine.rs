@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use flequit_infrastructure_automerge::signatures::{QuarantineReason, QuarantinedChange};
-use flequit_types::errors::repository_error::RepositoryError;
+use flequit_repository::RepositoryError;
 
 /// 1 つの文書の隔離した変更
 pub(crate) struct Quarantine {

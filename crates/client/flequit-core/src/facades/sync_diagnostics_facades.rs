@@ -1,10 +1,10 @@
 //! Automerge 同期キューの診断（設定画面の「データ同期」）
 
 use crate::InfrastructureRepositoriesTrait;
+use crate::ServiceError;
 use crate::ports::infrastructure_repositories::{
     FailedSyncChange, SyncQueueSummary, SyncRepairReport, SyncRequeueReport,
 };
-use flequit_types::errors::service_error::ServiceError;
 
 /// キューに残っている行の数。キューが無い構成なら `None`
 pub async fn sync_queue_summary<R>(

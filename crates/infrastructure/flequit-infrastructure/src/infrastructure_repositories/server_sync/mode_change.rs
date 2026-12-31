@@ -8,12 +8,12 @@
 use flequit_core::ports::server_sync::ServerSyncError;
 use flequit_core::ports::signing::SecretStore;
 use flequit_infrastructure_automerge::signatures::ReceiveKey;
+use flequit_repository::RepositoryError;
 use flequit_sync::api::{
     ChangeNeed, ConversionKey, ModeChange, ModeChangeStep, NewKeys, Preparation, PreparedChange,
     WireChangeReport, WirePreviousKey,
 };
 use flequit_sync::{AccessList, ChangeReport, ContentMode, KeyRing};
-use flequit_types::errors::repository_error::RepositoryError;
 use serde_json::Value;
 
 use super::invalid;

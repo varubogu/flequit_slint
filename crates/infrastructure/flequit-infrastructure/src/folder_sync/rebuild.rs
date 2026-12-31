@@ -23,10 +23,10 @@ use flequit_infrastructure_sqlite::infrastructure::local_sqlite_repositories::Lo
 use flequit_infrastructure_sqlite::infrastructure::task_projects::recurrence_rule::RecurrenceRuleLocalSqliteRepository;
 use flequit_infrastructure_sqlite::models::automerge_sync_queue::SyncQueueStatus;
 use flequit_model::models::task_projects::task::Task;
-use flequit_model::traits::TransactionManager;
 use flequit_model::types::id_types::{ProjectId, TaskId, UserId};
+use flequit_repository::RepositoryError;
+use flequit_repository::TransactionManager;
 use flequit_repository::repositories::project_relation_repository_trait::ProjectRelationRepository;
-use flequit_types::errors::repository_error::RepositoryError;
 use sea_orm::DatabaseTransaction;
 use tokio::sync::{Mutex, RwLock};
 

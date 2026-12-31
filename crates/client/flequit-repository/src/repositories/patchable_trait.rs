@@ -1,8 +1,8 @@
 use super::base_repository_trait::Repository;
+use crate::RepositoryError;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use flequit_model::types::id_types::UserId;
-use flequit_types::errors::repository_error::RepositoryError;
 use partially::Partial;
 
 /// パッチ更新可能なリポジトリトレイト

@@ -4,8 +4,8 @@
 //! 日付条件、曜日条件のビジネスロジックを処理します。
 
 use crate::InfrastructureRepositoriesTrait;
+use crate::ServiceError;
 use chrono::{DateTime, Datelike, Utc};
-use flequit_types::errors::service_error::ServiceError;
 
 use flequit_model::models::task_projects::{
     date_condition::DateCondition, weekday_condition::WeekdayCondition,

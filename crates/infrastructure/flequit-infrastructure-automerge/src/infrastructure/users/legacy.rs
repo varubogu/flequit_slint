@@ -10,7 +10,7 @@ use std::collections::HashMap;
 
 use flequit_model::models::user_preferences::tag_bookmark::TagBookmark;
 use flequit_model::types::id_types::UserId;
-use flequit_types::errors::repository_error::RepositoryError;
+use flequit_repository::RepositoryError;
 
 use super::super::document_manager::{DocumentManager, DocumentType};
 use super::user::USERS;

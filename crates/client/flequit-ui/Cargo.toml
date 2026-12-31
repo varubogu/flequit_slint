@@ -10,7 +10,6 @@ flequit-core.workspace = true
 flequit-model.workspace = true
 flequit-platform.workspace = true
 flequit-query.workspace = true
-flequit-types.workspace = true
 
 # Same feature set as flequit-app, so host builds share one Slint compilation.
 # Android does not enable `unstable-winit-030`: that backend cannot compile there.

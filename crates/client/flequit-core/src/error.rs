@@ -1,4 +1,4 @@
-use crate::errors::repository_error::RepositoryError;
+use flequit_repository::RepositoryError;
 use thiserror::Error;
 
 #[derive(Debug, Error)]

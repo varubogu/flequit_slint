@@ -8,9 +8,9 @@ use flequit_infrastructure_automerge::infrastructure::task_projects::task_tag::T
 use flequit_infrastructure_sqlite::infrastructure::task_projects::task_tag::TaskTagLocalSqliteRepository;
 use flequit_model::models::task_projects::task_tag::TaskTag;
 use flequit_model::types::id_types::{ProjectId, TagId, TaskId, UserId};
+use flequit_repository::RepositoryError;
 use flequit_repository::repositories::project_relation_repository_trait::ProjectRelationRepository;
 use flequit_repository::repositories::task_projects::task_tag_repository_trait::TaskTagRepositoryTrait;
-use flequit_types::errors::repository_error::RepositoryError;
 
 use crate::automerge_sync::{AutomergeChange, QueuedSqlite, RelationChange};
 

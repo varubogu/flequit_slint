@@ -25,8 +25,8 @@ use flequit_core::ports::folder_sync::{
 use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
 use flequit_infrastructure_automerge::signatures::{KeyId, KeyList, PublicKey, confirmation_code};
 use flequit_model::types::id_types::{DeviceId, UserId};
+use flequit_repository::RepositoryError;
 use flequit_repository::repositories::base_repository_trait::Repository;
-use flequit_types::errors::repository_error::RepositoryError;
 
 use super::InfrastructureRepositories;
 use crate::automerge_sync::change::project_document_key;

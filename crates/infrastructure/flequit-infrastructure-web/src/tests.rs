@@ -32,10 +32,10 @@ use flequit_model::types::id_types::{
 };
 use flequit_model::types::project_types::MemberRole;
 use flequit_model::types::task_types::TaskStatus;
+use flequit_repository::RepositoryError;
 use flequit_repository::repositories::base_repository_trait::Repository;
 use flequit_repository::repositories::project_relation_repository_trait::ProjectRelationRepository;
 use flequit_repository::repositories::project_repository_trait::ProjectRepository;
-use flequit_types::errors::repository_error::RepositoryError;
 use flequit_web_api::{
     ApproveBrowser, AskToJoin, AskedProject, Contents, DelegatedKey, Document, DocumentId,
     DocumentSummary, DocumentVersion, Documents, Edits, JoinRequest, JoinRequests, Login, Logins,

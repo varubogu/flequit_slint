@@ -1,7 +1,7 @@
 # バックエンド固有のコーディングルール
 
 対象: `flequit-core` / `flequit-repository` / `flequit-infrastructure-*` /
-`flequit-model` / `flequit-types` / `flequit-platform`
+`flequit-model` / `flequit-platform`
 
 ## Rust の書き方
 

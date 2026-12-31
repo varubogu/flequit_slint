@@ -7,7 +7,7 @@
 //! `docs/ja/develop/design/data/change-signatures.md`
 
 use flequit_model::types::id_types::{DeviceId, UserId};
-use flequit_types::errors::repository_error::RepositoryError;
+use flequit_repository::RepositoryError;
 
 /// 秘密を置く場所（OS の資格情報ストア）。平文のファイルで代わりをしてはならない
 pub trait SecretStore: Send + Sync {

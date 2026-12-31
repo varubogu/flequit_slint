@@ -14,12 +14,12 @@ use flequit_model::models::users::user::User;
 use flequit_model::types::id_types::{
     AccountId, ProjectId, RecurrenceRuleId, TagBookmarkId, TagId, TaskId, TaskListId, UserId,
 };
+use flequit_repository::RepositoryError;
 use flequit_repository::repositories::base_repository_trait::Repository;
 use flequit_repository::repositories::patchable_trait::Patchable;
 use flequit_repository::repositories::project_patchable_trait::ProjectPatchable;
 use flequit_repository::repositories::project_relation_repository_trait::ProjectRelationRepository;
 use flequit_repository::repositories::project_repository_trait::ProjectRepository;
-use flequit_types::errors::repository_error::RepositoryError;
 
 #[async_trait]
 pub trait TagRepositoryExt: Send + Sync {

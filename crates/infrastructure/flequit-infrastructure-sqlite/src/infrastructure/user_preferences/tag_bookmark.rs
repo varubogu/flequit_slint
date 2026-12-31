@@ -7,9 +7,9 @@ use crate::models::user_preferences::tag_bookmark::{
 };
 use crate::models::{DomainToSqliteConverter, SqliteModelConverter};
 use flequit_model::models::user_preferences::tag_bookmark::TagBookmark;
-use flequit_model::traits::TransactionManager;
 use flequit_model::types::id_types::{ProjectId, TagBookmarkId, TagId, UserId};
-use flequit_types::errors::repository_error::RepositoryError;
+use flequit_repository::RepositoryError;
+use flequit_repository::TransactionManager;
 use sea_orm::{ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, QueryOrder, Set};
 use std::sync::Arc;
 use tokio::sync::RwLock;

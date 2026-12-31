@@ -4,6 +4,7 @@
 //! Service層とのインターフェースを提供します。
 
 use crate::InfrastructureRepositoriesTrait;
+use crate::ServiceError;
 use crate::services::recurrence_service;
 use flequit_model::{
     models::task_projects::{
@@ -13,7 +14,6 @@ use flequit_model::{
     },
     types::id_types::{ProjectId, RecurrenceRuleId, TaskId, UserId},
 };
-use flequit_types::errors::service_error::ServiceError;
 
 // =============================================================================
 // 繰り返しルール関連ファサード

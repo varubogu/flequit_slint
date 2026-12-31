@@ -4,7 +4,7 @@
 
 use async_trait::async_trait;
 use flequit_model::types::id_types::{ProjectId, UserId};
-use flequit_types::errors::repository_error::RepositoryError;
+use flequit_repository::RepositoryError;
 use uuid::Uuid;
 
 use super::folder_sync::MemberRequest;

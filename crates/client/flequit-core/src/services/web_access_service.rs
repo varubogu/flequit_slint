@@ -4,7 +4,7 @@
 
 use std::collections::HashSet;
 
-use flequit_types::errors::service_error::ServiceError;
+use crate::ServiceError;
 
 use crate::InfrastructureRepositoriesTrait;
 use crate::ports::server_sync::ServerSyncError;

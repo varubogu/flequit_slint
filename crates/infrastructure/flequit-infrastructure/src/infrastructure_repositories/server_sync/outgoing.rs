@@ -8,9 +8,9 @@ use flequit_infrastructure_automerge::signatures::{
     ChangeHash, KeyList, RecordKind, SignatureLog, SignatureRecord, signatures_dir, valid_prefix,
 };
 use flequit_model::types::id_types::UserId;
+use flequit_repository::RepositoryError;
 use flequit_sync::api::WireItem;
 use flequit_sync::{Item, KeyRing};
-use flequit_types::errors::repository_error::RepositoryError;
 
 /// 1 度の要求で送る本体の量の目安と、荷の数の上限
 const BATCH_BYTES: usize = 4 * 1024 * 1024;

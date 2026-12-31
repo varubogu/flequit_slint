@@ -9,7 +9,6 @@ name = "flequit_infrastructure_automerge"
 crate-type = ["rlib"]
 
 [dependencies]
-flequit-types.workspace = true
 flequit-model.workspace = true
 flequit-repository.workspace = true
 

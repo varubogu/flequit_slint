@@ -21,6 +21,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use flequit_core::InfrastructureRepositoriesTrait;
+use flequit_core::ServiceError;
 use flequit_core::facades::{
     initialization_facades, project_facades, recurrence_facades, tag_bookmark_facades, tag_facades,
     task_facades, task_list_facades,
@@ -40,7 +41,6 @@ use flequit_platform::{
     PermissionState, Platform, PlatformError, ScheduledNotification, SystemTheme,
 };
 use flequit_query::tasks::{live_tasks, tag_names_of};
-use flequit_types::errors::service_error::ServiceError;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 
 use crate::UiError;

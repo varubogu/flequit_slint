@@ -1,11 +1,11 @@
 use crate::InfrastructureRepositoriesTrait;
+use crate::ServiceError;
 use chrono::Utc;
 use flequit_model::models::task_projects::project::{PartialProject, Project};
 use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_model::types::project_types::ProjectStatus;
 use flequit_repository::repositories::base_repository_trait::Repository;
 use flequit_repository::repositories::patchable_trait::Patchable;
-use flequit_types::errors::service_error::ServiceError;
 
 pub async fn create_project<R>(
     repositories: &R,

@@ -2,7 +2,7 @@
 //!
 //! 設計: `docs/ja/develop/design/data/calendar-delivery.md`
 
-use flequit_types::errors::service_error::ServiceError;
+use crate::ServiceError;
 
 use crate::InfrastructureRepositoriesTrait;
 use crate::ports::server_calendar::{ServerCalendar, ServerCalendarSettings};

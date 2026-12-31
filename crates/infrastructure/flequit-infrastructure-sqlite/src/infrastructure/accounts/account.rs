@@ -8,11 +8,11 @@ use crate::models::account::{ActiveModel as AccountActiveModel, Column, Entity a
 use crate::models::{DomainToSqliteConverter, SqliteModelConverter};
 use chrono::{DateTime, Utc};
 use flequit_model::models::accounts::account::Account;
-use flequit_model::traits::TransactionManager;
 use flequit_model::types::id_types::{AccountId, UserId};
+use flequit_repository::RepositoryError;
+use flequit_repository::TransactionManager;
 use flequit_repository::repositories::accounts::account_repository_trait::AccountRepositoryTrait;
 use flequit_repository::repositories::base_repository_trait::Repository;
-use flequit_types::errors::repository_error::RepositoryError;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder,
 };

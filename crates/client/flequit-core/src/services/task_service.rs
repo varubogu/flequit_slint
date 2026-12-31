@@ -1,13 +1,13 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::InfrastructureRepositoriesTrait;
+use crate::ServiceError;
 use crate::ports::infrastructure_repositories::ProjectWrite;
 use chrono::{DateTime, Utc};
 use flequit_model::models::task_projects::task::{PartialTask, Task};
 use flequit_model::types::id_types::{ProjectId, TagId, TaskId, UserId};
 use flequit_model::types::task_types::TaskStatus;
 use flequit_repository::repositories::project_repository_trait::ProjectRepository;
-use flequit_types::errors::service_error::ServiceError;
 use partially::Partial;
 
 #[derive(Debug, Clone, Default)]

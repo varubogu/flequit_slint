@@ -1,8 +1,8 @@
 use crate::InfrastructureRepositoriesTrait;
+use crate::ServiceError;
 use crate::services::tag_bookmark_service;
 use flequit_model::models::user_preferences::tag_bookmark::TagBookmark;
 use flequit_model::types::id_types::{ProjectId, TagBookmarkId, TagId, UserId};
-use flequit_types::errors::service_error::ServiceError;
 
 pub async fn create_bookmark<R>(
     repositories: &R,

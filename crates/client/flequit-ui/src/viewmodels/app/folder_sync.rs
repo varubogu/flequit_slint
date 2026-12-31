@@ -498,11 +498,7 @@ fn clear_choice(weak: &Weak<AppWindow>) {
     });
 }
 
-fn fail<R>(
-    context: &Context<R>,
-    error: flequit_types::errors::service_error::ServiceError,
-    what: &'static str,
-) {
+fn fail<R>(context: &Context<R>, error: flequit_core::ServiceError, what: &'static str) {
     let ui_error = UiError::from(error);
     tracing::error!(%ui_error, "{what}");
     report_error(&context.weak, ui_error.code());

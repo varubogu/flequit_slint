@@ -6,8 +6,6 @@ license.workspace = true
 description = "OS abstraction layer for Flequit: paths, notifications, dialogs, lifecycle, capabilities."
 
 [dependencies]
-flequit-types.workspace = true
-
 async-trait.workspace = true
 thiserror.workspace = true
 tracing.workspace = true

@@ -35,11 +35,11 @@ use flequit_model::types::id_types::{
 };
 use flequit_model::types::project_types::ProjectStatus;
 use flequit_model::types::task_types::TaskStatus;
+use flequit_repository::RepositoryError;
 use flequit_repository::project_repository_trait::ProjectRepository;
 use flequit_repository::repositories::base_repository_trait::Repository;
 use flequit_repository::repositories::project_relation_repository_trait::ProjectRelationRepository;
 use flequit_testing::TestPathGenerator;
-use flequit_types::errors::repository_error::RepositoryError;
 
 type TestResult = Result<(), Box<dyn Error>>;
 

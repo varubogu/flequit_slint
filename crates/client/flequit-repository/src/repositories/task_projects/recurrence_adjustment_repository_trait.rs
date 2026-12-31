@@ -1,6 +1,6 @@
+use crate::RepositoryError;
 use async_trait::async_trait;
 use flequit_model::models::task_projects::recurrence_adjustment::RecurrenceAdjustment;
-use flequit_types::errors::repository_error::RepositoryError;
 
 /// 繰り返し調整リポジトリのトレイト
 #[async_trait]

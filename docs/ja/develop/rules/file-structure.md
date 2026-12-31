@@ -9,8 +9,7 @@
 ├── rust-toolchain.toml
 ├── crates/
 │   ├── shared/                     # アプリと同期サーバの両方が使う
-│   │   ├── flequit-types/               # ID 型・enum 等の基本型
-│   │   ├── flequit-model/               # ドメインモデル構造体
+│   │   ├── flequit-model/               # ドメインモデル構造体、ID 型・enum
 │   │   ├── flequit-query/               # 検索・繰り返し・予定表の純粋な計算（アプリと同期サーバの共通部分）
 │   │   ├── flequit-sync/                # アプリと同期サーバの共通部分（荷、アクセスの一覧、封）
 │   │   └── flequit-web-api/             # ブラウザと同期サーバの間の型

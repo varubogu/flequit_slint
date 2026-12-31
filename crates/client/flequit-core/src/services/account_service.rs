@@ -1,6 +1,7 @@
 use chrono::Utc;
 
 use crate::InfrastructureRepositoriesTrait;
+use crate::ServiceError;
 use crate::ports::signing::SecretStore;
 use crate::services::{initialization_service, user_service};
 use flequit_model::models::accounts::account::Account;
@@ -8,7 +9,6 @@ use flequit_model::models::accounts::account_user::AccountUser;
 use flequit_model::models::users::user::User;
 use flequit_model::types::id_types::{AccountId, UserId};
 use flequit_repository::repositories::base_repository_trait::Repository;
-use flequit_types::errors::service_error::ServiceError;
 
 pub async fn create_account<R>(
     repositories: &R,

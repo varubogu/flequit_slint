@@ -8,10 +8,10 @@ use flequit_infrastructure_automerge::infrastructure::users::user::UserLocalAuto
 use flequit_infrastructure_sqlite::infrastructure::users::user::UserLocalSqliteRepository;
 use flequit_model::models::users::User;
 use flequit_model::types::id_types::UserId;
+use flequit_repository::RepositoryError;
 use flequit_repository::patchable_trait::Patchable;
 use flequit_repository::repositories::base_repository_trait::Repository;
 use flequit_repository::repositories::users::user_repository_trait::UserRepositoryTrait;
-use flequit_types::errors::repository_error::RepositoryError;
 
 use crate::automerge_sync::{AutomergeChange, QueuedSqlite, RootChange};
 

@@ -6,9 +6,9 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use flequit_model::models::task_projects::member::Member;
 use flequit_model::types::id_types::{ProjectId, UserId};
+use flequit_repository::RepositoryError;
 use flequit_repository::repositories::project_repository_trait::ProjectRepository;
 use flequit_repository::repositories::task_projects::member_repository_trait::MemberRepositoryTrait;
-use flequit_types::errors::repository_error::RepositoryError;
 use std::path::PathBuf;
 use std::sync::Arc;
 

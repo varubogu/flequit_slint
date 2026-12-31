@@ -12,9 +12,9 @@ use flequit_infrastructure_automerge::signatures::{
     KeyId, SignatureLog, SignatureRecord, SignedDocumentId, signatures_dir,
 };
 use flequit_model::types::id_types::ProjectId;
+use flequit_repository::RepositoryError;
 use flequit_sync::api::ReceivedItem;
 use flequit_sync::{ItemBody, KeyRing, decode_changes};
-use flequit_types::errors::repository_error::RepositoryError;
 
 use crate::folder_sync::write_atomic;
 

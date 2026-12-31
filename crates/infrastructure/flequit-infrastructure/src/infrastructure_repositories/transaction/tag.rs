@@ -1,6 +1,6 @@
 use chrono::{DateTime, Utc};
 use flequit_model::types::id_types::{ProjectId, TagId, UserId};
-use flequit_types::errors::repository_error::RepositoryError;
+use flequit_repository::RepositoryError;
 
 use super::super::InfrastructureRepositories;
 use crate::automerge_sync::{AutomergeChange, TrashChange};

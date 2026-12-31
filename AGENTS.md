@@ -13,9 +13,9 @@ Project-specific guidance for Codex in this repository. Claude Code uses `CLAUDE
 - Use **Cargo only**; there is no Node.js / Bun / npm in this repo.
 - Always cap cargo workers: `cargo test -j 4`.
 - Keep crate dependency order:
-  `flequit-types -> flequit-model -> flequit-query -> flequit-repository -> flequit-core ->
+  `flequit-model -> flequit-query -> flequit-repository -> flequit-core ->
   flequit-infrastructure-* -> flequit-infrastructure -> flequit-ui -> flequit-app`
-  (`flequit-platform` is a leaf crate depending only on `flequit-types`).
+  (`flequit-platform` is a leaf crate: it depends on no other crate).
 - Keep `#[cfg(target_os = ...)]` **inside `flequit-platform` only**.
 - Keep `.slint` free of business logic; it must not reference domain types.
 - Only ViewModels call `flequit-core` facades; never call repositories from UI.

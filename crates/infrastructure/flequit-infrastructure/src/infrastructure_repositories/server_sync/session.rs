@@ -13,9 +13,9 @@ use flequit_core::ports::server_sync::{
 use flequit_core::ports::signing::SecretStore;
 use flequit_infrastructure_remote::{Client, Events, LoginAttempt, RemoteError, ServerUrl};
 use flequit_model::types::id_types::DeviceId;
+use flequit_repository::RepositoryError;
 use flequit_sync::api::Tokens;
 use flequit_sync::{ContentMode, KeyEpoch, KeyRing, SpaceId};
-use flequit_types::errors::repository_error::RepositoryError;
 use tokio::sync::Mutex;
 
 /// 期限の少し前に取り直す

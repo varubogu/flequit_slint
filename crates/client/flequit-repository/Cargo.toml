@@ -9,7 +9,6 @@ name = "flequit_repository"
 crate-type = ["rlib"]
 
 [dependencies]
-flequit-types.workspace = true
 flequit-model.workspace = true
 
 # Serialization

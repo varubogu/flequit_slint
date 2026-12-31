@@ -5,6 +5,7 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 
+use crate::ServiceError;
 use chrono::Utc;
 use flequit_model::models::accounts::account::Account;
 use flequit_model::models::accounts::account_user::{AccountUser, AuthMethod};
@@ -12,7 +13,6 @@ use flequit_model::models::task_projects::project::Project;
 use flequit_model::models::users::user::User;
 use flequit_model::types::id_types::{DeviceId, ProjectId, UserId};
 use flequit_repository::repositories::base_repository_trait::Repository;
-use flequit_types::errors::service_error::ServiceError;
 
 use crate::InfrastructureRepositoriesTrait;
 use crate::ports::folder_sync::{

@@ -1,11 +1,11 @@
 use crate::InfrastructureRepositoriesTrait;
+use crate::ServiceError;
 use chrono::Utc;
 use flequit_model::models::task_projects::task_tag::TaskTag;
 use flequit_model::types::id_types::{ProjectId, TagId, TaskId, UserId};
 use flequit_repository::project_relation_repository_trait::ProjectRelationRepository;
 use flequit_repository::repositories::base_repository_trait::Repository;
 use flequit_repository::repositories::project_repository_trait::ProjectRepository;
-use flequit_types::errors::service_error::ServiceError;
 
 pub async fn add_task_tag_relation<R>(
     repositories: &R,

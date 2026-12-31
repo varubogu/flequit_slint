@@ -15,8 +15,8 @@ use flequit_infrastructure_sqlite::infrastructure::automerge_sync_queue::{
     AutomergeSyncQueueLocalSqliteRepository, NewSyncQueueEntry,
 };
 use flequit_infrastructure_sqlite::infrastructure::database_manager::DatabaseManager;
-use flequit_model::traits::TransactionManager;
-use flequit_types::errors::repository_error::RepositoryError;
+use flequit_repository::RepositoryError;
+use flequit_repository::TransactionManager;
 
 use super::change::AutomergeChange;
 

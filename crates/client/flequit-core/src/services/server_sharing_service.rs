@@ -7,10 +7,10 @@
 
 use std::collections::HashSet;
 
+use crate::ServiceError;
 use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_model::types::project_types::MemberRole;
 use flequit_repository::repositories::base_repository_trait::Repository;
-use flequit_types::errors::service_error::ServiceError;
 use uuid::Uuid;
 
 use crate::InfrastructureRepositoriesTrait;
