@@ -19,13 +19,13 @@ use flequit_core::InfrastructureRepositoriesTrait;
 use flequit_core::facades::task_facades;
 use flequit_model::models::task_projects::project::ProjectTree;
 use flequit_model::types::id_types::{ProjectId, TaskId, UserId};
+use flequit_platform::Platform;
 use flequit_platform::runtime::Handle;
-use flequit_platform::{NotificationId, Platform};
 use slint::{ComponentHandle, Model, SharedString, Weak};
 
 use super::{
-    SharedState, clear_selection, indexed_task_row, open_task, refresh_projects, refresh_tasks,
-    reload_projects, report_error, retry, select_task,
+    SharedState, cancel_reminders, clear_selection, indexed_task_row, open_task, refresh_projects,
+    refresh_tasks, reload_projects, reminders_of, report_error, retry, select_task,
 };
 use crate::UiError;
 use crate::adapters::datetime::DisplayTimezone;
@@ -170,16 +170,11 @@ where
     let (token, title, parent, previous) = {
         let mut guard = deps.state.lock().expect("shared state poisoned");
         let found = guard.task_with_project(task_id).map(|(project, task)| {
-            let reminders: Vec<(TaskId, DateTime<Utc>)> = task
-                .walk()
-                .filter(|task| !task.deleted)
-                .flat_map(|task| task.reminders.iter().map(|at| (task.id, *at)))
-                .collect();
             (
                 project.id,
                 task.title.clone(),
                 task.parent_task_id,
-                reminders,
+                reminders_of([task]),
             )
         });
         let user_id = found
@@ -357,13 +352,7 @@ where
     .await
     .map_err(UiError::from)?;
 
-    for (task_id, reminder) in &pending.reminders {
-        let task_id = task_id.as_str();
-        let id = NotificationId::scheduled(&task_id, reminder);
-        if let Err(error) = platform.cancel_notification(&id).await {
-            tracing::warn!(%error, %task_id, "failed to cancel deleted task reminder");
-        }
-    }
+    cancel_reminders(platform.as_ref(), &pending.reminders).await;
     Ok(())
 }
 

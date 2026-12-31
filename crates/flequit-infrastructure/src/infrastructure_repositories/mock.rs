@@ -7,8 +7,9 @@ use crate::unified::*;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use flequit_core::ports::infrastructure_repositories::{
-    FailedSyncChange, InfrastructureRepositoriesTrait, SyncDiagnosticsPort, SyncQueueSummary,
-    SyncRepairReport, SyncRequeueReport, TransactionalDeletionPort, TransactionalRestorePort,
+    FailedSyncChange, InfrastructureRepositoriesTrait, ProjectWrite, SyncDiagnosticsPort,
+    SyncQueueSummary, SyncRepairReport, SyncRequeueReport, TransactionalDeletionPort,
+    TransactionalRestorePort, TransactionalWritePort,
 };
 use flequit_infrastructure_sqlite::infrastructure::database_manager::DatabaseManager;
 use flequit_infrastructure_sqlite::infrastructure::user_preferences::tag_bookmark::TagBookmarkLocalSqliteRepository;
@@ -127,6 +128,20 @@ impl TransactionalDeletionPort for MockInfrastructureRepositories {
         _timestamp: &DateTime<Utc>,
     ) -> Result<(), RepositoryError> {
         self.log_call("delete_tag_transactionally");
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl TransactionalWritePort for MockInfrastructureRepositories {
+    async fn write_transactionally(
+        &self,
+        _project_id: &ProjectId,
+        _writes: Vec<ProjectWrite>,
+        _user_id: &UserId,
+        _timestamp: &DateTime<Utc>,
+    ) -> Result<(), RepositoryError> {
+        self.log_call("write_transactionally");
         Ok(())
     }
 }

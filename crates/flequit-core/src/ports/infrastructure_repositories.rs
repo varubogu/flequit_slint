@@ -104,6 +104,45 @@ pub trait TransactionalDeletionPort: Send + Sync {
     ) -> Result<(), RepositoryError>;
 }
 
+/// 1 つのプロジェクトの中への書き込み。[`TransactionalWritePort`] でまとめて行う
+#[derive(Debug, Clone)]
+pub enum ProjectWrite {
+    /// タスクを保存する。タグとの関連は `tag_ids` に合わせ、担当者は変えない
+    SaveTask(Box<Task>),
+    /// タスクを子孫ごと削除する
+    DeleteTask(TaskId),
+    SaveTag(Tag),
+    AddTaskTag {
+        task_id: TaskId,
+        tag_id: TagId,
+    },
+    AddTaskAssignment {
+        task_id: TaskId,
+        assignee: UserId,
+    },
+    SaveRecurrenceRule(Box<RecurrenceRule>),
+    DeleteRecurrenceRule(RecurrenceRuleId),
+    /// タスクの繰り返しをこのルールにする。前のルールとの関連は外れる
+    SetTaskRecurrence {
+        task_id: TaskId,
+        rule_id: RecurrenceRuleId,
+    },
+    ClearTaskRecurrence(TaskId),
+}
+
+/// 複数の書き込みからなる操作を、すべて確定するか、何も変えないかのどちらかにする
+#[async_trait]
+pub trait TransactionalWritePort: Send + Sync {
+    /// `writes` を順に書く。1 つでも失敗したら、それまでの分も元へ戻してエラーを返す
+    async fn write_transactionally(
+        &self,
+        project_id: &ProjectId,
+        writes: Vec<ProjectWrite>,
+        user_id: &UserId,
+        timestamp: &DateTime<Utc>,
+    ) -> Result<(), RepositoryError>;
+}
+
 /// ゴミ箱（論理削除済み）からの復元
 ///
 /// 削除済みのデータは Automerge にだけ残っている。実装は Automerge への未反映の
@@ -213,6 +252,7 @@ pub trait SyncDiagnosticsPort: Send + Sync {
 pub trait InfrastructureRepositoriesTrait:
     TransactionalDeletionPort
     + TransactionalRestorePort
+    + TransactionalWritePort
     + SyncDiagnosticsPort
     + crate::ports::signing::SigningPort
     + crate::ports::folder_sync::FolderSyncPort

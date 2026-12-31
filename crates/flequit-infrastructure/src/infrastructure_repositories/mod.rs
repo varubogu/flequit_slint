@@ -285,15 +285,13 @@ impl InfrastructureRepositoriesTrait for InfrastructureRepositories {
     }
 
     async fn initialize(&mut self) -> Result<(), Box<dyn std::error::Error>> {
-        // 各リポジトリの初期化処理
-        // TODO: 実際のSQLiteとAutomergeの接続・初期化処理を実装
+        // 接続は `setup_with_sqlite_and_automerge` で済んでいる
         tracing::info!("Infrastructure repositories initialized");
         Ok(())
     }
 
     async fn cleanup(&mut self) -> Result<(), Box<dyn std::error::Error>> {
-        // 各リポジトリのクリーンアップ処理
-        // TODO: 実際のSQLiteとAutomergeの接続クローズ処理を実装
+        // 終了時の後始末は `AutomergeSyncHandle::shutdown` と `stop_automerge_repo` が行う
         tracing::info!("Infrastructure repositories cleaned up");
         Ok(())
     }

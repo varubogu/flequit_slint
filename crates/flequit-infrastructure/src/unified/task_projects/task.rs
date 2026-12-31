@@ -2,7 +2,7 @@
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use tracing::{error, info};
+use tracing::info;
 
 use flequit_infrastructure_automerge::infrastructure::task_projects::task::TaskLocalAutomergeRepository;
 use flequit_infrastructure_sqlite::infrastructure::task_projects::task::TaskLocalSqliteRepository;
@@ -244,56 +244,17 @@ impl ProjectRepository<Task, TaskId> for TaskUnifiedRepository {
             return txn.finish(result).await;
         }
 
-        // 削除前に全リポジトリでデータの存在を確認
-        let mut existence_status = Vec::new();
-        for (idx, repository) in self.save_repositories.iter().enumerate() {
-            let exists = repository.exists(project_id, id).await?;
-            existence_status.push((idx, exists));
-            info!("Repository {} - Task {} existence: {}", idx, id, exists);
-        }
-
-        // 少なくとも1つのリポジトリにデータが存在することを確認
-        let any_exists = existence_status.iter().any(|(_, exists)| *exists);
-        if !any_exists {
-            return Err(RepositoryError::NotFound(format!(
-                "Task not found in any repository: {}",
-                id
-            )));
-        }
-
-        // トランザクション的な削除処理
-        // ステップ1: 全リポジトリから削除を試みる
-        let mut deleted_repos = Vec::new();
-        for (idx, repository) in self.save_repositories.iter().enumerate() {
-            match repository.delete(project_id, id).await {
-                Ok(()) => {
-                    info!("Successfully deleted task {} from repository {}", id, idx);
-                    deleted_repos.push(idx);
-                }
-                Err(e) => {
-                    error!(
-                        "Failed to delete task {} from repository {}: {:?}",
-                        id, idx, e
-                    );
-                    // 削除失敗: ロールバック処理
-                    error!(
-                        "Rolling back deletions due to failure in repository {}",
-                        idx
-                    );
-
-                    // TODO: ロールバック処理を実装
-                    // 現時点では、削除されたデータを復元する機能がないため、
-                    // エラーをログに記録して失敗を返す
-                    return Err(e);
-                }
+        // SQLite を使わない構成。保存先は Automerge の 1 つだけなので、元へ戻す相手は無い
+        let mut found = false;
+        for repository in &self.save_repositories {
+            if repository.exists(project_id, id).await? {
+                repository.delete(project_id, id).await?;
+                found = true;
             }
         }
-
-        info!(
-            "Successfully deleted task {} from all {} repositories",
-            id,
-            deleted_repos.len()
-        );
+        if !found {
+            return Err(RepositoryError::NotFound(format!("Task not found: {id}")));
+        }
         Ok(())
     }
 

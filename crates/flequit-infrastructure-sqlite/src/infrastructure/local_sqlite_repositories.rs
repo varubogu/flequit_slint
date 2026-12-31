@@ -7,6 +7,7 @@ use crate::errors::sqlite_error::SQLiteError;
 use crate::infrastructure::{
     accounts::account::AccountLocalSqliteRepository, database_manager::DatabaseManager,
     task_projects::project::ProjectLocalSqliteRepository,
+    task_projects::recurrence_rule::RecurrenceRuleLocalSqliteRepository,
     task_projects::tag::TagLocalSqliteRepository, task_projects::task::TaskLocalSqliteRepository,
     task_projects::task_assignments::TaskAssignmentLocalSqliteRepository,
     task_projects::task_list::TaskListLocalSqliteRepository,
@@ -32,6 +33,7 @@ pub struct LocalSqliteRepositories {
     pub task_tags: TaskTagLocalSqliteRepository,
     pub task_assignments: TaskAssignmentLocalSqliteRepository,
     pub task_recurrences: TaskRecurrenceLocalSqliteRepository,
+    pub recurrence_rules: RecurrenceRuleLocalSqliteRepository,
     pub accounts: AccountLocalSqliteRepository,
     pub users: UserLocalSqliteRepository,
     pub tag_bookmarks: TagBookmarkLocalSqliteRepository,
@@ -49,6 +51,7 @@ impl LocalSqliteRepositories {
             task_tags: TaskTagLocalSqliteRepository::new(db_manager.clone()),
             task_assignments: TaskAssignmentLocalSqliteRepository::new(db_manager.clone()),
             task_recurrences: TaskRecurrenceLocalSqliteRepository::new(db_manager.clone()),
+            recurrence_rules: RecurrenceRuleLocalSqliteRepository::new(db_manager.clone()),
             accounts: AccountLocalSqliteRepository::new(db_manager.clone()),
             users: UserLocalSqliteRepository::new(db_manager.clone()),
             tag_bookmarks: TagBookmarkLocalSqliteRepository::new(db_manager),

@@ -3,7 +3,7 @@ use chrono::Utc;
 use crate::InfrastructureRepositoriesTrait;
 use crate::ports::signing::SecretStore;
 use crate::services::{initialization_service, user_service};
-use flequit_model::models::accounts::account::{Account, PartialAccount};
+use flequit_model::models::accounts::account::Account;
 use flequit_model::models::accounts::account_user::AccountUser;
 use flequit_model::models::users::user::User;
 use flequit_model::types::id_types::{AccountId, UserId};
@@ -39,20 +39,6 @@ where
     R: InfrastructureRepositoriesTrait + Send + Sync,
 {
     Ok(repositories.accounts().find_by_id(account_id).await?)
-}
-
-pub async fn update_account<R>(
-    _repositories: &R,
-    _account_id: &AccountId,
-    _patch: &PartialAccount,
-) -> Result<bool, ServiceError>
-where
-    R: InfrastructureRepositoriesTrait + Send + Sync,
-{
-    // TODO: Infrastructure層にpatchメソッドが実装されたら有効化
-    Err(ServiceError::InternalError(
-        "Account patch method is not implemented".to_string(),
-    ))
 }
 
 pub async fn delete_account<R>(repositories: &R, account_id: &AccountId) -> Result<(), ServiceError>

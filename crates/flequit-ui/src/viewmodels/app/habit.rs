@@ -241,14 +241,13 @@ async fn add<R>(repositories: &R, record: &Task) -> Result<(), ServiceError>
 where
     R: InfrastructureRepositoriesTrait + Send + Sync,
 {
-    let project_id = &record.project_id;
-    let user_id = &record.updated_by;
-    task_facades::create_task(repositories, project_id, record, user_id).await?;
-    for tag_id in &record.tag_ids {
-        task_facades::add_task_tag_relation(repositories, project_id, &record.id, tag_id, user_id)
-            .await?;
-    }
-    Ok(())
+    task_facades::create_tasks(
+        repositories,
+        &record.project_id,
+        std::slice::from_ref(record),
+        &record.updated_by,
+    )
+    .await
 }
 
 /// Publishes a row for every habit that matches the search, in stored order.

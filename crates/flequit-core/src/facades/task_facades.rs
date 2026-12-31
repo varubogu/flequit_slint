@@ -1,6 +1,7 @@
 use tracing::info;
 
 use crate::InfrastructureRepositoriesTrait;
+use crate::ports::infrastructure_repositories::ProjectWrite;
 use crate::services::{tag_service, task_service, task_tag_service};
 use chrono::{DateTime, Utc};
 use flequit_model::models::task_projects::tag::Tag;
@@ -55,6 +56,32 @@ where
         Err(ServiceError::ValidationError(message)) => Err(ServiceError::ValidationError(message)),
         Err(error) => Err(error),
     }
+}
+
+/// 複数のタスクを部分更新する。1 つでも失敗したら、どのタスクも変わらない
+pub async fn update_tasks<R>(
+    repositories: &R,
+    project_id: &ProjectId,
+    updates: &[(TaskId, PartialTask)],
+    user_id: &UserId,
+) -> Result<(), ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    task_service::update_tasks(repositories, project_id, updates, user_id).await
+}
+
+/// タスクを、タグと担当者ごとまとめて作る。1 つでも失敗したら、何も作らない
+pub async fn create_tasks<R>(
+    repositories: &R,
+    project_id: &ProjectId,
+    tasks: &[Task],
+    user_id: &UserId,
+) -> Result<(), ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    task_service::create_tasks(repositories, project_id, tasks, user_id).await
 }
 
 pub async fn update_task<R>(
@@ -149,27 +176,45 @@ where
         .into_iter()
         .find(|tag| tag.name == tag_name);
 
-    // 2) 無ければ作成
-    let tag: Tag = if let Some(existing_tag) = existing {
-        existing_tag
-    } else {
-        let now = Utc::now();
-        let new_tag = Tag {
-            id: TagId::from(Uuid::new_v4()),
-            name: tag_name.to_string(),
-            color: None,
-            order_index: None,
-            created_at: now,
-            updated_at: now,
-            deleted: false,
-            updated_by: *user_id,
-        };
-        tag_service::create_tag(repositories, project_id, &new_tag, user_id).await?;
-        new_tag
-    };
+    if let Some(tag) = existing {
+        task_tag_service::add_task_tag_relation(
+            repositories,
+            project_id,
+            task_id,
+            &tag.id,
+            user_id,
+        )
+        .await?;
+        return Ok(tag);
+    }
 
-    // 3) 関連付け
-    task_tag_service::add_task_tag_relation(repositories, project_id, task_id, &tag.id, user_id)
+    // 2) 無ければ作成して関連付ける。付けられなければ、タグも残さない
+    if task_service::get_task(repositories, project_id, task_id)
+        .await?
+        .is_none()
+    {
+        return Err(ServiceError::NotFound(format!("Task not found: {task_id}")));
+    }
+    let now = Utc::now();
+    let tag = Tag {
+        id: TagId::from(Uuid::new_v4()),
+        name: tag_name.to_string(),
+        color: None,
+        order_index: None,
+        created_at: now,
+        updated_at: now,
+        deleted: false,
+        updated_by: *user_id,
+    };
+    let writes = vec![
+        ProjectWrite::SaveTag(tag.clone()),
+        ProjectWrite::AddTaskTag {
+            task_id: *task_id,
+            tag_id: tag.id,
+        },
+    ];
+    repositories
+        .write_transactionally(project_id, writes, user_id, &now)
         .await?;
     Ok(tag)
 }

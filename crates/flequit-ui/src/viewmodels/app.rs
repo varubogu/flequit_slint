@@ -32,9 +32,7 @@ use flequit_model::models::task_projects::tag::Tag;
 use flequit_model::models::task_projects::task::{PartialTask, Task, TaskTree};
 use flequit_model::models::task_projects::task_list::TaskListTree;
 use flequit_model::models::user_preferences::tag_bookmark::TagBookmark;
-use flequit_model::types::id_types::{
-    ProjectId, RecurrenceRuleId, TagId, TaskId, TaskListId, UserId,
-};
+use flequit_model::types::id_types::{ProjectId, TagId, TaskId, TaskListId, UserId};
 use flequit_model::types::task_types::TaskStatus as DomainStatus;
 use flequit_platform::runtime::Handle;
 use flequit_platform::{
@@ -1707,7 +1705,7 @@ where
                     move || async move {
                         match rule {
                             Some(rule) => {
-                                write_recurrence(
+                                recurrence_facades::set_recurrence(
                                     repositories.as_ref(),
                                     &project_id,
                                     &parsed_task_id,
@@ -1718,11 +1716,12 @@ where
                                 .await
                             }
                             None => {
-                                erase_recurrence(
+                                recurrence_facades::clear_recurrence(
                                     repositories.as_ref(),
                                     &project_id,
                                     &parsed_task_id,
                                     existing_id,
+                                    &user_id,
                                 )
                                 .await
                             }
@@ -1750,15 +1749,16 @@ where
                 let task_id = task_id.to_string();
                 let found = {
                     let guard = state.lock().expect("shared state poisoned");
-                    guard.task_with_project(&task_id).map(|(project, task)| {
-                        (
+                    guard.task_with_project(&task_id).and_then(|(project, task)| {
+                        Some((
                             project.id,
                             task.recurrence_rule.as_ref().map(|rule| rule.id),
-                        )
+                            guard.user_in(&project.id)?,
+                        ))
                     })
                 };
-                let Some((project_id, rule_id)) = found else {
-                    tracing::warn!(%task_id, "cannot clear a repeat schedule: unknown task");
+                let Some((project_id, rule_id, user_id)) = found else {
+                    tracing::warn!(%task_id, "cannot clear a repeat schedule: unknown task or user");
                     return;
                 };
                 let Ok(parsed_task_id) = TaskId::try_from_str(&task_id) else {
@@ -1769,11 +1769,12 @@ where
                 let operation = {
                     let repositories = Arc::clone(&repositories);
                     move || async move {
-                        erase_recurrence(
+                        recurrence_facades::clear_recurrence(
                             repositories.as_ref(),
                             &project_id,
                             &parsed_task_id,
                             rule_id,
+                            &user_id,
                         )
                         .await
                     }
@@ -2185,15 +2186,28 @@ where
             let weak = window.as_weak();
             let state = Arc::clone(&self.state);
             let repositories = Arc::clone(&self.repositories);
+            let platform = Arc::clone(&self.platform);
             let runtime = self.runtime.clone();
             let timezone = self.timezone;
             actions.on_delete_project(move |project_id| {
                 let Some((project_id, user_id)) = project_write(&weak, &state, &project_id) else {
                     return;
                 };
+                let reminders = state
+                    .lock()
+                    .expect("shared state poisoned")
+                    .trees
+                    .iter()
+                    .filter(|tree| tree.id == project_id)
+                    .flat_map(|tree| {
+                        let in_lists = tree.task_lists.iter().flat_map(|list| &list.tasks);
+                        reminders_of(in_lists.chain(&tree.tasks))
+                    })
+                    .collect::<Vec<_>>();
 
                 spawn_reloading(&weak, &state, &repositories, &runtime, timezone, {
                     let repositories = Arc::clone(&repositories);
+                    let platform = Arc::clone(&platform);
                     move || async move {
                         project_facades::delete_project(
                             repositories.as_ref(),
@@ -2201,8 +2215,9 @@ where
                             &user_id,
                             &Utc::now(),
                         )
-                        .await
-                        .map(|_| ())
+                        .await?;
+                        cancel_reminders(platform.as_ref(), &reminders).await;
+                        Ok(())
                     }
                 });
             });
@@ -2314,6 +2329,7 @@ where
             let weak = window.as_weak();
             let state = Arc::clone(&self.state);
             let repositories = Arc::clone(&self.repositories);
+            let platform = Arc::clone(&self.platform);
             let runtime = self.runtime.clone();
             let timezone = self.timezone;
             actions.on_delete_task_list(move |list_id| {
@@ -2321,9 +2337,19 @@ where
                 else {
                     return;
                 };
+                let reminders = state
+                    .lock()
+                    .expect("shared state poisoned")
+                    .trees
+                    .iter()
+                    .flat_map(|tree| &tree.task_lists)
+                    .filter(|list| list.id == list_id)
+                    .flat_map(|list| reminders_of(&list.tasks))
+                    .collect::<Vec<_>>();
 
                 spawn_reloading(&weak, &state, &repositories, &runtime, timezone, {
                     let repositories = Arc::clone(&repositories);
+                    let platform = Arc::clone(&platform);
                     move || async move {
                         task_list_facades::delete_task_list(
                             repositories.as_ref(),
@@ -2332,8 +2358,9 @@ where
                             &user_id,
                             &Utc::now(),
                         )
-                        .await
-                        .map(|_| ())
+                        .await?;
+                        cancel_reminders(platform.as_ref(), &reminders).await;
+                        Ok(())
                     }
                 });
             });
@@ -3083,6 +3110,26 @@ async fn schedule_reminders(platform: &dyn Platform, reminders: Vec<ReminderSpec
     }
 }
 
+/// The reminders of `tasks` and their live subtasks at every depth: what to
+/// cancel once the tasks are gone.
+fn reminders_of<'a>(tasks: impl IntoIterator<Item = &'a TaskTree>) -> Vec<(TaskId, DateTime<Utc>)> {
+    tasks
+        .into_iter()
+        .flat_map(TaskTree::walk)
+        .filter(|task| !task.deleted)
+        .flat_map(|task| task.reminders.iter().map(|at| (task.id, *at)))
+        .collect()
+}
+
+async fn cancel_reminders(platform: &dyn Platform, reminders: &[(TaskId, DateTime<Utc>)]) {
+    for (task_id, reminder) in reminders {
+        let id = NotificationId::scheduled(&task_id.as_str(), reminder);
+        if let Err(error) = platform.cancel_notification(&id).await {
+            tracing::warn!(%error, %task_id, "failed to cancel the reminder of a deleted task");
+        }
+    }
+}
+
 /// Hands the OS the complete list of reminders, so that one whose task changed
 /// or went away no longer fires.
 ///
@@ -3621,7 +3668,7 @@ fn write_again<R, Operation, OperationFuture>(
     ));
 }
 
-/// Saves patches one after the other, up to the first that fails.
+/// Saves all the patches, or none of them if one fails.
 async fn update_tasks<R>(
     repositories: Arc<R>,
     project_id: ProjectId,
@@ -3631,17 +3678,7 @@ async fn update_tasks<R>(
 where
     R: InfrastructureRepositoriesTrait + Send + Sync,
 {
-    for (task_id, patch) in updates {
-        task_facades::update_task(
-            repositories.as_ref(),
-            &project_id,
-            &task_id,
-            &patch,
-            &user_id,
-        )
-        .await?;
-    }
-    Ok(())
+    task_facades::update_tasks(repositories.as_ref(), &project_id, &updates, &user_id).await
 }
 
 /// How the user's dates are rendered right now.
@@ -3690,60 +3727,6 @@ fn publish_recurrence_preview(
     window
         .global::<AppState>()
         .set_recurrence_preview(ModelRc::new(VecModel::from(dates)));
-}
-
-/// Stores a task's repeat schedule.
-///
-/// `create_recurrence_rule` saves under the rule's own id, so an edited rule is
-/// written back in place and keeps the link the task already has to it. Only a
-/// rule the task did not have needs `associate`.
-async fn write_recurrence<R>(
-    repositories: &R,
-    project_id: &ProjectId,
-    task_id: &TaskId,
-    rule: RecurrenceRule,
-    associate: bool,
-    user_id: &UserId,
-) -> Result<(), ServiceError>
-where
-    R: InfrastructureRepositoriesTrait + Send + Sync,
-{
-    let rule_id = rule.id;
-    recurrence_facades::create_recurrence_rule(repositories, project_id, rule, user_id).await?;
-
-    if associate {
-        recurrence_facades::create_task_recurrence(
-            repositories,
-            project_id,
-            task_id,
-            &rule_id,
-            user_id,
-        )
-        .await?;
-    }
-    Ok(())
-}
-
-/// Detaches a repeat schedule from a task and removes the rule behind it.
-///
-/// The link goes first: a rule that outlives its link is invisible, while a
-/// task pointing at a rule that is gone would fail to load.
-async fn erase_recurrence<R>(
-    repositories: &R,
-    project_id: &ProjectId,
-    task_id: &TaskId,
-    rule_id: Option<RecurrenceRuleId>,
-) -> Result<(), ServiceError>
-where
-    R: InfrastructureRepositoriesTrait + Send + Sync,
-{
-    recurrence_facades::delete_task_recurrence(repositories, project_id, task_id).await?;
-
-    if let Some(rule_id) = rule_id {
-        recurrence_facades::delete_recurrence_rule(repositories, project_id, rule_id.to_string())
-            .await?;
-    }
-    Ok(())
 }
 
 /// A new task with default values, at the top level (`parent` is `None`) or
@@ -4022,9 +4005,9 @@ fn successor_is_untouched(state: &SharedState, successor: &Successor) -> bool {
 /// Persists a status change together with what it does to a repeating task's
 /// series.
 ///
-/// The steps run in order on one background task: the series only moves once
-/// the status itself was saved, and the reload that shows the result must not
-/// race the status write.
+/// Both are saved together or not at all, so a failure leaves neither a completed
+/// task without its successor nor two tasks sharing one rule. The reload that
+/// shows the result must not race that write.
 #[allow(clippy::too_many_arguments)]
 fn spawn_completion_patch<R>(
     weak: &Weak<AppWindow>,
@@ -4067,14 +4050,34 @@ fn spawn_completion_patch<R>(
     let repositories = Arc::clone(repositories);
     let platform = Arc::clone(platform);
     runtime.spawn(async move {
-        let result = task_facades::update_task(
-            repositories.as_ref(),
-            &project_id,
-            &parsed_id,
-            &patch,
-            &user_id,
-        )
-        .await;
+        let result = match &step {
+            SeriesStep::HandOver(successor) => {
+                let created = &successor.created;
+                let next: Vec<Task> = created.tasks().cloned().collect();
+                recurrence_facades::complete_and_hand_over(
+                    repositories.as_ref(),
+                    &project_id,
+                    &parsed_id,
+                    &patch,
+                    &next,
+                    created.rule.clone(),
+                    &user_id,
+                )
+                .await
+            }
+            SeriesStep::Withdraw(successor) => {
+                recurrence_facades::reopen_and_withdraw(
+                    repositories.as_ref(),
+                    &project_id,
+                    &parsed_id,
+                    &patch,
+                    &successor.created.task.id,
+                    successor.rule_before.clone(),
+                    &user_id,
+                )
+                .await
+            }
+        };
         if let Err(error) = result {
             let ui_error = UiError::from(error);
             tracing::error!(%ui_error, %task_id, "failed to update task");
@@ -4082,6 +4085,15 @@ fn spawn_completion_patch<R>(
             // The habit view ticks the day ahead of the save; redrawing it
             // from the cached tree takes that back.
             schedule::refresh_later(&weak, &state);
+            // The successor is still there, so undoing the completion again
+            // must still find it.
+            if let SeriesStep::Withdraw(successor) = &step {
+                state
+                    .lock()
+                    .expect("shared state poisoned")
+                    .successors
+                    .insert(parsed_id, successor.clone());
+            }
             let code = ui_error.code();
             retry::report_failed_write(&weak, &state, ticket, &ui_error, code, move |context| {
                 spawn_completion_patch(
@@ -4102,62 +4114,40 @@ fn spawn_completion_patch<R>(
 
         match step {
             SeriesStep::HandOver(successor) => {
-                let result =
-                    hand_over_recurrence(repositories.as_ref(), &project_id, &parsed_id, &successor, &user_id)
-                        .await;
-                match result {
-                    Ok(()) => {
-                        let next = &successor.created.task;
-                        let reminders = next
-                            .reminders
-                            .iter()
-                            .map(|at| (next.id.to_string(), next.title.clone(), *at))
-                            .collect();
-                        schedule_reminders(platform.as_ref(), reminders).await;
-                        state
-                            .lock()
-                            .expect("shared state poisoned")
-                            .successors
-                            .insert(parsed_id, successor);
-                    }
-                    Err(error) => {
-                        let ui_error = UiError::from(error);
-                        tracing::error!(%ui_error, %task_id, "failed to create the next recurring task");
-                        report_error(&weak, ui_error.code());
-                    }
-                }
+                let reminders = successor
+                    .created
+                    .tasks()
+                    .flat_map(|task| {
+                        let spec = |at: &_| (task.id.to_string(), task.title.clone(), *at);
+                        task.reminders.iter().map(spec)
+                    })
+                    .collect();
+                schedule_reminders(platform.as_ref(), reminders).await;
+                state
+                    .lock()
+                    .expect("shared state poisoned")
+                    .successors
+                    .insert(parsed_id, successor);
             }
             SeriesStep::Withdraw(successor) => {
-                let result = withdraw_successor(
-                    repositories.as_ref(),
-                    &project_id,
-                    &parsed_id,
-                    &successor,
-                    &user_id,
-                )
-                .await;
-                match result {
-                    Ok(()) => {
-                        let next_id = successor.created.task.id.to_string();
-                        for reminder in &successor.created.task.reminders {
-                            let id = NotificationId::scheduled(&next_id, reminder);
-                            if let Err(error) = platform.cancel_notification(&id).await {
-                                tracing::warn!(%error, %next_id, "failed to cancel withdrawn task reminder");
-                            }
-                        }
-                        if let Err(error) = weak.upgrade_in_event_loop(move |window| {
-                            if window.global::<AppState>().get_selected_task_id() == next_id {
-                                clear_selection(&window);
-                            }
-                        }) {
-                            tracing::error!(%error, "could not clear the withdrawn task selection");
-                        }
+                state
+                    .lock()
+                    .expect("shared state poisoned")
+                    .successors
+                    .remove(&parsed_id);
+                let reminders: Vec<_> = successor
+                    .created
+                    .tasks()
+                    .flat_map(|task| task.reminders.iter().map(|at| (task.id, *at)))
+                    .collect();
+                cancel_reminders(platform.as_ref(), &reminders).await;
+                let next_id = successor.created.task.id.to_string();
+                if let Err(error) = weak.upgrade_in_event_loop(move |window| {
+                    if window.global::<AppState>().get_selected_task_id() == next_id {
+                        clear_selection(&window);
                     }
-                    Err(error) => {
-                        let ui_error = UiError::from(error);
-                        tracing::error!(%ui_error, %task_id, "failed to withdraw the next recurring task");
-                        report_error(&weak, ui_error.code());
-                    }
+                }) {
+                    tracing::error!(%error, "could not clear the withdrawn task selection");
                 }
             }
         }
@@ -4165,85 +4155,10 @@ fn spawn_completion_patch<R>(
     });
 }
 
-/// Creates the next task in a series, with its own copies of the completed
-/// task's subtasks at every depth, and moves the rule over to it.
-///
-/// The completed task gives up its link, so the rule is never shared: editing
-/// or clearing the schedule on one task cannot reach the other. The copied
-/// subtasks carry no rule of their own — only the task repeats.
-async fn hand_over_recurrence<R>(
-    repositories: &R,
-    project_id: &ProjectId,
-    completed_id: &TaskId,
-    successor: &Successor,
-    user_id: &UserId,
-) -> Result<(), ServiceError>
-where
-    R: InfrastructureRepositoriesTrait + Send + Sync,
-{
-    let next = &successor.created.task;
-    let Some(rule) = next.recurrence_rule.clone() else {
-        return Ok(());
-    };
-    task_facades::create_task(repositories, project_id, next, user_id).await?;
-    for tag_id in &next.tag_ids {
-        task_facades::add_task_tag_relation(repositories, project_id, &next.id, tag_id, user_id)
-            .await?;
-    }
-    // Parents come before their children, so each parent exists when its
-    // children are created.
-    for sub_task in &successor.created.sub_tasks {
-        task_facades::create_task(repositories, project_id, sub_task, user_id).await?;
-        for tag_id in &sub_task.tag_ids {
-            task_facades::add_task_tag_relation(
-                repositories,
-                project_id,
-                &sub_task.id,
-                tag_id,
-                user_id,
-            )
-            .await?;
-        }
-    }
-    recurrence_facades::delete_task_recurrence(repositories, project_id, completed_id).await?;
-    write_recurrence(repositories, project_id, &next.id, rule, true, user_id).await
-}
-
-/// Reverses `hand_over_recurrence`: deletes the successor and gives the rule
-/// back to the task it came from, as that task had it.
-///
-/// The successor's link goes first, so a failure part way leaves at worst a
-/// task without a schedule, never two tasks sharing one rule. Deleting the
-/// task takes its copied subtasks with it, in the same transaction.
-async fn withdraw_successor<R>(
-    repositories: &R,
-    project_id: &ProjectId,
-    completed_id: &TaskId,
-    successor: &Successor,
-    user_id: &UserId,
-) -> Result<(), ServiceError>
-where
-    R: InfrastructureRepositoriesTrait + Send + Sync,
-{
-    let next_id = &successor.created.task.id;
-    recurrence_facades::delete_task_recurrence(repositories, project_id, next_id).await?;
-    task_facades::delete_task(repositories, project_id, next_id, user_id, &Utc::now()).await?;
-    write_recurrence(
-        repositories,
-        project_id,
-        completed_id,
-        successor.rule_before.clone(),
-        true,
-        user_id,
-    )
-    .await
-}
-
 /// Persists a batch of `order_index` (and list) changes.
 ///
-/// Applied one task at a time because the repository has no bulk write. The
-/// first failure stops the batch and reloads: a half-applied order is worse
-/// than a stale one, and only storage can say what the order really is.
+/// Saved all together or not at all: a half-applied order is worse than a stale
+/// one. A failure reloads, since the rows already show the new order.
 fn spawn_order_updates<R>(
     weak: &Weak<AppWindow>,
     state: &Arc<Mutex<SharedState>>,
@@ -5288,5 +5203,28 @@ mod tests {
             ],
             "a reminder on a row the user deleted must not still fire"
         );
+    }
+
+    #[test]
+    fn a_deletion_takes_along_the_reminders_of_every_live_task() {
+        let due = Utc::now();
+        let with_reminder = |title: &str| TaskTree {
+            reminders: vec![due],
+            ..task_named(title)
+        };
+        let child = with_reminder("Find the card");
+        let gone = TaskTree {
+            deleted: true,
+            ..with_reminder("Never mind")
+        };
+        let task = TaskTree {
+            sub_tasks: vec![child.clone(), gone],
+            ..with_reminder("Call the dentist")
+        };
+        let quiet = task_named("No reminder");
+
+        let reminders = reminders_of([&task, &quiet]);
+
+        assert_eq!(reminders, [(task.id, due), (child.id, due)]);
     }
 }

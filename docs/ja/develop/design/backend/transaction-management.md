@@ -54,6 +54,24 @@ ViewModel → Facade ──┐
 「キュー登録 + SQLite の `*_with_txn`」を 1 トランザクションにまとめる。
 Automerge へは直接書き込まない（[`../data/automerge-sync-queue.md`](../data/automerge-sync-queue.md)）。
 
+### 複数の書き込みからなる操作
+
+タスクとタグ付けの同時作成のように、1 つの操作が複数の書き込みからなるときは、
+`TransactionalWritePort::write_transactionally` に `ProjectWrite` の列を渡す。
+1 つでも失敗したら、それまでの分もキューの行も残らない。リポジトリを続けて呼ぶ形にはしない
+（途中で失敗すると、半端な状態が残る）。
+
+| 操作 | 入口（Facade） |
+| --- | --- |
+| 繰り返しの保存・解除 | `recurrence_facades::set_recurrence` / `clear_recurrence` |
+| 完了と次の回の作成、その取り消し | `recurrence_facades::complete_and_hand_over` / `reopen_and_withdraw` |
+| タグ・担当者つきのタスクの作成 | `task_facades::create_tasks` |
+| 並び替え | `task_facades::update_tasks` |
+| 新しいタグの作成と関連付け | `task_facades::add_task_tag` |
+
+検証（親子の決まり、ルールの値）は書き込みの前に Service で済ませる。Web 版
+（`flequit-infrastructure-web`）では、同じ列が同期サーバへの 1 つの要求になる。
+
 ## 3. 主要コントラクト
 
 ### `TransactionManager` トレイト
@@ -160,7 +178,7 @@ Automerge 側のロールバック（以前のスナップショット復元）�
 | 3 | 削除処理拡張: タスク削除 (cascade)、プロジェクト削除 (包括的 cascade) | ✅ |
 | 4 | Repository 層クリーンアップ (旧 `delete_with_relations()` 廃止、内部トランザクション処理を Repository から除去) | ✅ |
 | 5 | Automerge 同期キュー: 削除・復元・保存・更新・関連操作を「SQLite + キュー登録」の 1 トランザクションに統一し、Automerge への反映をバックグラウンド化 | ✅ |
-| - | 複数エンティティにまたがる作成・更新（例: タスクとタグ付けの同時作成）を 1 トランザクションにまとめる | 予定 |
+| 6 | 複数エンティティにまたがる作成・更新（例: タスクとタグ付けの同時作成）を 1 トランザクションにまとめる | ✅ |
 
 実装ファイル参照:
 

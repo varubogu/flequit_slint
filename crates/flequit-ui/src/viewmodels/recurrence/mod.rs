@@ -169,6 +169,13 @@ pub struct NextOccurrence {
     pub rule: RecurrenceRule,
 }
 
+impl NextOccurrence {
+    /// The task and its subtasks, parents before their children.
+    pub fn tasks(&self) -> impl Iterator<Item = &Task> {
+        std::iter::once(&self.task).chain(&self.sub_tasks)
+    }
+}
+
 /// The occurrence that takes over a repeating task once it is completed.
 ///
 /// The next task is due on the rule's next date after the completed one's due
