@@ -33,10 +33,12 @@ pass() {
 
 check_no_dep() {
   local crate="$1" forbidden="$2"
-  local manifest="crates/$crate/Cargo.toml"
+  # The folder under crates/ says who uses the crate.
+  local manifest
+  manifest="$(echo crates/*/"$crate"/Cargo.toml)"
 
   if [[ ! -f "$manifest" ]]; then
-    fail "$manifest not found"
+    fail "no Cargo.toml for $crate under crates/"
     return
   fi
 
@@ -143,12 +145,12 @@ done
 
 cfg_hits="$(grep -rnE '#\[cfg(_attr)?\([^)]*target_(os|arch|family|vendor)' \
   --include='*.rs' crates/ \
-  | grep -v '^crates/flequit-platform/src/platform/' \
+  | grep -v '^crates/client/flequit-platform/src/platform/' \
   | grep -vE ':[[:space:]]*//' \
   || true)"
 
 if [[ -n "$cfg_hits" ]]; then
-  fail "platform cfg outside crates/flequit-platform/src/platform/:"
+  fail "platform cfg outside crates/client/flequit-platform/src/platform/:"
   echo "$cfg_hits" >&2
 else
   pass "platform cfg is confined to flequit-platform/src/platform/"
@@ -161,7 +163,7 @@ fi
 
 path_hits="$(grep -rnE '"(~|/home/|/Users/|C:\\\\Users)' \
   --include='*.rs' crates/ \
-  | grep -v '^crates/flequit-platform/' \
+  | grep -v '^crates/client/flequit-platform/' \
   | grep -v '/tests/' \
   || true)"
 
@@ -178,7 +180,7 @@ fi
 # run background work and wait through flequit_platform::runtime. Channels and
 # locks (tokio::sync) work everywhere. Tests may use Tokio.
 
-runtime_hits="$(find crates/flequit-ui/src crates/flequit-core/src -name '*.rs' -exec awk '
+runtime_hits="$(find crates/client/flequit-ui/src crates/client/flequit-core/src -name '*.rs' -exec awk '
     FNR == 1 { is_test = 0 }
     /^#\[cfg\(test\)\]/ { is_test = 1 }
     !is_test && !/^[[:space:]]*\/\// \

@@ -68,13 +68,13 @@ cargo test -j 4                                  # テスト（-j 4 必須）
 ```text
 Slint UI (.slint)
     ↕  生成された Rust バインディング
-ViewModel          crates/flequit-ui/src/viewmodels/
+ViewModel          crates/client/flequit-ui/src/viewmodels/
     ↓
-Facade / Service   crates/flequit-core/
+Facade / Service   crates/client/flequit-core/
     ↓
-Repository トレイト crates/flequit-repository/
+Repository トレイト crates/client/flequit-repository/
     ↓
-SQLite / Automerge crates/flequit-infrastructure-*/
+SQLite / Automerge crates/infrastructure/flequit-infrastructure-*/
 
 flequit-platform   OS 抽象化（パス・通知・ダイアログ・Capability）
 ```

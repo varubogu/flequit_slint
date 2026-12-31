@@ -91,8 +91,8 @@ SQLite が先に確定し、Automerge は同期キュー経由で追いつく（
 2. **Rust モデル作成**: `flequit-model`, `flequit-infrastructure-sqlite`, `flequit-infrastructure-automerge` の各 `src/models/user_preferences/` 配下に追加
 3. **Repository trait 追加**: `flequit-repository/src/repositories/user_preferences/`
 4. **サービス / facade 実装**: `flequit-core/src/services/user_preferences/`、`flequit-core/src/facades/`
-5. **UI 型と Adapter**: `crates/flequit-ui/ui/globals/` の `struct` 定義と `src/adapters/`
-6. **ViewModel 実装**: Slint コールバックの配線は `crates/flequit-ui/src/viewmodels/app.rs`、
+5. **UI 型と Adapter**: `crates/client/flequit-ui/ui/globals/` の `struct` 定義と `src/adapters/`
+6. **ViewModel 実装**: Slint コールバックの配線は `crates/client/flequit-ui/src/viewmodels/app.rs`、
    ウィンドウ無しで検証できる純粋ロジックは `viewmodels/<機能>/` へ切り出す
    （`viewmodels/settings/` が既存の例）
 

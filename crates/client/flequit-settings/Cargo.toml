@@ -27,4 +27,4 @@ partially = { version = "0.2.1", features = ["derive"]}
 # テスト用
 tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
-flequit-testing = { path = "../flequit-testing" }
+flequit-testing.workspace = true

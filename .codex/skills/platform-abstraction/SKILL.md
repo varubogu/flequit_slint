@@ -10,7 +10,7 @@ Use this skill whenever behavior differs by operating system.
 ## Hard rule
 
 `#[cfg(target_os = ...)]` and `#[cfg(target_arch = ...)]` live **only inside
-`crates/flequit-platform/src/platform/`**. If you need an OS check elsewhere,
+`crates/client/flequit-platform/src/platform/`**. If you need an OS check elsewhere,
 the abstraction is missing — add it to `flequit-platform` instead.
 
 CI enforces this via `./scripts/check-crate-deps.sh`.

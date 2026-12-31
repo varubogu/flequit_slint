@@ -18,7 +18,7 @@ Runtime switching via `slint::select_bundled_translation(lang)`.
 - `i18n/flequit-ui.pot` — extraction template (generated)
 - `i18n/en/LC_MESSAGES/flequit-ui.po`
 - `i18n/ja/LC_MESSAGES/flequit-ui.po`
-- `crates/flequit-ui/build.rs` — bundles translations
+- `crates/client/flequit-ui/build.rs` — bundles translations
 
 ## Syntax
 

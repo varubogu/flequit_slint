@@ -28,7 +28,7 @@ Slint `kebab-case` becomes `snake_case` in generated Rust APIs
 - One responsibility per file/module.
 - 200+ lines: split. 100+ lines: consider splitting.
 - Exceptions: config files, data definitions, migrations.
-- `.slint` lives only in `crates/flequit-ui/ui/`.
+- `.slint` lives only in `crates/client/flequit-ui/ui/`.
 
 ## Typing
 

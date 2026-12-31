@@ -31,8 +31,8 @@ Slint 版は Rust 単一言語のため、Vitest / Playwright のような
 ## テストファイル構成
 
 ```text
-crates/<crate>/src/**.rs           # 単体テスト（#[cfg(test)] mod tests）
-crates/<crate>/tests/              # クレート内結合テスト
+crates/<group>/<crate>/src/**.rs           # 単体テスト（#[cfg(test)] mod tests）
+crates/<group>/<crate>/tests/              # クレート内結合テスト
 tests/
 ├── integration/                   # クレート横断の結合テスト
 └── system/                        # 実際の利用シナリオに沿ったテスト
@@ -106,7 +106,7 @@ ViewModel は `Rc<VecModel<T>>` と内部状態を持つだけなので、UI を
 ViewModel の単体テストは「ハンドラが正しく動くか」しか見ない。
 **「操作がハンドラまで届くか」** は別の問題であり、実際に届いていない不具合が起きた。
 
-`crates/flequit-ui/tests/interaction.rs` が、表示なしで UI を駆動して検証する。
+`crates/client/flequit-ui/tests/interaction.rs` が、表示なしで UI を駆動して検証する。
 
 ### 仕組み
 
@@ -135,7 +135,7 @@ ViewModel の単体テストは「ハンドラが正しく動くか」しか見�
    アクセシビリティツリーに現れない。
 4. **デバッグ情報が必要**
    `slint-build` の `with_debug_info(true)` を debug ビルドで有効にしている
-   （`crates/flequit-ui/build.rs`）。リリースビルドでは無効。
+   （`crates/client/flequit-ui/build.rs`）。リリースビルドでは無効。
 5. **ロケールを固定する**
    翻訳は実際に効くため、システム言語によってラベルが変わる。
    テスト冒頭で `slint::select_bundled_translation("en")` を呼ぶ

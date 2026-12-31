@@ -1,7 +1,7 @@
 # 設定
 
-> 実装の正本: `crates/flequit-ui/ui/views/settings/settings-dialog.slint` と
-> `crates/flequit-ui/src/viewmodels/settings/`。
+> 実装の正本: `crates/client/flequit-ui/ui/views/settings/settings-dialog.slint` と
+> `crates/client/flequit-ui/src/viewmodels/settings/`。
 
 - 設定画面はモーダルウインドウとして表示する。
 - 画面左上に「戻る」ボタンを配置する。
@@ -169,13 +169,13 @@
   いずれも選択が即座に描画へ反映される（フォントは `AppWindow.default-font-family`
   を通して適用する）
   （テーマは `Theme.dark` と std-widgets の `Palette.color-scheme` の両方を切り替える）
-- アカウント設定: 登録した②の一覧と表示名の変更（ViewModel は `crates/flequit-ui/src/viewmodels/app/account.rs`）
+- アカウント設定: 登録した②の一覧と表示名の変更（ViewModel は `crates/client/flequit-ui/src/viewmodels/app/account.rs`）
 - データ同期: 同期キューの件数、反映を諦めた変更の一覧と再投入、保存済みの内容での修復
-  （ViewModel は `crates/flequit-ui/src/viewmodels/app/sync_diagnostics.rs`）
+  （ViewModel は `crates/client/flequit-ui/src/viewmodels/app/sync_diagnostics.rs`）
 - カレンダーへの書き出し: 追加・検索の差し替え・終了
 - カレンダーのリンク: 作成・検索の差し替え・URL の作り直し・削除
-  （ViewModel は `crates/flequit-ui/src/viewmodels/app/calendar_feed.rs`）
-- Web で使う・サーバにログイン中（ViewModel は `crates/flequit-ui/src/viewmodels/app/web_access.rs`）
+  （ViewModel は `crates/client/flequit-ui/src/viewmodels/app/calendar_feed.rs`）
+- Web で使う・サーバにログイン中（ViewModel は `crates/client/flequit-ui/src/viewmodels/app/web_access.rs`）
 - プラットフォーム項目: `Capabilities` が対応を示す項目のみ表示
 - レスポンシブ: `Expanded` / `Medium` は全項目をスクロール表示し、`Compact` はカテゴリ一覧と詳細の二階層遷移
 

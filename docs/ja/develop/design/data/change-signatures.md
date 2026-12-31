@@ -4,7 +4,7 @@ Automerge の変更に付ける署名を、どこに、どの形で保存する�
 ②とどう結び付けるかは [`authentication.md`](./authentication.md#署名によるなりすまし防止) を参照。
 
 - 決定日: 2026-12-20
-- 状態: 実装済み（`crates/flequit-infrastructure-automerge/src/signatures/`）。鍵の作成と端末鍵の保存
+- 状態: 実装済み（`crates/infrastructure/flequit-infrastructure-automerge/src/signatures/`）。鍵の作成と端末鍵の保存
   （`flequit-infrastructure/src/infrastructure_repositories/signing.rs`、OS の資格情報ストアは `flequit-platform`）、
   同期キューのワーカーからの書き込み、取り込みでの検証（`Document::import_verified`）まで。
   同期フォルダでの送受信（[`folder-sync.md`](./folder-sync.md)）から使う

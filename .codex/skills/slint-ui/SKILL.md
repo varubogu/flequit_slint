@@ -1,11 +1,11 @@
 ---
 name: slint-ui
-description: Implement Slint UI components and ViewModels for Flequit, covering property/callback wiring, model updates, optimistic updates, thread boundaries, and responsive layout. Use when adding or modifying anything under crates/flequit-ui.
+description: Implement Slint UI components and ViewModels for Flequit, covering property/callback wiring, model updates, optimistic updates, thread boundaries, and responsive layout. Use when adding or modifying anything under crates/client/flequit-ui.
 ---
 
 # Slint UI Skill
 
-Use this skill for work in `crates/flequit-ui` (`.slint` files, ViewModels, Adapters).
+Use this skill for work in `crates/client/flequit-ui` (`.slint` files, ViewModels, Adapters).
 
 ## Layer responsibilities
 
@@ -130,7 +130,7 @@ instead of discarding them, and confirm every overlay has a path that clears it.
 
 - `cargo check --quiet` → `cargo clippy --all-targets -- -D warnings`
 - `cargo test -p flequit-ui -j 4` (includes `tests/interaction.rs`)
-- Preview a single file: `slint-viewer crates/flequit-ui/ui/views/<...>.slint`
+- Preview a single file: `slint-viewer crates/client/flequit-ui/ui/views/<...>.slint`
 - Check layout at 599 / 600 / 1023 / 1024px
 
 Details: `docs/ja/develop/design/ui/` and `docs/ja/develop/rules/ui.md`.

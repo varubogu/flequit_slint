@@ -27,7 +27,7 @@ raw="$(mktemp)"
 trap 'rm -f "$raw"' EXIT
 
 # sort keeps the entry order independent of the filesystem's directory order.
-find crates/flequit-ui/ui -name '*.slint' \
+find crates/client/flequit-ui/ui -name '*.slint' \
   | sort \
   | xargs slint-tr-extractor -o "$raw"
 

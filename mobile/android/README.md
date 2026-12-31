@@ -39,8 +39,8 @@ adb logcat -s flequit          # the tag the platform log sink writes under
 
 | Concern | Location |
 | --- | --- |
-| Entry point (`android_main`) | `crates/flequit-app/src/entry_android.rs` |
-| Paths, notifications, intents | `crates/flequit-platform/src/platform/android.rs` |
+| Entry point (`android_main`) | `crates/client/flequit-app/src/entry_android.rs` |
+| Paths, notifications, intents | `crates/client/flequit-platform/src/platform/android.rs` |
 | SAF picker, login page and lifecycle glue | `app/src/main/java/com/varubogu/flequit/FlequitActivity.java` |
 | Files in a picked sync folder | `SyncFolders.java`, next to it |
 | Scheduled reminders | `Reminders.java` and `ReminderReceiver.java`, next to it |

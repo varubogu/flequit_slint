@@ -2,7 +2,7 @@
 
 Flequit で採用する Slint 中心の UI 設計パターン。
 
-> 実装の正本は `crates/flequit-ui/ui/` および `crates/flequit-ui/src/` を参照。
+> 実装の正本は `crates/client/flequit-ui/ui/` および `crates/client/flequit-ui/src/` を参照。
 > 本書は原則と適用範囲のみを述べる。
 
 ## ファイル分割指針
@@ -216,7 +216,7 @@ tail := FocusSentinel { wrapped => { head.focus(); } }
 `tail` を無効にすれば Tab はそのまま帯へ進む。帯の終わりの `error-tail` が `focus-request` でダイアログの `head` へ戻し、
 逆向きは `head` が `tabbed-before-start` で `error-tail` へ渡す。
 
-`crates/flequit-ui/tests/interaction.rs` の
+`crates/client/flequit-ui/tests/interaction.rs` の
 `a_modal_keeps_keyboard_focus_inside_itself` と
 `an_error_can_be_handled_with_the_keyboard` が全ダイアログを検証している。
 

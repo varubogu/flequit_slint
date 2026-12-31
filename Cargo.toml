@@ -1,26 +1,26 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/flequit-types",
-    "crates/flequit-platform",
-    "crates/flequit-model",
-    "crates/flequit-query",
-    "crates/flequit-repository",
-    "crates/flequit-core",
-    "crates/flequit-infrastructure-sqlite",
-    "crates/flequit-infrastructure-automerge",
-    "crates/flequit-infrastructure-remote",
-    "crates/flequit-infrastructure-web",
-    "crates/flequit-infrastructure",
-    "crates/flequit-settings",
-    "crates/flequit-sync",
-    "crates/flequit-server",
-    "crates/flequit-sync-tests",
-    "crates/flequit-testing",
-    "crates/flequit-ui",
-    "crates/flequit-web",
-    "crates/flequit-web-api",
-    "crates/flequit-app",
+    "crates/shared/flequit-types",
+    "crates/client/flequit-platform",
+    "crates/shared/flequit-model",
+    "crates/shared/flequit-query",
+    "crates/client/flequit-repository",
+    "crates/client/flequit-core",
+    "crates/infrastructure/flequit-infrastructure-sqlite",
+    "crates/infrastructure/flequit-infrastructure-automerge",
+    "crates/infrastructure/flequit-infrastructure-remote",
+    "crates/infrastructure/flequit-infrastructure-web",
+    "crates/infrastructure/flequit-infrastructure",
+    "crates/client/flequit-settings",
+    "crates/shared/flequit-sync",
+    "crates/server/flequit-server",
+    "crates/testing/flequit-sync-tests",
+    "crates/testing/flequit-testing",
+    "crates/client/flequit-ui",
+    "crates/client/flequit-web",
+    "crates/shared/flequit-web-api",
+    "crates/client/flequit-app",
 ]
 
 [workspace.package]
@@ -31,24 +31,24 @@ repository = "https://github.com/varubogu/flequit_slint"
 
 [workspace.dependencies]
 # Internal crates
-flequit-types = { path = "crates/flequit-types" }
-flequit-platform = { path = "crates/flequit-platform" }
-flequit-infrastructure-remote = { path = "crates/flequit-infrastructure-remote" }
-flequit-model = { path = "crates/flequit-model" }
-flequit-query = { path = "crates/flequit-query" }
-flequit-repository = { path = "crates/flequit-repository" }
-flequit-core = { path = "crates/flequit-core" }
-flequit-infrastructure = { path = "crates/flequit-infrastructure" }
-flequit-infrastructure-sqlite = { path = "crates/flequit-infrastructure-sqlite" }
-flequit-infrastructure-automerge = { path = "crates/flequit-infrastructure-automerge" }
-flequit-infrastructure-web = { path = "crates/flequit-infrastructure-web" }
-flequit-settings = { path = "crates/flequit-settings" }
-flequit-server = { path = "crates/flequit-server" }
-flequit-sync = { path = "crates/flequit-sync" }
-flequit-testing = { path = "crates/flequit-testing" }
-flequit-ui = { path = "crates/flequit-ui" }
-flequit-web = { path = "crates/flequit-web" }
-flequit-web-api = { path = "crates/flequit-web-api" }
+flequit-types = { path = "crates/shared/flequit-types" }
+flequit-platform = { path = "crates/client/flequit-platform" }
+flequit-infrastructure-remote = { path = "crates/infrastructure/flequit-infrastructure-remote" }
+flequit-model = { path = "crates/shared/flequit-model" }
+flequit-query = { path = "crates/shared/flequit-query" }
+flequit-repository = { path = "crates/client/flequit-repository" }
+flequit-core = { path = "crates/client/flequit-core" }
+flequit-infrastructure = { path = "crates/infrastructure/flequit-infrastructure" }
+flequit-infrastructure-sqlite = { path = "crates/infrastructure/flequit-infrastructure-sqlite" }
+flequit-infrastructure-automerge = { path = "crates/infrastructure/flequit-infrastructure-automerge" }
+flequit-infrastructure-web = { path = "crates/infrastructure/flequit-infrastructure-web" }
+flequit-settings = { path = "crates/client/flequit-settings" }
+flequit-server = { path = "crates/server/flequit-server" }
+flequit-sync = { path = "crates/shared/flequit-sync" }
+flequit-testing = { path = "crates/testing/flequit-testing" }
+flequit-ui = { path = "crates/client/flequit-ui" }
+flequit-web = { path = "crates/client/flequit-web" }
+flequit-web-api = { path = "crates/shared/flequit-web-api" }
 
 # UI
 # `unstable-winit-030` is enabled per crate (see those Cargo.toml files), not

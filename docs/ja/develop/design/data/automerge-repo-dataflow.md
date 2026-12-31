@@ -42,7 +42,7 @@ IPC が存在しないため、Tauri 版にあった Commands 層とシリアラ
 
 以前は全員のプロフィールと個人設定を `user.automerge` 1 つに入れていた。共有するものとしないものを
 文書の単位で分けるため②ごとの 2 つに分け、起動時に移し替えて `user.automerge` は `.deleted/` へ移す
-（`crates/flequit-infrastructure-automerge/src/infrastructure/users/legacy.rs`）。
+（`crates/infrastructure/flequit-infrastructure-automerge/src/infrastructure/users/legacy.rs`）。
 
 ### 設計根拠
 
@@ -56,7 +56,7 @@ IPC が存在しないため、Tauri 版にあった Commands 層とシリアラ
 
 ## 3. Repository API パターン
 
-Repository 層は階層的データアクセスを提供する。詳細な API シグネチャは `crates/flequit-repository/src/repositories/...` を参照。
+Repository 層は階層的データアクセスを提供する。詳細な API シグネチャは `crates/client/flequit-repository/src/repositories/...` を参照。
 
 主要操作:
 
@@ -135,7 +135,7 @@ Repository（統合リポジトリ）
 4. **マッピング構築**: 双方向マップをメモリ内に構築
 5. **実行時アクセス**: 全ファイル操作でインメモリマッピングを使用
 
-実装参照: `crates/flequit-infrastructure-automerge/src/infrastructure/file_storage.rs`
+実装参照: `crates/infrastructure/flequit-infrastructure-automerge/src/infrastructure/file_storage.rs`
 
 ### ファイルポータビリティの利点
 

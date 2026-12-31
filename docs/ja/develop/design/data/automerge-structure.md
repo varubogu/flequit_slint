@@ -2,7 +2,7 @@
 
 Flequit のデータ管理は、ローカル環境での CRDT (Conflict-free Replicated Data Type) による分散同期を目的とした Automerge ベースのシステム。データは複数の Automerge ドキュメントに分散保存され、将来のクラウド同期や競合解決に対応する設計。
 
-> 実装の正本は `crates/flequit-infrastructure-automerge/` を参照。データフロー全体は [`automerge-repo-dataflow.md`](./automerge-repo-dataflow.md) 参照。
+> 実装の正本は `crates/infrastructure/flequit-infrastructure-automerge/` を参照。データフロー全体は [`automerge-repo-dataflow.md`](./automerge-repo-dataflow.md) 参照。
 
 ## ドキュメント分割
 
@@ -85,7 +85,7 @@ Flequit のデータ管理は、ローカル環境での CRDT (Conflict-free Rep
 - 旧サブタスクの繰り返しの関連は UI から書いていなかったため移さずに消す
 - 一度も書き込まれないプロジェクトには旧集合が残るが、画面の読み取りは SQLite なので見え方は変わらない。
   将来 Automerge から SQLite を作り直すときは、先にこの移行を通すこと
-- 実装: `crates/flequit-infrastructure-automerge/src/infrastructure/task_projects/legacy_subtasks.rs`
+- 実装: `crates/infrastructure/flequit-infrastructure-automerge/src/infrastructure/task_projects/legacy_subtasks.rs`
 
 ## データアクセスパターン
 
@@ -95,10 +95,10 @@ Flequit のデータ管理は、ローカル環境での CRDT (Conflict-free Rep
 
 実装参照:
 
-- 集合: `crates/flequit-infrastructure-automerge/src/infrastructure/collection/`
-- 差分書き込みと JSON 変換: `crates/flequit-infrastructure-automerge/src/infrastructure/json/`
-- ドキュメント管理: `crates/flequit-infrastructure-automerge/src/infrastructure/document_manager.rs`
-- UI からの呼び出し口は facade。一覧は `crates/flequit-core/src/facades/mod.rs` 参照
+- 集合: `crates/infrastructure/flequit-infrastructure-automerge/src/infrastructure/collection/`
+- 差分書き込みと JSON 変換: `crates/infrastructure/flequit-infrastructure-automerge/src/infrastructure/json/`
+- ドキュメント管理: `crates/infrastructure/flequit-infrastructure-automerge/src/infrastructure/document_manager.rs`
+- UI からの呼び出し口は facade。一覧は `crates/client/flequit-core/src/facades/mod.rs` 参照
 
 ### Tree 系 API
 
@@ -133,7 +133,7 @@ Profile Document は他と異なり以下の制約がある。
 
 対象の②がこの端末の①（`Account.users`）に登録されている場合のみ編集を許可する（`user_service::can_edit_user_profile`）。
 
-実装参照: `crates/flequit-core/src/services/user_service.rs` (該当があれば)
+実装参照: `crates/client/flequit-core/src/services/user_service.rs` (該当があれば)
 
 ### 更新ロジック
 

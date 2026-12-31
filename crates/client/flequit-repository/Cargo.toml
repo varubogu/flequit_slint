@@ -9,8 +9,8 @@ name = "flequit_repository"
 crate-type = ["rlib"]
 
 [dependencies]
-flequit-types = { path = "../flequit-types" }
-flequit-model = { path = "../flequit-model" }
+flequit-types.workspace = true
+flequit-model.workspace = true
 
 # Serialization
 serde = { version = "1", features = ["derive"] }

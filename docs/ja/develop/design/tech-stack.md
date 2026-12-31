@@ -12,7 +12,7 @@ WebView / IPC を持たず、UI からドメインロジックまでを 1 つの
 | Linux | 必須 | Phase 1 | `cargo build` + `cargo-packager` |
 | Android | 必須 | Phase 2 | Gradle + `cargo-ndk`（`mobile/android/`） |
 | iOS | 必須 | Phase 2 | XcodeGen + `cargo build --target aarch64-apple-ios`（`mobile/ios/`） |
-| Web (WASM) | サーバ必須 | Phase 2 | `wasm-bindgen`（`crates/flequit-web` + `web/`） |
+| Web (WASM) | サーバ必須 | Phase 2 | `wasm-bindgen`（`crates/client/flequit-web` + `web/`） |
 
 - **Phase 1 / Phase 2** は実装着手順であり、設計・ドキュメントは最初から全対応で記述する。
 - Web は、アプリと同じ `flequit-ui` と `flequit-core` をブラウザで動かし、保存だけを同期サーバへの要求に差し替える
@@ -29,7 +29,7 @@ WebView / IPC を持たず、UI からドメインロジックまでを 1 つの
 - **レンダラ**: FemtoVG（デスクトップ既定）/ Skia（モバイル・高負荷描画時の選択肢）
 - **ウィンドウ/バックエンド**: winit（デスクトップ）/ `android-activity`（Android）/ UIKit（iOS）
 - **i18n**: Slint 組み込み翻訳（`@tr()` + bundled translations）
-- **アイコン**: SVG アセット（`crates/flequit-ui/ui/assets/icons/`）
+- **アイコン**: SVG アセット（`crates/client/flequit-ui/ui/assets/icons/`）
 - **テーマ**: Slint global singleton によるトークン定義（ライト/ダーク/カスタム）
 
 ### コア / データ
@@ -76,7 +76,8 @@ OS 連携 API はプラットフォームごとに可否と実装が異なるた
 
 ## Rust クレート構成
 
-`crates/` 配下の workspace クレート:
+`crates/` 配下の workspace クレート。どのフォルダ（`shared` / `client` / `infrastructure` / `server` / `testing`）に
+置くかは、誰が使うかで決める（[`../rules/file-structure.md`](../rules/file-structure.md)）:
 
 | クレート | 責務 |
 | --- | --- |

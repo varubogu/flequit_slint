@@ -5,7 +5,7 @@ Tauri 版に存在した「バックエンドアダプタ層（`infrastructure/b
 Slint 版では不要になり、**ViewModel が facade を直接呼び出す**。
 
 > レイヤー全体の関係は [`layers.md`](./layers.md) を参照。
-> facade の実装の正本は `crates/flequit-core/src/facades/`。
+> facade の実装の正本は `crates/client/flequit-core/src/facades/`。
 
 ## Tauri 版からの変更点
 

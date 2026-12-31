@@ -5,8 +5,8 @@
 繰り返しルールを次の回へ引き継ぐ。
 
 - 画面全体の構成: [メイン画面](./main.md)
-- 実装: `crates/flequit-ui/src/viewmodels/recurrence/`、
-  `crates/flequit-ui/src/viewmodels/app.rs`
+- 実装: `crates/client/flequit-ui/src/viewmodels/recurrence/`、
+  `crates/client/flequit-ui/src/viewmodels/app.rs`
 - 対応するエンティティ: [プロジェクト系エンティティ](../../../data/entity/projects.md) の
   `RecurrenceRule` / `TaskRecurrence`
 

@@ -55,7 +55,7 @@ Checks:
 ## Platform checks
 
 - `#[cfg(target_os = ...)]` / `#[cfg(target_arch = ...)]` appear only inside
-  `crates/flequit-platform/src/platform/`.
+  `crates/client/flequit-platform/src/platform/`.
 - No hardcoded filesystem paths; everything goes through `flequit_platform::paths`.
 - Unsupported features are gated by `Capability`, not by returning errors at call time.
 

@@ -50,7 +50,7 @@ Translation mocks are **not needed** — ViewModels handle identifiers, not text
 
 ## Interaction tests (UI shell)
 
-`crates/flequit-ui/tests/interaction.rs` checks that user actions actually reach
+`crates/client/flequit-ui/tests/interaction.rs` checks that user actions actually reach
 their handlers — a gap unit tests cannot see.
 
 Constraints, all non-negotiable:

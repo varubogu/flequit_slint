@@ -3,16 +3,16 @@
 Slint 版では UI とドメインが同一プロセスに同居する。IPC のような物理的な境界がないため、
 **クレート境界とモジュール境界で層を強制する**。
 
-> 実装の正本は `crates/flequit-ui/` を参照。本書は責務と依存ルールのみを述べる。
+> 実装の正本は `crates/client/flequit-ui/` を参照。本書は責務と依存ルールのみを述べる。
 
 ## 層とディレクトリの対応
 
 | 層 | 配置 |
 | --- | --- |
-| View | `crates/flequit-ui/ui/**/*.slint` |
-| Adapter | `crates/flequit-ui/src/adapters/` |
-| ViewModel | `crates/flequit-ui/src/viewmodels/` |
-| Facade 以降 | `crates/flequit-core/src/facades/` |
+| View | `crates/client/flequit-ui/ui/**/*.slint` |
+| Adapter | `crates/client/flequit-ui/src/adapters/` |
+| ViewModel | `crates/client/flequit-ui/src/viewmodels/` |
+| Facade 以降 | `crates/client/flequit-core/src/facades/` |
 
 完全なディレクトリツリーは
 [`../../rules/file-structure.md`](../../rules/file-structure.md) を参照。

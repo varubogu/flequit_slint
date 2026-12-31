@@ -8,7 +8,7 @@ import UserNotifications
 
 /// Bridges the UIKit APIs the Rust platform layer cannot reach on its own.
 ///
-/// `crates/flequit-platform/src/platform/ios.rs` declares each `@_cdecl`
+/// `crates/client/flequit-platform/src/platform/ios.rs` declares each `@_cdecl`
 /// function below as an `extern "C"` import. Keeping the Objective-C surface on
 /// this side means Xcode type-checks it, and it is the only place that can
 /// reach the key window — which a library cannot.
@@ -220,7 +220,7 @@ public typealias LoginCallback = @convention(c) (
     UnsafeMutableRawPointer?, UnsafePointer<CChar>?
 ) -> Void
 
-/// The scheme of `LOGIN_REDIRECT` in `crates/flequit-platform/src/login.rs`. The
+/// The scheme of `LOGIN_REDIRECT` in `crates/client/flequit-platform/src/login.rs`. The
 /// session catches it by itself, so Info.plist does not declare it and no other
 /// app can take the answer.
 private let loginScheme = "com.varubogu.flequit"

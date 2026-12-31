@@ -6,9 +6,9 @@
 - 画面全体の構成: [メイン画面](./main.md)
 - 次の回の作り方: [繰り返しタスクと次の回の生成](./recurrence.md)
 - 週の送り方: [カレンダーとガントチャート](./schedule.md)
-- 実装: `crates/flequit-ui/src/viewmodels/habit.rs`（日ごとの記録の計算）、
-  `crates/flequit-ui/src/viewmodels/app/habit.rs`（ViewModel）、
-  `crates/flequit-ui/ui/views/habit/habit-view.slint`
+- 実装: `crates/client/flequit-ui/src/viewmodels/habit.rs`（日ごとの記録の計算）、
+  `crates/client/flequit-ui/src/viewmodels/app/habit.rs`（ViewModel）、
+  `crates/client/flequit-ui/ui/views/habit/habit-view.slint`
 
 ## 1. 基本方針
 

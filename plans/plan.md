@@ -11,7 +11,7 @@
 ### 1.1 手順
 
 - [x] 設計書へ反映（`page/main/search.md` を新設し、`page/main/main.md` から参照）
-- [x] 検索ロジック（`crates/flequit-ui/src/viewmodels/search/`）
+- [x] 検索ロジック（`crates/client/flequit-ui/src/viewmodels/search/`）
   - [x] 語彙表（期限・状態・種類名の多言語表記）
   - [x] 字句解析（NFKC・全角記号・引用）と構文解析（AND / OR / NOT / 括弧、回復つき）
   - [x] 名前の解決（期限 / 状態 / プロジェクト / リスト / ユーザー、`*` の部分一致）
@@ -39,7 +39,7 @@
       副修飾キー + `Enter`（OR）、`Menu` キー（コンテキストメニュー）を割り当てる。
       プロジェクトの開閉もキーボードで操作でき、サイドバーの更新でフォーカスが外れない
 - [ ] iOS で `ContextMenuArea` が長押しに反応するか確認する（Phase 2 のモバイル対応で）
-- [x] 旧実装の `crates/flequit-ui/src/viewmodels/search/candidate.rs` を削除する
+- [x] 旧実装の `crates/client/flequit-ui/src/viewmodels/search/candidate.rs` を削除する
 
 ### 1.3 実装時の判断
 
@@ -83,7 +83,7 @@
 - [x] タグブックマークを `TagBookmarkRepositoryPort` 1 つに統合（Automerge はキュー経由）
 - [x] ワーカー（id 順・ドキュメント単位の順序保証・指数バックオフ・10 回で failed・30 日で processed を削除）
 - [x] `flequit-app` で起動、終了時に最大 3 秒まで反映
-- [x] テスト（`crates/flequit-infrastructure/tests/automerge_sync_queue.rs`）
+- [x] テスト（`crates/infrastructure/flequit-infrastructure/tests/automerge_sync_queue.rs`）
 - [ ] 実機での動作確認（応答速度の体感、終了・再起動をまたいだ反映）
 
 ### 2.2 残作業

@@ -42,7 +42,7 @@ def japanese():
 
 
 def characters_of_the_ui():
-    files = [*ROOT.glob("crates/flequit-ui/ui/**/*.slint"), *ROOT.glob("i18n/*/LC_MESSAGES/*.po")]
+    files = [*ROOT.glob("crates/client/flequit-ui/ui/**/*.slint"), *ROOT.glob("i18n/*/LC_MESSAGES/*.po")]
     return {char for file in files for char in file.read_text("utf-8") if char.isprintable()}
 
 

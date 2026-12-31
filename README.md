@@ -71,13 +71,13 @@ Full command reference: [`docs/ja/develop/commands.md`](./docs/ja/develop/comman
 ```text
 Slint UI (.slint)
     ↕  generated Rust bindings
-ViewModel          crates/flequit-ui/src/viewmodels/
+ViewModel          crates/client/flequit-ui/src/viewmodels/
     ↓
-Facade / Service   crates/flequit-core/
+Facade / Service   crates/client/flequit-core/
     ↓
-Repository trait   crates/flequit-repository/
+Repository trait   crates/client/flequit-repository/
     ↓
-SQLite / Automerge crates/flequit-infrastructure-*/
+SQLite / Automerge crates/infrastructure/flequit-infrastructure-*/
 
 flequit-platform   OS abstraction (paths, notifications, dialogs, capabilities)
 ```

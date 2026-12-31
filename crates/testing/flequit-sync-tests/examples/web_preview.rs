@@ -48,7 +48,7 @@ async fn main() {
     let listener = tokio::net::TcpListener::bind(ADDRESS)
         .await
         .expect("port 8080 is free");
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../web");
     let page = PageFiles::load(&folder).expect("web/ is complete");
     let server = Server::start(ContentMode::Readable).await;
     let app = Device::new("Preview").await;

@@ -5,7 +5,7 @@
 //! impractical. See docs/ja/develop/design/ui/i18n-system.md.
 
 fn main() {
-    let translations = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../i18n");
+    let translations = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../i18n");
 
     // The element-query API used by the interaction tests can only see the item
     // tree when the generated code carries debug info. Release builds omit it so

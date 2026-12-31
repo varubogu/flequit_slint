@@ -4,7 +4,7 @@ Flequit は **Slint 組み込みの翻訳機構**（`@tr()` + bundled translatio
 リアルタイム言語切り替えを実現する。全 UI テキストは多言語対応し、
 設定画面での言語選択後は即時反映される（再起動不要）。
 
-> 実装の正本は `crates/flequit-ui/ui/`、`crates/flequit-ui/build.rs`、`i18n/` を参照。
+> 実装の正本は `crates/client/flequit-ui/ui/`、`crates/client/flequit-ui/build.rs`、`i18n/` を参照。
 
 ## システム構成
 
@@ -43,7 +43,7 @@ i18n/
 ├── en/LC_MESSAGES/flequit-ui.po
 └── ja/LC_MESSAGES/flequit-ui.po
 
-crates/flequit-ui/
+crates/client/flequit-ui/
 ├── build.rs                        # with_bundled_translations("../../i18n")
 └── ui/
     └── globals/

@@ -35,6 +35,8 @@ Checked by `./scripts/check-crate-deps.sh`:
 
 Not checked automatically:
 
+- The folder under `crates/` says who uses a crate: `shared` (app and sync server), `client` (app and browser),
+  `infrastructure` (their storage and network), `server`, `testing`.
 - `.slint` files hold no business logic and never see domain types.
 - Only ViewModels call `flequit-core` facades; UI never calls repositories.
 - UI and core never call OS APIs directly; go through `flequit-platform`.

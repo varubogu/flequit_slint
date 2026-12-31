@@ -3,7 +3,7 @@
 UI 状態の保持（Slint の `property` / `Model`）と、ドメイン操作（`flequit-core`）の
 橋渡しを担う **ViewModel 層** の設計指針を定義する。
 
-> 実装の正本は `crates/flequit-ui/src/viewmodels/` を参照。
+> 実装の正本は `crates/client/flequit-ui/src/viewmodels/` を参照。
 
 ## 目的
 
@@ -17,7 +17,7 @@ UI 状態の保持（Slint の `property` / `Model`）と、ドメイン操作�
 ```text
 Slint View (.slint)
     ↕ property / callback / Model
-ViewModel               crates/flequit-ui/src/viewmodels/
+ViewModel               crates/client/flequit-ui/src/viewmodels/
     ├─→ Adapter         ドメイン型 ↔ UI 型の変換（純粋関数）
     ├─→ flequit-core    facade によるドメイン操作
     └─→ flequit-platform 通知・ファイル選択

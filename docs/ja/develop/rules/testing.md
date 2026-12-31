@@ -7,7 +7,7 @@
 | 種別 | 配置 | 実行 |
 | --- | --- | --- |
 | 単体テスト | 同一ソース内の `#[cfg(test)] mod tests` | `cargo test -j 4 <name>` |
-| クレート内結合テスト | `crates/<crate>/tests/` | `cargo test -p <crate> -j 4` |
+| クレート内結合テスト | `crates/<group>/<crate>/tests/` | `cargo test -p <crate> -j 4` |
 | クレート横断結合テスト | `tests/integration/` | `cargo test -j 4 --test <name>` |
 | システムテスト | `tests/system/` | `cargo test -j 4 --test <name>` |
 
@@ -22,7 +22,7 @@
 
 ### 操作の結合テスト
 
-- 配置: `crates/flequit-ui/tests/interaction.rs`
+- 配置: `crates/client/flequit-ui/tests/interaction.rs`
 - 全ケースを **1 つの `#[test]` 関数** にまとめる（Slint のバックエンドはプロセスに 1 つ）
 - ウィンドウは `show()` してから照会する（繰り返し行はレイアウト後に生成される）
 - 冒頭で `slint::select_bundled_translation("en")` を呼びロケールを固定する
@@ -41,7 +41,7 @@
 
 ## テストデータ管理
 
-- **テストデータ**: `crates/flequit-testing/` のビルダーを使用する
+- **テストデータ**: `crates/testing/flequit-testing/` のビルダーを使用する
 - **基本原則**: 1 関数 = 1 テストデータ生成
 
 ## テスト実行ルール

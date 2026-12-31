@@ -35,6 +35,8 @@
 
 自動検証されないもの:
 
+- `crates/` の下のフォルダは、誰が使うかを表す: `shared`（アプリと同期サーバ）、`client`（アプリとブラウザ）、
+  `infrastructure`（その保存と通信）、`server`、`testing`。
 - `.slint` は業務ロジックを持たず、ドメイン型を扱わない。
 - `flequit-core` の facade を呼ぶのは ViewModel のみ。UI から repository を呼ばない。
 - UI とコアは OS API を直接呼ばない。`flequit-platform` を経由する。

@@ -53,5 +53,5 @@ Flequit アプリケーションのデータベーススキーマ定義とエン
 ## 設計の方針
 
 - 各エンティティは「フィールド定義 + 制約 + インデックス対象カラム + 関連 + 必要時の補足」のみを記述する。
-- SQL DDL、Sea-ORM コード、Slint の `struct` 定義、Rust サービスコードは **このドキュメント群に置かない**。実装は `crates/flequit-infrastructure-sqlite/` を正本とする。
+- SQL DDL、Sea-ORM コード、Slint の `struct` 定義、Rust サービスコードは **このドキュメント群に置かない**。実装は `crates/infrastructure/flequit-infrastructure-sqlite/` を正本とする。
 - 新規エンティティを追加する際は `_template.md` のフォーマットに従って該当統合ファイルへ追記する。

@@ -36,9 +36,9 @@
 
 ### 関連実装ファイル
 
-- Rust モデル: `crates/flequit-settings/src/models/settings.rs`
-- Rust モデル: `crates/flequit-settings/src/models/custom_due_filter.rs`
-- Slint UI 型: `crates/flequit-ui/ui/globals/settings.slint`
+- Rust モデル: `crates/client/flequit-settings/src/models/settings.rs`
+- Rust モデル: `crates/client/flequit-settings/src/models/custom_due_filter.rs`
+- Slint UI 型: `crates/client/flequit-ui/ui/globals/settings.slint`
 
 ---
 
@@ -87,7 +87,7 @@
 
 ### 補足
 
-デフォルトボタン例: `overdue` / `today` / `tomorrow` / `three_days` / `this_week` / `this_month` / `this_quarter` / `this_year` / `this_year_end`。可視性とデフォルト並び順は実装側のシード定義 (`crates/flequit-infrastructure-sqlite/...`) を参照。
+デフォルトボタン例: `overdue` / `today` / `tomorrow` / `three_days` / `this_week` / `this_month` / `this_quarter` / `this_year` / `this_year_end`。可視性とデフォルト並び順は実装側のシード定義 (`crates/infrastructure/flequit-infrastructure-sqlite/...`) を参照。
 
 ---
 

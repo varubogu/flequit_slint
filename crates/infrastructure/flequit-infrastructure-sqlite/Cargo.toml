@@ -13,10 +13,10 @@ name = "migration_runner"
 path = "src/bin/migration_runner.rs"
 
 [dependencies]
-flequit-types = { path = "../flequit-types" }
-flequit-model = { path = "../flequit-model" }
-flequit-repository = { path = "../flequit-repository" }
-flequit-core = { path = "../flequit-core" }
+flequit-types.workspace = true
+flequit-model.workspace = true
+flequit-repository.workspace = true
+flequit-core.workspace = true
 
 # Database and ORM
 sea-orm = { version = "2", features = ["sqlx-sqlite", "runtime-tokio-rustls", "macros"] }
@@ -51,7 +51,7 @@ tracing = "0.1"
 [dev-dependencies]
 tokio = { version = "1", features = ["time"] }
 tempfile = "3"
-flequit-testing = { path = "../flequit-testing" }
+flequit-testing.workspace = true
 function_name = "0.3"
 # Checks the connection string the way sea-orm does before it connects.
 url = "2"
