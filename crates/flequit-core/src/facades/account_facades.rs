@@ -1,6 +1,6 @@
 use crate::InfrastructureRepositoriesTrait;
 use crate::services::{account_service, own_user_service};
-use flequit_model::models::accounts::account::{Account, PartialAccount};
+use flequit_model::models::accounts::account::Account;
 use flequit_model::types::id_types::{AccountId, UserId};
 use flequit_types::errors::service_error::ServiceError;
 
@@ -29,21 +29,6 @@ where
     match account_service::get_account(repositories, id).await {
         Ok(Some(account)) => Ok(Some(account)),
         Ok(None) => Ok(None),
-        Err(ServiceError::ValidationError(message)) => Err(ServiceError::ValidationError(message)),
-        Err(error) => Err(error),
-    }
-}
-
-pub async fn update_account<R>(
-    repositories: &R,
-    account_id: &AccountId,
-    patch: &PartialAccount,
-) -> Result<bool, ServiceError>
-where
-    R: InfrastructureRepositoriesTrait + Send + Sync,
-{
-    match account_service::update_account(repositories, account_id, patch).await {
-        Ok(changed) => Ok(changed),
         Err(ServiceError::ValidationError(message)) => Err(ServiceError::ValidationError(message)),
         Err(error) => Err(error),
     }

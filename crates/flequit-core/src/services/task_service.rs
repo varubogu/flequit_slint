@@ -1,13 +1,14 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::InfrastructureRepositoriesTrait;
+use crate::ports::infrastructure_repositories::ProjectWrite;
 use chrono::{DateTime, Utc};
 use flequit_model::models::task_projects::task::{PartialTask, Task};
-use flequit_model::types::id_types::{ProjectId, TaskId, UserId};
+use flequit_model::types::id_types::{ProjectId, TagId, TaskId, UserId};
 use flequit_model::types::task_types::TaskStatus;
-use flequit_repository::repositories::project_patchable_trait::ProjectPatchable;
 use flequit_repository::repositories::project_repository_trait::ProjectRepository;
 use flequit_types::errors::service_error::ServiceError;
+use partially::Partial;
 
 #[derive(Debug, Clone, Default)]
 pub struct TaskSearchCondition {
@@ -47,6 +48,73 @@ where
         .save(project_id, &task, user_id, &now)
         .await?;
     Ok(())
+}
+
+/// タスクを、タグと担当者ごとまとめて作る。1 つでも失敗したら、何も作らない
+///
+/// `tasks` は親が子より先。親は `tasks` の中にあってもよい。
+pub async fn create_tasks<R>(
+    repositories: &R,
+    project_id: &ProjectId,
+    tasks: &[Task],
+    user_id: &UserId,
+) -> Result<(), ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    let writes = plan_creation(repositories, project_id, tasks).await?;
+    repositories
+        .write_transactionally(project_id, writes, user_id, &Utc::now())
+        .await?;
+    Ok(())
+}
+
+/// [`create_tasks`] の書き込み。もう無いタグは付けない
+pub(crate) async fn plan_creation<R>(
+    repositories: &R,
+    project_id: &ProjectId,
+    tasks: &[Task],
+) -> Result<Vec<ProjectWrite>, ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    let mut known = match tasks.iter().any(|task| !task.is_root()) {
+        true => repositories.tasks().find_all(project_id).await?,
+        false => Vec::new(),
+    };
+    let tags: HashSet<TagId> = match tasks.iter().any(|task| !task.tag_ids.is_empty()) {
+        true => {
+            let tags = repositories.tags().find_all(project_id).await?;
+            tags.into_iter().map(|tag| tag.id).collect()
+        }
+        false => HashSet::new(),
+    };
+
+    let mut writes = Vec::new();
+    for task in tasks {
+        let mut task = task.clone();
+        if let Some(parent_id) = task.parent_task_id {
+            validate_parent(&known, &task.id, &parent_id)?;
+            task.list_id = None;
+        }
+        task.tag_ids.retain(|tag_id| tags.contains(tag_id));
+        known.push(task.clone());
+
+        let task_id = task.id;
+        let (tag_ids, assignees) = (task.tag_ids.clone(), task.assigned_user_ids.clone());
+        writes.push(ProjectWrite::SaveTask(Box::new(task)));
+        writes.extend(
+            tag_ids
+                .into_iter()
+                .map(|tag_id| ProjectWrite::AddTaskTag { task_id, tag_id }),
+        );
+        writes.extend(
+            assignees
+                .into_iter()
+                .map(|assignee| ProjectWrite::AddTaskAssignment { task_id, assignee }),
+        );
+    }
+    Ok(writes)
 }
 
 /// `task_id` の親を `parent_id` にできるか確かめる
@@ -190,37 +258,94 @@ pub async fn update_task<R>(
 where
     R: InfrastructureRepositoriesTrait + Send + Sync,
 {
-    let mut patch = patch.clone();
-    match (patch.parent_task_id, patch.list_id) {
-        (Some(Some(parent_id)), _) => {
-            let tasks = repositories.tasks().find_all(project_id).await?;
-            validate_parent(&tasks, task_id, &parent_id)?;
-            patch.list_id = Some(None);
-        }
-        (None, Some(Some(_))) => {
-            let task = repositories
-                .tasks()
-                .find_by_id(project_id, task_id)
-                .await?
-                .ok_or_else(|| ServiceError::NotFound(format!("Task not found: {task_id}")))?;
-            if !task.is_root() {
-                return Err(ServiceError::ValidationError(
-                    "Only a top-level task can belong to a task list".to_string(),
-                ));
-            }
-        }
-        _ => {}
-    }
-
     let now = Utc::now();
-    if let (Some(status), None) = (&patch.status, patch.do_end_date) {
-        let current = repositories.tasks().find_by_id(project_id, task_id).await?;
-        patch.do_end_date = current.and_then(|task| finished_at(&task.status, status, now));
+    let planned = plan_update(repositories, project_id, &[], task_id, patch, now).await?;
+    let Some((task, changed)) = planned else {
+        return Ok(false);
+    };
+    if changed {
+        repositories
+            .tasks()
+            .save(project_id, &task, user_id, &now)
+            .await?;
     }
-    Ok(repositories
-        .tasks()
-        .patch(project_id, task_id, &patch, user_id, &now)
-        .await?)
+    Ok(changed)
+}
+
+/// 複数のタスクを部分更新する。1 つでも失敗したら、どのタスクも変わらない
+///
+/// 決まりは [`update_task`] と同じ。もう無いタスクは飛ばす。
+pub async fn update_tasks<R>(
+    repositories: &R,
+    project_id: &ProjectId,
+    updates: &[(TaskId, PartialTask)],
+    user_id: &UserId,
+) -> Result<(), ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    let now = Utc::now();
+    let mut staged: Vec<Task> = Vec::new();
+    for (task_id, patch) in updates {
+        let planned = plan_update(repositories, project_id, &staged, task_id, patch, now).await?;
+        if let Some((task, true)) = planned {
+            staged.retain(|staged| staged.id != task.id);
+            staged.push(task);
+        }
+    }
+    let writes = staged
+        .into_iter()
+        .map(|task| ProjectWrite::SaveTask(Box::new(task)))
+        .collect();
+    repositories
+        .write_transactionally(project_id, writes, user_id, &now)
+        .await?;
+    Ok(())
+}
+
+/// `patch` を当てたタスクと、それで変わったか。タスクが無ければ `None`
+///
+/// `staged` は、同じ操作で先に変えて、まだ保存していないタスク。
+pub(crate) async fn plan_update<R>(
+    repositories: &R,
+    project_id: &ProjectId,
+    staged: &[Task],
+    task_id: &TaskId,
+    patch: &PartialTask,
+    now: DateTime<Utc>,
+) -> Result<Option<(Task, bool)>, ServiceError>
+where
+    R: InfrastructureRepositoriesTrait + Send + Sync,
+{
+    let mut patch = patch.clone();
+    if let Some(Some(parent_id)) = patch.parent_task_id {
+        let mut tasks = repositories.tasks().find_all(project_id).await?;
+        tasks.retain(|task| staged.iter().all(|staged| staged.id != task.id));
+        tasks.extend_from_slice(staged);
+        validate_parent(&tasks, task_id, &parent_id)?;
+        patch.list_id = Some(None);
+    }
+    let current = match staged.iter().find(|staged| staged.id == *task_id) {
+        Some(task) => Some(task.clone()),
+        None => repositories.tasks().find_by_id(project_id, task_id).await?,
+    };
+    let into_list = patch.parent_task_id.is_none() && matches!(patch.list_id, Some(Some(_)));
+    let Some(mut task) = current else {
+        return match into_list {
+            true => Err(ServiceError::NotFound(format!("Task not found: {task_id}"))),
+            false => Ok(None),
+        };
+    };
+    if into_list && !task.is_root() {
+        return Err(ServiceError::ValidationError(
+            "Only a top-level task can belong to a task list".to_string(),
+        ));
+    }
+    if let (Some(status), None) = (&patch.status, patch.do_end_date) {
+        patch.do_end_date = finished_at(&task.status, status, now);
+    }
+    let changed = task.apply_some(patch);
+    Ok(Some((task, changed)))
 }
 
 /// 状態を `before` から `after` にしたとき `do_end_date` へ書く値。書き換えないときは `None`

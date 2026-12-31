@@ -1,4 +1,4 @@
-//! Transactional deletion and restore for the integrated infrastructure repositories.
+//! Transactional deletion, restore and grouped writes for the integrated infrastructure repositories.
 //!
 //! SQLite への書き込みと Automerge 同期キューへの登録を 1 トランザクションで行う。
 //! Automerge へはワーカーが後から反映するので、Automerge 側のロールバックは要らない。
@@ -8,11 +8,12 @@ mod restore;
 mod tag;
 mod task;
 mod task_list;
+mod write;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use flequit_core::ports::infrastructure_repositories::{
-    TransactionalDeletionPort, TransactionalRestorePort,
+    ProjectWrite, TransactionalDeletionPort, TransactionalRestorePort, TransactionalWritePort,
 };
 use flequit_infrastructure_sqlite::infrastructure::local_sqlite_repositories::LocalSqliteRepositories;
 use flequit_model::traits::TransactionManager;
@@ -135,6 +136,19 @@ impl TransactionalDeletionPort for InfrastructureRepositories {
         timestamp: &DateTime<Utc>,
     ) -> Result<(), RepositoryError> {
         tag::delete(self, project_id, tag_id, user_id, timestamp).await
+    }
+}
+
+#[async_trait]
+impl TransactionalWritePort for InfrastructureRepositories {
+    async fn write_transactionally(
+        &self,
+        project_id: &ProjectId,
+        writes: Vec<ProjectWrite>,
+        user_id: &UserId,
+        timestamp: &DateTime<Utc>,
+    ) -> Result<(), RepositoryError> {
+        write::write(self, project_id, writes, user_id, timestamp).await
     }
 }
 

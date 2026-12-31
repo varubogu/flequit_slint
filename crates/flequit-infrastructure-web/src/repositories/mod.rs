@@ -10,6 +10,7 @@ mod relations;
 mod sync;
 mod trash;
 mod users;
+mod writes;
 
 use std::sync::Arc;
 

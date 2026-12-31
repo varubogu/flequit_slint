@@ -7,10 +7,11 @@ use std::error::Error;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use flequit_core::facades::task_facades;
+use flequit_core::facades::{recurrence_facades, task_facades};
 use flequit_core::ports::infrastructure_repositories::{
-    SyncDiagnosticsPort, SyncQueueSummary, SyncRepairReport, SyncRequeueReport,
+    ProjectWrite, SyncDiagnosticsPort, SyncQueueSummary, SyncRepairReport, SyncRequeueReport,
     TagBookmarkRepositoryPort, TransactionalDeletionPort, TransactionalRestorePort,
+    TransactionalWritePort,
 };
 use flequit_infrastructure::automerge_sync::worker::backoff_after;
 use flequit_infrastructure::automerge_sync::{AutomergeChange, ProjectChange, TrashChange};
@@ -1023,5 +1024,318 @@ async fn completing_a_task_records_when_and_reopening_clears_it() -> TestResult 
     let reopened = set_status(TaskStatus::NotStarted).await?;
     assert_eq!(reopened.do_end_date, None);
     assert!(reopened.is_habit);
+    Ok(())
+}
+
+fn weekly(user_id: UserId, max_occurrences: i32) -> RecurrenceRule {
+    let now = Utc::now();
+    RecurrenceRule {
+        id: RecurrenceRuleId::new(),
+        unit: RecurrenceUnit::Week,
+        interval: 1,
+        days_of_week: None,
+        details: None,
+        adjustment: None,
+        end_date: None,
+        max_occurrences: Some(max_occurrences),
+        created_at: now,
+        updated_at: now,
+        deleted: false,
+        updated_by: user_id,
+    }
+}
+
+fn status_patch(status: TaskStatus) -> PartialTask {
+    PartialTask {
+        status: Some(status),
+        ..Default::default()
+    }
+}
+
+/// タスクに付いているルールの残りの回数
+async fn occurrences_left(
+    repositories: &InfrastructureRepositories,
+    project_id: &ProjectId,
+    task_id: &TaskId,
+) -> Result<Option<i32>, Box<dyn Error>> {
+    let links = repositories
+        .task_recurrences
+        .find_relations(project_id, task_id)
+        .await?;
+    let Some(link) = links.first() else {
+        return Ok(None);
+    };
+    let rule = repositories
+        .recurrence_rules
+        .find_by_id(project_id, &link.recurrence_rule_id)
+        .await?;
+    Ok(rule.and_then(|rule| rule.max_occurrences))
+}
+
+/// 完了と次の回の作成は 1 つの操作で、取り消しも 1 つの操作で元へ戻る
+#[tokio::test]
+async fn a_series_moves_on_and_back_as_one_operation() -> TestResult {
+    let repositories = setup("a_series_moves_on_and_back").await?;
+    let f = fixture();
+    let (project_id, user) = (f.project.id, f.user_id);
+    save_fixture(&repositories, &f).await?;
+    let rule = weekly(user, 3);
+    recurrence_facades::set_recurrence(
+        &repositories,
+        &project_id,
+        &f.task.id,
+        rule.clone(),
+        true,
+        &user,
+    )
+    .await?;
+    let tag =
+        task_facades::add_task_tag(&repositories, &project_id, &f.task.id, "家事", &user).await?;
+
+    let next = Task {
+        id: TaskId::new(),
+        tag_ids: vec![tag.id, TagId::new()],
+        ..f.task.clone()
+    };
+    let next_child = child_of(&next, "子");
+    let handed_over = RecurrenceRule {
+        max_occurrences: Some(2),
+        ..rule.clone()
+    };
+    recurrence_facades::complete_and_hand_over(
+        &repositories,
+        &project_id,
+        &f.task.id,
+        &status_patch(TaskStatus::Completed),
+        &[next.clone(), next_child.clone()],
+        handed_over,
+        &user,
+    )
+    .await?;
+
+    let find = async |id: TaskId| repositories.tasks.find_by_id(&project_id, &id).await;
+    let done = find(f.task.id).await?.unwrap();
+    assert_eq!(done.status, TaskStatus::Completed);
+    assert!(done.do_end_date.is_some());
+    // もう無いタグは飛ばす
+    assert_eq!(find(next.id).await?.unwrap().tag_ids, [tag.id]);
+    let child = find(next_child.id).await?.unwrap();
+    assert_eq!(child.parent_task_id, Some(next.id));
+    let left = async |id: TaskId| occurrences_left(&repositories, &project_id, &id).await;
+    assert_eq!(left(f.task.id).await?, None);
+    assert_eq!(left(next.id).await?, Some(2));
+
+    recurrence_facades::reopen_and_withdraw(
+        &repositories,
+        &project_id,
+        &f.task.id,
+        &status_patch(TaskStatus::NotStarted),
+        &next.id,
+        rule,
+        &user,
+    )
+    .await?;
+
+    let reopened = find(f.task.id).await?.unwrap();
+    assert_eq!(reopened.status, TaskStatus::NotStarted);
+    assert_eq!(reopened.do_end_date, None);
+    assert_eq!(left(f.task.id).await?, Some(3));
+    assert!(find(next.id).await?.is_none());
+    assert!(find(next_child.id).await?.is_none());
+
+    // Automerge にも同じ内容が届く
+    let processor = repositories.automerge_sync().unwrap();
+    let report = processor.process_pending().await?;
+    assert_eq!((report.failed, report.retried), (0, 0));
+    let active = processor
+        .targets()
+        .projects()
+        .get_active_tasks(&project_id)
+        .await?;
+    let active: Vec<TaskId> = active.iter().map(|task| task.id).collect();
+    assert_eq!(active, [f.task.id]);
+    Ok(())
+}
+
+/// 途中の書き込みが失敗したら、それより前の書き込みも、Automerge への変更も残らない
+#[tokio::test]
+async fn a_series_that_fails_to_move_on_leaves_everything_as_it_was() -> TestResult {
+    let repositories = setup("a_series_that_fails_to_move_on").await?;
+    let f = fixture();
+    let (project_id, user) = (f.project.id, f.user_id);
+    save_fixture(&repositories, &f).await?;
+    let rule = weekly(user, 3);
+    recurrence_facades::set_recurrence(
+        &repositories,
+        &project_id,
+        &f.task.id,
+        rule.clone(),
+        true,
+        &user,
+    )
+    .await?;
+    let queued = count(&repositories, SyncQueueStatus::Pending).await;
+
+    let next = Task {
+        id: TaskId::new(),
+        ..f.task.clone()
+    };
+    // 居ない人は担当者にできない。完了と次の回の保存の後で失敗する
+    let bad_child = Task {
+        assigned_user_ids: vec![UserId::new()],
+        ..child_of(&next, "子")
+    };
+    let result = recurrence_facades::complete_and_hand_over(
+        &repositories,
+        &project_id,
+        &f.task.id,
+        &status_patch(TaskStatus::Completed),
+        &[next.clone(), bad_child],
+        rule,
+        &user,
+    )
+    .await;
+
+    assert!(result.is_err());
+    let tasks = repositories.tasks.find_all(&project_id).await?;
+    assert_eq!(tasks.len(), 1);
+    assert_eq!(tasks[0].status, TaskStatus::NotStarted);
+    let left = occurrences_left(&repositories, &project_id, &f.task.id).await?;
+    assert_eq!(left, Some(3));
+    assert_eq!(count(&repositories, SyncQueueStatus::Pending).await, queued);
+    Ok(())
+}
+
+/// 次の回の削除まで済んだ後で失敗しても、次の回とその繰り返しは残る
+#[tokio::test]
+async fn a_failed_withdrawal_brings_the_deleted_task_back() -> TestResult {
+    let repositories = setup("a_failed_withdrawal").await?;
+    let f = fixture();
+    let (project_id, user, now) = (f.project.id, f.user_id, Utc::now());
+    save_fixture(&repositories, &f).await?;
+    let child = child_of(&f.task, "子");
+    task_facades::create_tasks(
+        &repositories,
+        &project_id,
+        std::slice::from_ref(&child),
+        &user,
+    )
+    .await?;
+    let rule = weekly(user, 3);
+    recurrence_facades::set_recurrence(&repositories, &project_id, &f.task.id, rule, true, &user)
+        .await?;
+
+    let result = repositories
+        .write_transactionally(
+            &project_id,
+            vec![
+                ProjectWrite::ClearTaskRecurrence(f.task.id),
+                ProjectWrite::DeleteTask(f.task.id),
+                // 無いタスクには付けられない
+                ProjectWrite::SetTaskRecurrence {
+                    task_id: TaskId::new(),
+                    rule_id: RecurrenceRuleId::new(),
+                },
+            ],
+            &user,
+            &now,
+        )
+        .await;
+
+    assert!(result.is_err());
+    assert_eq!(repositories.tasks.find_all(&project_id).await?.len(), 2);
+    let left = occurrences_left(&repositories, &project_id, &f.task.id).await?;
+    assert_eq!(left, Some(3));
+    Ok(())
+}
+
+/// 並び替えは、1 つでも保存できなければどのタスクも動かない
+#[tokio::test]
+async fn a_batch_of_updates_is_saved_together_or_not_at_all() -> TestResult {
+    let repositories = setup("a_batch_of_updates").await?;
+    let f = fixture();
+    let (project_id, user) = (f.project.id, f.user_id);
+    save_fixture(&repositories, &f).await?;
+    let other = Task {
+        id: TaskId::new(),
+        order_index: 1,
+        ..f.task.clone()
+    };
+    task_facades::create_tasks(
+        &repositories,
+        &project_id,
+        std::slice::from_ref(&other),
+        &user,
+    )
+    .await?;
+    let moved = |order_index: i32, list_id: Option<TaskListId>| PartialTask {
+        order_index: Some(order_index),
+        list_id: list_id.map(Some),
+        ..Default::default()
+    };
+    let order = async || -> Result<Vec<i32>, Box<dyn Error>> {
+        let mut order = Vec::new();
+        for id in [f.task.id, other.id] {
+            let task = repositories.tasks.find_by_id(&project_id, &id).await?;
+            order.push(task.unwrap().order_index);
+        }
+        Ok(order)
+    };
+
+    let missing_list = Some(TaskListId::new());
+    let updates = [
+        (f.task.id, moved(5, None)),
+        (other.id, moved(6, missing_list)),
+    ];
+    let result = task_facades::update_tasks(&repositories, &project_id, &updates, &user).await;
+    assert!(result.is_err());
+    assert_eq!(order().await?, [0, 1]);
+
+    let updates = [(f.task.id, moved(5, None)), (other.id, moved(6, None))];
+    task_facades::update_tasks(&repositories, &project_id, &updates, &user).await?;
+    assert_eq!(order().await?, [5, 6]);
+    Ok(())
+}
+
+/// 付ける相手のタスクが無ければ、新しいタグも作らない
+#[tokio::test]
+async fn a_new_tag_is_not_left_behind_when_it_cannot_be_attached() -> TestResult {
+    let repositories = setup("a_new_tag_is_not_left_behind").await?;
+    let f = fixture();
+    let project_id = f.project.id;
+    save_fixture(&repositories, &f).await?;
+
+    let result = task_facades::add_task_tag(
+        &repositories,
+        &project_id,
+        &TaskId::new(),
+        "家事",
+        &f.user_id,
+    )
+    .await;
+
+    assert!(result.is_err());
+    assert!(repositories.tags.find_all(&project_id).await?.is_empty());
+    Ok(())
+}
+
+/// 繰り返しを外すと、ルールも残らない
+#[tokio::test]
+async fn clearing_a_schedule_removes_its_rule() -> TestResult {
+    let repositories = setup("clearing_a_schedule").await?;
+    let f = fixture();
+    let (project_id, user, task) = (f.project.id, f.user_id, f.task.id);
+    save_fixture(&repositories, &f).await?;
+    let rule = weekly(user, 3);
+    let rule_id = Some(rule.id);
+    recurrence_facades::set_recurrence(&repositories, &project_id, &task, rule, true, &user)
+        .await?;
+
+    recurrence_facades::clear_recurrence(&repositories, &project_id, &task, rule_id, &user).await?;
+
+    let left = occurrences_left(&repositories, &project_id, &task).await?;
+    assert_eq!(left, None);
+    let rules = repositories.recurrence_rules.find_all(&project_id).await?;
+    assert!(rules.is_empty());
     Ok(())
 }

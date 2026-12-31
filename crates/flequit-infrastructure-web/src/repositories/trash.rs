@@ -24,7 +24,7 @@ use crate::memory::ProjectData;
 
 /// だれが、いつ
 #[derive(Clone, Copy)]
-struct Stamp(UserId, DateTime<Utc>);
+pub(super) struct Stamp(pub UserId, pub DateTime<Utc>);
 
 fn delete<E: Stored + Trackable>(entity: &E, Stamp(user, at): Stamp) -> ProjectEdit {
     let mut entity = entity.clone();
@@ -56,6 +56,21 @@ fn live_all<E: Stored>(data: &ProjectData) -> impl Iterator<Item = &E> {
 
 fn trashed_all<E: Stored>(data: &ProjectData) -> impl Iterator<Item = &E> {
     E::table(data).values().filter(|one| one.is_deleted())
+}
+
+/// タスクを子孫ごとゴミ箱へ移す
+pub(super) fn delete_task(
+    data: &ProjectData,
+    task_id: TaskId,
+    stamp: Stamp,
+) -> Result<Vec<ProjectEdit>> {
+    let task: &Task = live(data, task_id)?;
+    let below = data.descendants(task_id, |child| !child.deleted);
+    let below = below.iter().filter_map(|id| data.tasks.get(id));
+    Ok(below
+        .chain([task])
+        .map(|task| delete(task, stamp))
+        .collect())
 }
 
 /// `ids` のタスクを戻す。親が戻らないものは最上位にする
@@ -125,15 +140,7 @@ impl TransactionalDeletionPort for WebRepositories {
         timestamp: &DateTime<Utc>,
     ) -> Result<()> {
         let stamp = Stamp(*user_id, *timestamp);
-        self.change(project_id, |data| {
-            let task: &Task = live(data, *task_id)?;
-            let below = data.descendants(*task_id, |child| !child.deleted);
-            let below = below.iter().filter_map(|id| data.tasks.get(id));
-            Ok(below
-                .chain([task])
-                .map(|task| delete(task, stamp))
-                .collect())
-        })
+        self.change(project_id, |data| delete_task(data, *task_id, stamp))
     }
 
     async fn delete_task_list_transactionally(

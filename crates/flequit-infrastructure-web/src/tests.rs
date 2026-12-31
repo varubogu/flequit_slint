@@ -10,8 +10,8 @@ use flequit_core::InfrastructureRepositoriesTrait;
 use flequit_core::facades::initialization_facades::load_all_project_trees;
 use flequit_core::ports::folder_sync::FolderSyncPort;
 use flequit_core::ports::infrastructure_repositories::{
-    TagBookmarkRepositoryPort, TagRepositoryExt, TransactionalDeletionPort,
-    TransactionalRestorePort,
+    ProjectWrite, TagBookmarkRepositoryPort, TagRepositoryExt, TransactionalDeletionPort,
+    TransactionalRestorePort, TransactionalWritePort,
 };
 use flequit_core::ports::server_sharing::{AskedProject as Asked, ServerInvite, ServerSharingPort};
 use flequit_core::ports::server_sync::{
@@ -1156,4 +1156,53 @@ async fn leaving_sends_what_is_left_first() {
         assert!(web.projects().find_all().await.unwrap().is_empty());
     };
     open(prepare, act).await;
+}
+
+/// 複数の書き込みからなる操作は、1 つの要求になるか、手元にも何も残らないか
+#[tokio::test]
+async fn grouped_writes_are_one_request_or_nothing() {
+    open(nothing, async |page| {
+        let (me, id, now) = (page.me, page.project, Utc::now());
+        let write = async |writes| {
+            let repositories = &page.repositories;
+            repositories
+                .write_transactionally(&id, writes, &me, &now)
+                .await
+        };
+        let red = tag(me, "Red");
+        let mut done = task(id, me, "Pack");
+        done.tag_ids = vec![red.id];
+
+        let failed = write(vec![
+            ProjectWrite::SaveTask(Box::new(done.clone())),
+            ProjectWrite::DeleteTask(TaskId::new()),
+        ])
+        .await;
+        assert!(matches!(failed, Err(RepositoryError::NotFound(_))));
+        assert!(page.titles().await.is_empty());
+        assert!(!page.repositories.status().borrow().has_unsent);
+
+        // 後の書き込みは、前の書き込みで作ったタグを見る
+        write(vec![
+            ProjectWrite::SaveTag(red.clone()),
+            ProjectWrite::SaveTask(Box::new(done.clone())),
+            ProjectWrite::AddTaskTag {
+                task_id: done.id,
+                tag_id: red.id,
+            },
+            ProjectWrite::SetTaskRecurrence {
+                task_id: done.id,
+                rule_id: RecurrenceRuleId::new(),
+            },
+            ProjectWrite::ClearTaskRecurrence(done.id),
+        ])
+        .await
+        .unwrap();
+        page.sent().await;
+        assert_eq!(page.titles().await, ["Pack"]);
+        let shown = page.repositories.tasks().find_by_id(&id, &done.id).await;
+        assert_eq!(shown.unwrap().unwrap().tag_ids, [red.id]);
+        assert_eq!(page.requests().len(), 1);
+    })
+    .await;
 }
