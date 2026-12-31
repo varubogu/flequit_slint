@@ -1,12 +1,8 @@
 # Dependabot version updates.
 # Schedule: weekly, Monday 09:00 Asia/Tokyo.
 #
-# Cargo manifests live in three directories (workspace root, plus committed
-# lockfiles under flequit-model and flequit-repository). One `directories`
-# entry is the smallest update Dependabot allows for those paths. Minor and
-# patch updates share one group. `group-by: dependency-name` is intentionally
-# omitted: it opens one pull request per dependency name, which would split
-# this bundle. Dependabot still raises that group once per directory.
+# The whole workspace shares the lockfile at the root. Minor and patch updates
+# share one group.
 #
 # sea-orm and sea-orm-migration major bumps are one group so they land in the
 # same pull request. Other majors stay individual.
@@ -14,16 +10,12 @@
 version: 2
 updates:
   - package-ecosystem: "cargo"
-    directories:
-      - "/"
-      - "/crates/flequit-model"
-      - "/crates/flequit-repository"
+    directory: "/"
     schedule:
       interval: "weekly"
       day: "monday"
       time: "09:00"
       timezone: "Asia/Tokyo"
-    # One entry now covers every cargo directory, so the limit is shared.
     # Leave room for the minor/patch group plus separate major pull requests.
     open-pull-requests-limit: 10
     groups:

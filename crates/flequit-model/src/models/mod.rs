@@ -77,8 +77,6 @@ pub mod task_projects;
 pub mod user_preferences;
 pub mod users;
 
-pub mod search;
-
 /// 通常モデルとTree系モデル間の相互変換を定義するトレイト
 ///
 /// 通常モデル（SQLite用のテーブル単位構造）とTree系モデル（フロントエンド用の階層構造）
