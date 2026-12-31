@@ -105,8 +105,10 @@ UI は `capabilities.has(Capability::SystemTray)` の形で判定する。
   （[Android の予約通知](#android-の予約通知)）
 - モバイルの予約はプロセスより長く残る。ほかの端末で消したタスクが鳴らないよう、起動時と
   `Suspend` / `Resume` のときに、保存済みのデータから作った一覧を
-  `replace_scheduled_notifications` で渡す。一覧にない予約を取り消すのは Android だけで、
-  ほかは一覧の登録だけを行う（iOS に残った予約の取り消しは未対応）
+  `replace_scheduled_notifications` で渡し、一覧にない予約を取り消す。Android は保存した一覧ごと
+  置き換え、iOS は `UNUserNotificationCenter` に残っている予約と比べて取り消す
+- 取り消しはアプリが動いたときに行うため、ほかの端末で消してから一度もこの端末のアプリが同期して
+  いなければ、その通知は届く
 - Android の通知許可要求は結果が `Activity.onRequestPermissionsResult` に届くため、
   `request_notification_permission()` はダイアログを出した直後の状態を返す。
   呼び出し側はダイアログが閉じたあとに再度問い合わせる

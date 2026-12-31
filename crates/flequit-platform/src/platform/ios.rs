@@ -27,10 +27,12 @@ use chrono::{DateTime, Utc};
 
 use crate::folder_store::{folder_reference, parse_listing};
 use crate::login::LOGIN_REDIRECT;
+use crate::notification::stale_ids;
 use crate::{
     AppPaths, Capabilities, Capability, FileFilter, FileHandle, FolderEntry, FolderStore,
     FormFactor, LifecycleEvent, LifecycleHub, LifecycleObserver, LoginReturnSender, LoginReturns,
     NotificationId, NotificationRequest, PermissionState, Platform, PlatformError, PlatformResult,
+    ScheduledNotification,
 };
 
 /// Bridge status codes. Anything other than [`BRIDGE_OK`] is a failure the
@@ -69,6 +71,7 @@ unsafe extern "C" {
         delay_seconds: c_double,
     ) -> c_int;
     fn flequit_ios_cancel_notification(identifier: *const c_char) -> c_int;
+    fn flequit_ios_pending_notifications(out_bytes: *mut *mut u8, out_len: *mut usize) -> c_int;
     fn flequit_ios_open_url(url: *const c_char) -> c_int;
     fn flequit_ios_open_login(
         page: *const c_char,
@@ -350,6 +353,30 @@ impl IosPlatform {
             Err(bridge_error("notify", code))
         }
     }
+
+    fn cancel(id: &NotificationId) -> PlatformResult<()> {
+        let identifier = c_string(&id.0)?;
+        // SAFETY: NUL-terminated and outlives the call.
+        let code = unsafe { flequit_ios_cancel_notification(identifier.as_ptr()) };
+        if code == BRIDGE_OK {
+            Ok(())
+        } else {
+            Err(bridge_error("cancel notification", code))
+        }
+    }
+
+    /// Cancels every pending notification that is not in `kept`.
+    fn cancel_all_except(kept: &[NotificationId]) -> PlatformResult<()> {
+        let pending = copy_from_bridge(|bytes, len| {
+            // SAFETY: both out-parameters are valid for writes.
+            unsafe { flequit_ios_pending_notifications(bytes, len) }
+        })
+        .map_err(|code| bridge_error("list pending notifications", code))?;
+        for id in stale_ids(&String::from_utf8_lossy(&pending), kept) {
+            Self::cancel(&id)?;
+        }
+        Ok(())
+    }
 }
 
 #[async_trait::async_trait]
@@ -468,15 +495,34 @@ impl Platform for IosPlatform {
         Ok(id)
     }
 
-    async fn cancel_notification(&self, id: &NotificationId) -> PlatformResult<()> {
-        let identifier = c_string(&id.0)?;
-        // SAFETY: NUL-terminated and outlives the call.
-        let code = unsafe { flequit_ios_cancel_notification(identifier.as_ptr()) };
-        if code == BRIDGE_OK {
-            Ok(())
-        } else {
-            Err(bridge_error("cancel notification", code))
+    async fn replace_scheduled_notifications(
+        &self,
+        notifications: Vec<ScheduledNotification>,
+    ) -> PlatformResult<()> {
+        let kept: Vec<NotificationId> = notifications
+            .iter()
+            .map(|each| {
+                let payload = each.request.payload.as_deref().unwrap_or_default();
+                NotificationId::scheduled(payload, &each.scheduled_at)
+            })
+            .collect();
+        // First, because the system limits how many can be pending. A failure
+        // must not keep the current reminders from being registered.
+        let cancelled = Self::cancel_all_except(&kept);
+        for each in notifications {
+            let payload = each.request.payload.clone();
+            if let Err(error) = self
+                .schedule_notification(each.request, each.scheduled_at)
+                .await
+            {
+                tracing::warn!(%error, ?payload, "failed to schedule a notification");
+            }
         }
+        cancelled
+    }
+
+    async fn cancel_notification(&self, id: &NotificationId) -> PlatformResult<()> {
+        Self::cancel(id)
     }
 
     async fn pick_file(&self, filter: Option<FileFilter>) -> PlatformResult<Option<FileHandle>> {
