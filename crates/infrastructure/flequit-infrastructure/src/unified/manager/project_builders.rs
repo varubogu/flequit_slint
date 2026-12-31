@@ -5,12 +5,12 @@
 use super::{UnifiedManager, get_default_automerge_path};
 use crate::automerge_sync::QueuedSqlite;
 use crate::unified::{AccountUnifiedRepository, ProjectUnifiedRepository, UserUnifiedRepository};
-use flequit_infrastructure_automerge::infrastructure::accounts::account::AccountLocalAutomergeRepository;
-use flequit_infrastructure_automerge::infrastructure::task_projects::project::ProjectLocalAutomergeRepository;
-use flequit_infrastructure_automerge::infrastructure::users::user::UserLocalAutomergeRepository;
-use flequit_infrastructure_sqlite::infrastructure::accounts::account::AccountLocalSqliteRepository;
-use flequit_infrastructure_sqlite::infrastructure::task_projects::project::ProjectLocalSqliteRepository;
-use flequit_infrastructure_sqlite::infrastructure::users::user::UserLocalSqliteRepository;
+use flequit_infrastructure_automerge::repositories::accounts::account::AccountLocalAutomergeRepository;
+use flequit_infrastructure_automerge::repositories::task_projects::project::ProjectLocalAutomergeRepository;
+use flequit_infrastructure_automerge::repositories::users::user::UserLocalAutomergeRepository;
+use flequit_infrastructure_sqlite::repositories::accounts::account::AccountLocalSqliteRepository;
+use flequit_infrastructure_sqlite::repositories::task_projects::project::ProjectLocalSqliteRepository;
+use flequit_infrastructure_sqlite::repositories::users::user::UserLocalSqliteRepository;
 
 impl UnifiedManager {
     /// プロジェクト用UnifiedRepositoryを構築

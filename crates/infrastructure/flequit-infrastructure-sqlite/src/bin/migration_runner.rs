@@ -3,7 +3,7 @@
 //! build.rsから呼び出され、指定されたパスにSQLiteデータベースを作成し、
 //! マイグレーションを実行する。
 
-use flequit_infrastructure_sqlite::infrastructure::database_manager::DatabaseManager;
+use flequit_infrastructure_sqlite::database_manager::DatabaseManager;
 use sea_orm_migration::MigratorTrait;
 use std::env;
 

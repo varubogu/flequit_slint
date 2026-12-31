@@ -8,19 +8,19 @@ use std::sync::Arc;
 
 use chrono::Utc;
 use flequit_automerge::DocumentType;
-use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentManager;
-use flequit_infrastructure_automerge::infrastructure::task_projects::{
+use flequit_infrastructure_automerge::document_manager::DocumentManager;
+use flequit_infrastructure_automerge::repositories::task_projects::{
     project::ProjectLocalAutomergeRepository,
     recurrence_rule::RecurrenceRuleLocalAutomergeRepository,
     task_assignments::TaskAssignmentLocalAutomergeRepository,
     task_recurrence::TaskRecurrenceLocalAutomergeRepository,
     task_tag::TaskTagLocalAutomergeRepository,
 };
-use flequit_infrastructure_automerge::infrastructure::user_preferences::tag_bookmark::TagBookmarkLocalAutomergeRepository;
-use flequit_infrastructure_automerge::infrastructure::users::user::UserLocalAutomergeRepository;
-use flequit_infrastructure_sqlite::infrastructure::local_sqlite_repositories::LocalSqliteRepositories;
-use flequit_infrastructure_sqlite::infrastructure::task_projects::recurrence_rule::RecurrenceRuleLocalSqliteRepository;
+use flequit_infrastructure_automerge::repositories::user_preferences::tag_bookmark::TagBookmarkLocalAutomergeRepository;
+use flequit_infrastructure_automerge::repositories::users::user::UserLocalAutomergeRepository;
+use flequit_infrastructure_sqlite::local_sqlite_repositories::LocalSqliteRepositories;
 use flequit_infrastructure_sqlite::models::automerge_sync_queue::SyncQueueStatus;
+use flequit_infrastructure_sqlite::repositories::task_projects::recurrence_rule::RecurrenceRuleLocalSqliteRepository;
 use flequit_model::models::task_projects::task::Task;
 use flequit_model::types::id_types::{ProjectId, TaskId, UserId};
 use flequit_repository::RepositoryError;

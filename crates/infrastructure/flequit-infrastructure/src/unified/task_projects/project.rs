@@ -5,8 +5,8 @@ use chrono::{DateTime, Utc};
 use flequit_repository::patchable_trait::Patchable;
 use tracing::info;
 
-use flequit_infrastructure_automerge::infrastructure::task_projects::project::ProjectLocalAutomergeRepository;
-use flequit_infrastructure_sqlite::infrastructure::task_projects::project::ProjectLocalSqliteRepository;
+use flequit_infrastructure_automerge::repositories::task_projects::project::ProjectLocalAutomergeRepository;
+use flequit_infrastructure_sqlite::repositories::task_projects::project::ProjectLocalSqliteRepository;
 use flequit_model::models::task_projects::project::Project;
 use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_repository::RepositoryError;

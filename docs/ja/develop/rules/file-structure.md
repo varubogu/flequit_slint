@@ -81,17 +81,24 @@
 │   │           └── page.rs              # 画面と、サーバとのつながりの表示
 │   ├── infrastructure/             # アプリとブラウザの、保存と通信の実装
 │   │   ├── flequit-infrastructure/      # 複数インフラを合成する統合 Facade
+│   │   │   └── src/
+│   │   │       ├── unified/             # エンティティごとの Repository（SQLite と Automerge を合わせる）
+│   │   │       ├── automerge_sync/      # SQLite の変更を Automerge へ反映するキュー
+│   │   │       ├── folder_sync/         # 同期フォルダによる同期（port.rs が core の口の実装）
+│   │   │       ├── server_sync/         # 同期サーバとの同期
+│   │   │       └── infrastructure_repositories/ # Facade 本体、まとめて書く処理、署名、診断
 │   │   ├── flequit-infrastructure-automerge/
 │   │   │   ├── src/
-│   │   │   │   ├── infrastructure/      # DocumentManager、FileStorage、.deleted/ 管理
-│   │   │   │   └── core_ports_impls.rs
+│   │   │   │   ├── document.rs, document_manager.rs, file_storage.rs # 開いている文書と .deleted/ の管理
+│   │   │   │   ├── signing.rs, verified_import.rs # 手元の変更への署名、届いた変更の取り込み
+│   │   │   │   └── repositories/
 │   │   │   └── tests/
 │   │   ├── flequit-infrastructure-sqlite/
 │   │   │   ├── src/
 │   │   │   │   ├── models/              # Sea-ORM エンティティ
 │   │   │   │   ├── migrator/
 │   │   │   │   ├── repositories/
-│   │   │   │   ├── infrastructure/      # DatabaseManager 等
+│   │   │   │   ├── database_manager.rs
 │   │   │   │   ├── core_ports_impls.rs
 │   │   │   │   └── bin/                 # migration_runner
 │   │   │   └── tests/

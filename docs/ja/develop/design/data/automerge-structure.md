@@ -85,7 +85,7 @@ Flequit のデータ管理は、ローカル環境での CRDT (Conflict-free Rep
 - 旧サブタスクの繰り返しの関連は UI から書いていなかったため移さずに消す
 - 一度も書き込まれないプロジェクトには旧集合が残るが、画面の読み取りは SQLite なので見え方は変わらない。
   将来 Automerge から SQLite を作り直すときは、先にこの移行を通すこと
-- 実装: `crates/infrastructure/flequit-infrastructure-automerge/src/infrastructure/task_projects/legacy_subtasks.rs`
+- 実装: `crates/infrastructure/flequit-infrastructure-automerge/src/repositories/task_projects/legacy_subtasks.rs`
 
 ## データアクセスパターン
 
@@ -97,7 +97,7 @@ Flequit のデータ管理は、ローカル環境での CRDT (Conflict-free Rep
 
 - 集合: `crates/shared/flequit-automerge/src/collection/`
 - 差分書き込みと JSON 変換: `crates/shared/flequit-automerge/src/json/`
-- ドキュメント管理: `crates/infrastructure/flequit-infrastructure-automerge/src/infrastructure/document_manager.rs`
+- ドキュメント管理: `crates/infrastructure/flequit-infrastructure-automerge/src/document_manager.rs`
 - UI からの呼び出し口は facade。一覧は `crates/client/flequit-core/src/facades/mod.rs` 参照
 
 ### Tree 系 API

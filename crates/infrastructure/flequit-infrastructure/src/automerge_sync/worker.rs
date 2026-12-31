@@ -17,10 +17,10 @@ use tokio::task::JoinHandle;
 use flequit_core::ports::infrastructure_repositories::{
     FailedSyncChange, SyncQueueSummary, SyncRequeueReport,
 };
-use flequit_infrastructure_sqlite::infrastructure::automerge_sync_queue::{
+use flequit_infrastructure_sqlite::models::automerge_sync_queue::SyncQueueStatus;
+use flequit_infrastructure_sqlite::repositories::automerge_sync_queue::{
     FailedSyncQueueEntry, RequeueOutcome, SyncQueueEntry,
 };
-use flequit_infrastructure_sqlite::models::automerge_sync_queue::SyncQueueStatus;
 use flequit_repository::RepositoryError;
 
 use super::apply::{AutomergeSyncTargets, is_permanent};

@@ -12,6 +12,7 @@ pub mod automerge_sync;
 pub mod config;
 pub mod folder_sync;
 pub mod infrastructure_repositories;
+mod server_sync;
 pub mod unified;
 
 // 公開API

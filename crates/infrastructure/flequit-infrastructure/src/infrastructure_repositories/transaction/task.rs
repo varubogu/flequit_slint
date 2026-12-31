@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use flequit_infrastructure_sqlite::infrastructure::local_sqlite_repositories::LocalSqliteRepositories;
+use flequit_infrastructure_sqlite::local_sqlite_repositories::LocalSqliteRepositories;
 use flequit_model::types::id_types::{ProjectId, TaskId, UserId};
 use flequit_repository::RepositoryError;
 use sea_orm::DatabaseTransaction;

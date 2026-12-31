@@ -11,8 +11,8 @@ use flequit_core::ports::infrastructure_repositories::{
     SyncQueueSummary, SyncRepairReport, SyncRequeueReport, TransactionalDeletionPort,
     TransactionalRestorePort, TransactionalWritePort,
 };
-use flequit_infrastructure_sqlite::infrastructure::database_manager::DatabaseManager;
-use flequit_infrastructure_sqlite::infrastructure::user_preferences::tag_bookmark::TagBookmarkLocalSqliteRepository;
+use flequit_infrastructure_sqlite::database_manager::DatabaseManager;
+use flequit_infrastructure_sqlite::repositories::user_preferences::tag_bookmark::TagBookmarkLocalSqliteRepository;
 use flequit_model::types::id_types::{ProjectId, TagId, TaskId, TaskListId, UserId};
 use flequit_repository::RepositoryError;
 use std::sync::{Arc, Mutex};

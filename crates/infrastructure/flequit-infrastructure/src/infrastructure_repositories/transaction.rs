@@ -15,7 +15,7 @@ use chrono::{DateTime, Utc};
 use flequit_core::ports::infrastructure_repositories::{
     ProjectWrite, TransactionalDeletionPort, TransactionalRestorePort, TransactionalWritePort,
 };
-use flequit_infrastructure_sqlite::infrastructure::local_sqlite_repositories::LocalSqliteRepositories;
+use flequit_infrastructure_sqlite::local_sqlite_repositories::LocalSqliteRepositories;
 use flequit_model::types::id_types::{ProjectId, TagId, TaskId, TaskListId, UserId};
 use flequit_repository::RepositoryError;
 use flequit_repository::TransactionManager;

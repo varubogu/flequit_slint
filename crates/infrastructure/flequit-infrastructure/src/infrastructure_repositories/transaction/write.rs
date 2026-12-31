@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, Utc};
 use flequit_core::ports::infrastructure_repositories::ProjectWrite;
-use flequit_infrastructure_sqlite::infrastructure::local_sqlite_repositories::LocalSqliteRepositories;
+use flequit_infrastructure_sqlite::local_sqlite_repositories::LocalSqliteRepositories;
 use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_repository::RepositoryError;
 use sea_orm::DatabaseTransaction;

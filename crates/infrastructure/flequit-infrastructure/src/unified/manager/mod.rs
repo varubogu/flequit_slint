@@ -13,11 +13,9 @@ use std::sync::Arc;
 use tokio::sync::{Mutex, RwLock};
 
 use flequit_infrastructure_automerge::LocalAutomergeRepositories;
-use flequit_infrastructure_automerge::infrastructure::document_manager::{
-    DocumentManager, RepoStopHandle,
-};
-use flequit_infrastructure_sqlite::infrastructure::database_manager::DatabaseManager;
-use flequit_infrastructure_sqlite::infrastructure::local_sqlite_repositories::LocalSqliteRepositories;
+use flequit_infrastructure_automerge::document_manager::{DocumentManager, RepoStopHandle};
+use flequit_infrastructure_sqlite::database_manager::DatabaseManager;
+use flequit_infrastructure_sqlite::local_sqlite_repositories::LocalSqliteRepositories;
 
 use crate::automerge_sync::{
     AutomergeSyncHandle, AutomergeSyncProcessor, AutomergeSyncQueue, AutomergeSyncTargets,

@@ -2,9 +2,7 @@
 //!
 //! Service層からアクセスするためのリポジトリ統合管理クラス
 
-mod folder_sync;
-mod server_sync;
-mod signing;
+pub(crate) mod signing;
 mod sync_diagnostics;
 mod transaction;
 
@@ -16,8 +14,8 @@ use async_trait::async_trait;
 use flequit_core::ports::infrastructure_repositories::{
     InfrastructureRepositoriesTrait, TagRepositoryExt,
 };
-use flequit_infrastructure_sqlite::infrastructure::local_sqlite_repositories::LocalSqliteRepositories;
-use flequit_infrastructure_sqlite::infrastructure::user_preferences::tag_bookmark::TagBookmarkLocalSqliteRepository;
+use flequit_infrastructure_sqlite::local_sqlite_repositories::LocalSqliteRepositories;
+use flequit_infrastructure_sqlite::repositories::user_preferences::tag_bookmark::TagBookmarkLocalSqliteRepository;
 use flequit_model::types::id_types::{ProjectId, TagId};
 use flequit_repository::RepositoryError;
 use std::sync::Arc;
@@ -58,10 +56,10 @@ pub struct InfrastructureRepositories {
     pub(crate) unified_manager: UnifiedManager,
 
     /// 同期サーバへのログイン
-    server_sessions: server_sync::ServerSessions,
+    pub(crate) server_sessions: crate::server_sync::ServerSessions,
 
     /// 同期フォルダをパスで読み書きできない端末での、写しの置き場
-    folder_copies: Option<crate::folder_sync::LocalCopies>,
+    pub(crate) folder_copies: Option<crate::folder_sync::LocalCopies>,
 }
 
 impl InfrastructureRepositories {
@@ -83,7 +81,7 @@ impl InfrastructureRepositories {
             // User Preferences - テスト用のダミーインスタンス
             // 実際の使用時はsetup_with_sqlite_and_automerge()を使用すること
             tag_bookmarks: {
-                use flequit_infrastructure_sqlite::infrastructure::database_manager::DatabaseManager;
+                use flequit_infrastructure_sqlite::database_manager::DatabaseManager;
 
                 // 同期コンテキストでも安全に構築できるテスト用DatabaseManagerを使用
                 let dummy_db = Arc::new(RwLock::new(DatabaseManager::new_for_test(

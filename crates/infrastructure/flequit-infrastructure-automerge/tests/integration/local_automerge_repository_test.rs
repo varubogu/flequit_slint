@@ -10,11 +10,11 @@ use std::path::{Path, PathBuf};
 // TestPathGeneratorを使用するためのインポート
 use flequit_testing::TestPathGenerator;
 
-use flequit_infrastructure_automerge::infrastructure::task_projects::project::ProjectLocalAutomergeRepository;
-use flequit_infrastructure_automerge::infrastructure::task_projects::project_list_repository::ProjectListLocalAutomergeRepository;
-use flequit_infrastructure_automerge::infrastructure::task_projects::tag::TagLocalAutomergeRepository;
-use flequit_infrastructure_automerge::infrastructure::task_projects::task::TaskLocalAutomergeRepository;
-use flequit_infrastructure_automerge::infrastructure::task_projects::task_list::TaskListLocalAutomergeRepository;
+use flequit_infrastructure_automerge::repositories::task_projects::project::ProjectLocalAutomergeRepository;
+use flequit_infrastructure_automerge::repositories::task_projects::project_list_repository::ProjectListLocalAutomergeRepository;
+use flequit_infrastructure_automerge::repositories::task_projects::tag::TagLocalAutomergeRepository;
+use flequit_infrastructure_automerge::repositories::task_projects::task::TaskLocalAutomergeRepository;
+use flequit_infrastructure_automerge::repositories::task_projects::task_list::TaskListLocalAutomergeRepository;
 use flequit_model::models::task_projects::project::Project;
 use flequit_model::models::task_projects::tag::Tag;
 use flequit_model::models::task_projects::task::Task;

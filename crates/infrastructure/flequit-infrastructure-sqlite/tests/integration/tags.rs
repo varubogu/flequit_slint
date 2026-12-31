@@ -3,8 +3,8 @@
 //! testing.mdルール準拠のSQLiteタグリポジトリテスト
 
 use chrono::{DateTime, Utc};
-use flequit_infrastructure_sqlite::infrastructure::database_manager::DatabaseManager;
-use flequit_infrastructure_sqlite::infrastructure::task_projects::tag::TagLocalSqliteRepository;
+use flequit_infrastructure_sqlite::database_manager::DatabaseManager;
+use flequit_infrastructure_sqlite::repositories::task_projects::tag::TagLocalSqliteRepository;
 use flequit_model::models::task_projects::tag::Tag;
 use flequit_model::types::id_types::{ProjectId, TagId, UserId};
 use flequit_repository::project_repository_trait::ProjectRepository;

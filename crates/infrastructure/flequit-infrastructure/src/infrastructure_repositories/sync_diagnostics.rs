@@ -7,13 +7,13 @@ use flequit_core::ports::infrastructure_repositories::{
 use flequit_repository::RepositoryError;
 
 use super::InfrastructureRepositories;
-use super::folder_sync::not_configured;
+use crate::folder_sync::not_configured;
 
 impl InfrastructureRepositories {
     /// 同期の初めに、手元の書き込みを Automerge へ反映し終える
     ///
     /// 反映を諦めた変更も直す。残したままほかの端末の変更を取り込んで SQLite を作り直すと、その変更が消える。
-    pub(super) async fn apply_local_changes(&self) -> Result<(), RepositoryError> {
+    pub(crate) async fn apply_local_changes(&self) -> Result<(), RepositoryError> {
         let processor = self
             .unified_manager
             .automerge_sync()

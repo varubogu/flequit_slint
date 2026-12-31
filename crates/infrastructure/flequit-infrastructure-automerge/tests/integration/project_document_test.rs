@@ -4,8 +4,8 @@
 
 use async_trait::async_trait;
 use chrono::Utc;
-use flequit_infrastructure_automerge::infrastructure::task_projects::project::ProjectDocument;
-use flequit_infrastructure_automerge::infrastructure::task_projects::project::ProjectLocalAutomergeRepository;
+use flequit_infrastructure_automerge::repositories::task_projects::project::ProjectDocument;
+use flequit_infrastructure_automerge::repositories::task_projects::project::ProjectLocalAutomergeRepository;
 use flequit_model::models::task_projects::member::Member;
 use flequit_model::models::task_projects::project::Project;
 use flequit_model::models::task_projects::tag::Tag;

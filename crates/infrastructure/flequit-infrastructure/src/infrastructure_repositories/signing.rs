@@ -2,7 +2,7 @@
 //!
 //! 設計: `docs/ja/develop/design/data/change-signatures.md`
 
-use flequit_infrastructure_automerge::infrastructure::signing::SigningState;
+use flequit_infrastructure_automerge::signing::SigningState;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -77,7 +77,7 @@ fn device_receive_entry<S: SecretStore>(
 }
 
 /// `store` にある、この端末の受け取り鍵
-pub(super) fn receive_secret<S: SecretStore>(
+pub(crate) fn receive_secret<S: SecretStore>(
     device_id: &DeviceId,
     store: &S,
 ) -> Result<Option<ReceiveSecret>, RepositoryError> {
@@ -100,7 +100,7 @@ fn read_key<S: SecretStore>(name: &str, store: &S) -> Result<Option<[u8; 32]>, R
 }
 
 /// `store` にある、この端末の端末鍵
-pub(super) fn device_key<S: SecretStore>(
+pub(crate) fn device_key<S: SecretStore>(
     device_id: &DeviceId,
     store: &S,
 ) -> Result<Option<SecretKey>, RepositoryError> {
@@ -108,7 +108,7 @@ pub(super) fn device_key<S: SecretStore>(
         .map(|secret| secret.map(|bytes| SecretKey::from_bytes(&bytes)))
 }
 
-pub(super) fn receive_key_entry<S: SecretStore>(
+pub(crate) fn receive_key_entry<S: SecretStore>(
     user_id: &UserId,
     device_id: &DeviceId,
     store: &S,
@@ -204,7 +204,7 @@ fn approve_with_recovery(
 }
 
 /// 人が入力した復旧鍵。起点 `root` のものでなければエラー
-pub(super) fn recovery_key(root: &str, code: &str) -> Result<SecretKey, RepositoryError> {
+pub(crate) fn recovery_key(root: &str, code: &str) -> Result<SecretKey, RepositoryError> {
     let secret =
         decode_recovery_code(code).ok_or_else(|| internal("the recovery key is malformed"))?;
     let recovery = SecretKey::from_bytes(&secret);
