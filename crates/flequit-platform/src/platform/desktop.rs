@@ -6,10 +6,11 @@ use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Utc};
 
+use super::user_verification;
 use crate::{
     AppPaths, Capabilities, Capability, FileFilter, FileHandle, FormFactor, NotificationId,
     NotificationRequest, PermissionState, Platform, PlatformError, PlatformResult, SystemTheme,
-    SystemThemeWatcher,
+    SystemThemeWatcher, UserVerification,
 };
 
 /// Writes beside `path` first and renames over it, which is one step.
@@ -85,22 +86,28 @@ impl DesktopPlatform {
         );
         paths.ensure_all_exist()?;
 
+        let os_authentication =
+            user_verification::is_set_up().then_some(Capability::OsAuthentication);
         Ok(Self {
-            capabilities: Capabilities::from_supported([
-                Capability::SystemTray,
-                Capability::GlobalHotkey,
-                Capability::MultiWindow,
-                Capability::OsTrash,
-                Capability::ArbitraryFilePath,
-                Capability::FolderPicker,
-                Capability::LocalNotification,
-                Capability::FilePicker,
-                Capability::BackgroundSync,
-                Capability::SelfUpdate,
-                Capability::FontEnumeration,
-                Capability::CredentialStore,
-                Capability::BrowserLogin,
-            ]),
+            capabilities: Capabilities::from_supported(
+                [
+                    Capability::SystemTray,
+                    Capability::GlobalHotkey,
+                    Capability::MultiWindow,
+                    Capability::OsTrash,
+                    Capability::ArbitraryFilePath,
+                    Capability::FolderPicker,
+                    Capability::LocalNotification,
+                    Capability::FilePicker,
+                    Capability::BackgroundSync,
+                    Capability::SelfUpdate,
+                    Capability::FontEnumeration,
+                    Capability::CredentialStore,
+                    Capability::BrowserLogin,
+                ]
+                .into_iter()
+                .chain(os_authentication),
+            ),
             paths,
             scheduled_notifications: Mutex::new(HashMap::new()),
         })
@@ -167,6 +174,14 @@ impl Platform for DesktopPlatform {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(error) => Err(credential_error(&error)),
         }
+    }
+
+    async fn verify_user(&self, reason: &str) -> PlatformResult<UserVerification> {
+        let reason = reason.to_owned();
+        // The dialog stays open for as long as the user takes.
+        tokio::task::spawn_blocking(move || user_verification::verify(&reason))
+            .await
+            .map_err(|error| PlatformError::UserVerification(error.to_string()))?
     }
 
     fn available_fonts(&self) -> PlatformResult<Vec<String>> {

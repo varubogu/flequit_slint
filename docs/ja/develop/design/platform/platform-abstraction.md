@@ -30,6 +30,7 @@ crates/flequit-platform/src/
 ├── file_dialog.rs       # ファイル選択
 ├── folder_store.rs      # パスの無いフォルダの読み書き
 ├── login.rs             # ログイン画面から戻ったアドレスの受け取り
+├── user_verification.rs # OS による本人確認の結果
 ├── theme.rs             # OS 配色と変更通知の共通型
 ├── lifecycle.rs         # サスペンド/レジュームの購読
 ├── error.rs
@@ -56,6 +57,7 @@ crates/flequit-platform/src/
 | `FilePicker` | ✅ | ✅ | ✅ | インポート/エクスポート、アイコン選択 |
 | `BackgroundSync` | ✅ | ⚠️ 制限あり | ⚠️ 制限あり | バックグラウンド同期 |
 | `BrowserLogin` | ✅ | ✅ | ✅ | 同期サーバへのブラウザでのログイン（[ログイン画面から戻る](#ログイン画面から戻る)） |
+| `OsAuthentication` | ⚠️ Windows / macOS で、設定済みのとき | ⚠️ 画面ロックがあるとき | ⚠️ パスコードがあるとき | アプリロック（[OS 認証](#os-認証アプリロック)） |
 | `ServerStorage` | ❌ | ❌ | ❌ | Web だけ。すべてをサーバに置き、端末に残さない（[`web-app.md`](../data/web-app.md)） |
 | `CopyButton` | ❌ | ❌ | ❌ | Web だけ。読み取り専用の欄からコピーできないので、コピーのボタン（`Platform::copy_text`）を出す |
 
@@ -227,8 +229,8 @@ Android の SAF とライフサイクル、iOS の UIKit 全般は、結果が�
 
 | OS | グル― | 役割 |
 | --- | --- | --- |
-| Android | `mobile/android/app/src/main/java/com/varubogu/flequit/FlequitActivity.java` | `onActivityResult`・`onNewIntent` と `onPause`/`onResume`/`onTrimMemory` を JNI で Rust へ転送。予約通知と、選んだフォルダの読み書きの呼び出し口 |
-| iOS | `mobile/ios/Sources/FlequitBridge.swift` | 通知・ドキュメントピッカー・URL 起動・ライフサイクルを `@_cdecl` の C 関数として公開 |
+| Android | `mobile/android/app/src/main/java/com/varubogu/flequit/FlequitActivity.java` | `onActivityResult`・`onNewIntent`・本人確認の結果と `onPause`/`onResume`/`onTrimMemory` を JNI で Rust へ転送。予約通知と、選んだフォルダの読み書きの呼び出し口 |
+| iOS | `mobile/ios/Sources/FlequitBridge.swift` | 通知・ドキュメントピッカー・URL 起動・本人確認・ライフサイクルを `@_cdecl` の C 関数として公開 |
 
 - Android は `ndk-context` から `JavaVM` と `Activity` を取得するので、
   `flequit-app` からの初期化呼び出しは不要
@@ -270,6 +272,7 @@ PlatformError
 ├── Unsupported          # そのプラットフォームで機能自体が存在しない
 ├── PermissionDenied     # ユーザーが許可しなかった
 ├── Cancelled            # ユーザーがダイアログをキャンセルした
+├── UserVerification     # OS の本人確認を開けなかった（本人でないという意味ではない）
 └── Io(std::io::Error)
 ```
 
@@ -295,7 +298,30 @@ Android / iOS は実機・シミュレータで動かしていない（クロス
 
 - 平文のファイルで代わりをしない。Linux で Secret Service が動いていないときなどは
   `PlatformError::CredentialStore` を返し、呼び出し側は秘密を使わずに続ける（署名なら、その端末では署名しない）
-- OS 認証（アプリロック）は未実装
+
+### OS 認証（アプリロック）
+
+`verify_user(reason)` が OS の本人確認の画面を出し、答えを待つ。生体認証が使えないときは端末の PIN やパスワードで通る。
+アプリはどれも受け取らない。ロックの動作は[認証方式](../data/authentication.md#起動時の追加の認証任意)を参照。
+
+| OS | 実装 | `Capability::OsAuthentication` を出す条件 |
+| --- | --- | --- |
+| Windows | `UserConsentVerifier`（Windows Hello）。アプリのウィンドウを親にして、後ろに隠れるのを防ぐ | Windows Hello が設定済み |
+| macOS | LocalAuthentication の `deviceOwnerAuthentication`（Touch ID かログインパスワード） | ログインパスワードがある |
+| Linux | なし。どのデスクトップ環境でも使える共通の画面が無い | 出さない |
+| Android | 11 以降は `BiometricPrompt`（生体認証か画面ロック）。10 以前は OS の画面ロックの確認画面 | 画面ロックがある |
+| iOS | LocalAuthentication の `deviceOwnerAuthentication`（Face ID / Touch ID かパスコード） | パスコードがある |
+
+| 結果（`UserVerification`） | 意味 |
+| --- | --- |
+| `Verified` | 本人と確かめた |
+| `Refused` | 閉じた、または確かめられなかった |
+| `NotSetUp` | 端末から PIN やパスワードが外されていて、確かめる手段が無い |
+
+- 条件は起動時に 1 度だけ調べる。端末に PIN などを設定した後は、アプリを起動し直すと設定に項目が出る
+- Android と iOS は、アプリが前面に来るまで画面を出すのを待つ。戻る途中に出すと OS に断られるため
+- iOS は `NSFaceIDUsageDescription`（`mobile/ios/project.yml`）が無いと、Face ID を求めた時点で終了させられる
+- Windows / macOS / Android / iOS とも、画面が実際に出るところは未確認（コンパイルの確認のみ。Swift は構文だけ）
 
 ## フォルダの選択
 

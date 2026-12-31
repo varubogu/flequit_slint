@@ -39,6 +39,10 @@ pub enum Capability {
     /// An OS credential store (Keychain, Credential Manager, Secret Service)
     /// for secrets such as signing keys. Never emulated with a plain file.
     CredentialStore,
+    /// The system can check that the device's owner is there (Windows Hello,
+    /// Touch ID, Face ID, fingerprint, or the device's PIN), used for the app
+    /// lock. Present only when it is set up as the app starts.
+    OsAuthentication,
     /// Logging in to a sync server in the browser, which comes back to the app
     /// through a loopback address or [`crate::Platform::open_login`].
     BrowserLogin,

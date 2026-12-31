@@ -2524,6 +2524,7 @@ name = "flequit-platform"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "block2 0.6.2",
  "chrono",
  "dark-light",
  "directories",
@@ -2535,6 +2536,9 @@ dependencies = [
  "keyring",
  "ndk-context",
  "notify-rust",
+ "objc2 0.6.4",
+ "objc2-foundation 0.3.2",
+ "objc2-local-authentication",
  "opener",
  "rfd",
  "tempfile",
@@ -2546,6 +2550,8 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-time",
+ "windows",
+ "windows-future",
 ]
 
 [[package]]
@@ -5297,6 +5303,17 @@ dependencies = [
  "objc2 0.5.2",
  "objc2-app-kit 0.2.2",
  "objc2-foundation 0.2.2",
+]
+
+[[package]]
+name = "objc2-local-authentication"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e48e0b8b339e0d9d2ed4416b7f93f9d4daadff7d4dd797f89867cde11aeac607"
+dependencies = [
+ "block2 0.6.2",
+ "objc2 0.6.4",
+ "objc2-foundation 0.3.2",
 ]
 
 [[package]]

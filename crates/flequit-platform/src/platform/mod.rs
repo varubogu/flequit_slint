@@ -11,6 +11,18 @@ use crate::{LogLineEmitter, Platform, PlatformResult};
 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
 mod desktop;
 
+#[cfg(target_os = "windows")]
+#[path = "user_verification/windows.rs"]
+mod user_verification;
+
+#[cfg(target_os = "macos")]
+#[path = "user_verification/macos.rs"]
+mod user_verification;
+
+#[cfg(target_os = "linux")]
+#[path = "user_verification/none.rs"]
+mod user_verification;
+
 #[cfg(target_os = "android")]
 pub mod android;
 
