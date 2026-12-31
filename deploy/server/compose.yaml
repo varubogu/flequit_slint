@@ -5,7 +5,8 @@ name: flequit
 
 services:
   server:
-    image: flequit-server
+    # `docker compose build` makes this image from the repository instead.
+    image: ghcr.io/varubogu/flequit-server:${FLEQUIT_VERSION:-latest}
     build:
       context: ../..
       dockerfile: deploy/server/Dockerfile
