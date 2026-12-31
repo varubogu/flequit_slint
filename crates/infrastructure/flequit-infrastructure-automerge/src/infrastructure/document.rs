@@ -1,14 +1,17 @@
 use std::path::{Path, PathBuf};
 
 use automerge::transaction::Transactable;
-use automerge::{ObjType, ReadDoc};
+use automerge::{ChangeHash, ObjType, ReadDoc};
 use automerge_repo::DocHandle;
-use flequit_model::types::id_types::ProjectId;
+use flequit_automerge::ContentError;
+use flequit_automerge::draft::{Draft, write_at};
+use flequit_automerge::signatures::ChangeHash as SignedHash;
+use flequit_model::types::id_types::{ProjectId, UserId};
 
 use crate::errors::automerge_error::AutomergeError;
-use crate::infrastructure::document_manager::DocumentType;
-use crate::infrastructure::json::read::{read_map, read_value};
-use crate::infrastructure::json::reconcile::reconcile_prop;
+use flequit_automerge::DocumentType;
+use flequit_automerge::json::read::{read_map, read_value};
+use flequit_automerge::json::reconcile::reconcile_prop;
 
 #[derive(Debug, Clone)]
 pub struct Document {
@@ -480,5 +483,21 @@ impl Document {
     /// ドキュメント全体を保存（互換性メソッド）
     pub async fn save<T: serde::Serialize>(&mut self, value: &T) -> Result<(), AutomergeError> {
         self.save_data("root", value).await
+    }
+}
+
+impl Document {
+    /// [`write_at`] を、この文書に行う
+    pub fn write_at(
+        &self,
+        base: &[SignedHash],
+        user: UserId,
+        write: impl FnOnce(&mut Draft<'_>) -> Result<(), ContentError>,
+    ) -> Result<bool, AutomergeError> {
+        let base: Vec<ChangeHash> = base.iter().map(|hash| ChangeHash(*hash)).collect();
+        let change = self
+            .handle
+            .with_doc_mut(|doc| write_at(doc, &base, user, write))?;
+        Ok(change.is_some())
     }
 }

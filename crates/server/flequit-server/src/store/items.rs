@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use automerge::Change;
-use flequit_infrastructure_automerge::signatures::{
+use flequit_automerge::signatures::{
     ChangeHash, KeyId, KeyList, RecordKind, SecretKey, SignatureRecord, SignedDocumentId,
 };
 use flequit_model::types::project_types::MemberRole;

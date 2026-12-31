@@ -11,7 +11,7 @@ use std::fmt;
 
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
-use flequit_infrastructure_automerge::signatures::{ReceiveKey, SignatureRecord};
+use flequit_automerge::signatures::{ReceiveKey, SignatureRecord};
 use hpke::aead::AesGcm256;
 use hpke::kdf::HkdfSha256;
 use hpke::kem::X25519HkdfSha256;
@@ -336,7 +336,7 @@ fn unwrap(space: SpaceId, epoch: u32, wrap: &KeyWrap, secret: &ReceiveSecret) ->
 
 #[cfg(test)]
 mod tests {
-    use flequit_infrastructure_automerge::signatures::{RecordKind, SecretKey, SignedDocumentId};
+    use flequit_automerge::signatures::{RecordKind, SecretKey, SignedDocumentId};
     use uuid::Uuid;
 
     use super::*;

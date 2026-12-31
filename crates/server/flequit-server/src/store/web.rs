@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use automerge::Change;
-use flequit_infrastructure_automerge::signatures::{
+use flequit_automerge::signatures::{
     ChangeHash, KeyList, KeyRole, PublicKey, SecretKey, SignedDocumentId,
 };
 use flequit_model::types::id_types::UserId;

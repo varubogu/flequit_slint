@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjType, ROOT, ReadDoc};
-use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
-use flequit_infrastructure_automerge::signatures::SignedDocumentId;
+use flequit_automerge::DocumentType;
+use flequit_automerge::signatures::SignedDocumentId;
 use flequit_model::types::id_types::ProjectId;
 use flequit_server::documents::{Contents, DocumentError, Documents};
 use flequit_server::store::AssembledCopy;

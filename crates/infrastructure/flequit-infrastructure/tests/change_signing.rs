@@ -7,15 +7,15 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use flequit_automerge::DocumentType;
+use flequit_automerge::signatures::{
+    KeyEntry, KeyId, KeyList, RecordKind, SecretKey, SignatureLog, SignedDocumentId, authenticate,
+    signatures_dir,
+};
 use flequit_core::ServiceError;
 use flequit_core::facades::{account_facades, initialization_facades};
 use flequit_core::ports::signing::SecretStore;
 use flequit_infrastructure::{InfrastructureRepositories, UnifiedConfig};
-use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
-use flequit_infrastructure_automerge::signatures::{
-    KeyEntry, KeyId, KeyList, RecordKind, SecretKey, SignatureLog, SignedDocumentId, authenticate,
-    signatures_dir,
-};
 use flequit_model::types::id_types::UserId;
 use flequit_repository::repositories::base_repository_trait::Repository;
 use flequit_testing::TestPathGenerator;

@@ -8,8 +8,8 @@ use serde_json::Value as Json;
 
 use super::import::IncomingChange;
 use super::verify::ChangeClaim;
-use crate::infrastructure::document_manager::DocumentType;
-use crate::infrastructure::signing_roots::SIGNING_ROOTS_KEY;
+use crate::DocumentType;
+use crate::signing_roots::SIGNING_ROOTS_KEY;
 
 /// 文書の種類ごとの判定を返す
 pub fn document_rules(doc_type: &DocumentType) -> impl Fn(&IncomingChange<'_>) -> bool + use<> {
@@ -170,6 +170,14 @@ fn visit_changed_records(before: &Json, after: &Json, visit: &mut impl FnMut(&Js
         let previous = before.get(key).unwrap_or(&Json::Null);
         visit_changed_records(previous, value, visit);
     }
+}
+
+/// 署名する文書: 他の端末や他の人と同期するもの。端末に閉じる文書（①、設定）には付けない
+pub fn is_signable(doc_type: &DocumentType) -> bool {
+    matches!(
+        doc_type,
+        DocumentType::Project(_) | DocumentType::Profile(_) | DocumentType::Preferences(_)
+    )
 }
 
 #[cfg(test)]

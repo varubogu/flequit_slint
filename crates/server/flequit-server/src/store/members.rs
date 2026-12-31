@@ -1,6 +1,6 @@
 //! 共有しているプロジェクトへの参加の依頼と、関わりのある人どうしに見せるもの
 
-use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyId};
+use flequit_automerge::signatures::{KeyEntry, KeyId};
 use flequit_model::types::id_types::UserId;
 use flequit_model::types::project_types::MemberRole;
 use flequit_sync::{Principal, SpaceId};

@@ -1,7 +1,7 @@
 //! テストの登場人物と、データベースの用意
 
 use automerge::{AutoCommit, ROOT, transaction::Transactable};
-use flequit_infrastructure_automerge::signatures::{
+use flequit_automerge::signatures::{
     KeyEntry, KeyRole, RecordKind, SecretKey, SignatureRecord, SignedDocumentId,
 };
 use flequit_model::types::id_types::UserId;

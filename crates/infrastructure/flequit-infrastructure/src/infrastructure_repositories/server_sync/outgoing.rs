@@ -3,10 +3,10 @@
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
-use flequit_infrastructure_automerge::infrastructure::document::Document;
-use flequit_infrastructure_automerge::signatures::{
+use flequit_automerge::signatures::{
     ChangeHash, KeyList, RecordKind, SignatureLog, SignatureRecord, signatures_dir, valid_prefix,
 };
+use flequit_infrastructure_automerge::infrastructure::document::Document;
 use flequit_model::types::id_types::UserId;
 use flequit_repository::RepositoryError;
 use flequit_sync::api::WireItem;

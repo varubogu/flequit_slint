@@ -12,9 +12,9 @@ use automerge::{ObjId, ObjType, ROOT, ReadDoc};
 use serde::de::DeserializeOwned;
 
 use super::Collection;
-use crate::errors::automerge_error::AutomergeError;
-use crate::infrastructure::json::read::read_list;
-use crate::infrastructure::json::reconcile::reconcile_map;
+use crate::ContentError;
+use crate::json::read::read_list;
+use crate::json::reconcile::reconcile_map;
 
 /// リスト `list` から `key` のエンティティを探す
 pub(super) fn find<D: ReadDoc, T: DeserializeOwned>(
@@ -22,7 +22,7 @@ pub(super) fn find<D: ReadDoc, T: DeserializeOwned>(
     list: &ObjId,
     collection: &Collection<T>,
     key: &str,
-) -> Result<Option<T>, AutomergeError> {
+) -> Result<Option<T>, ContentError> {
     for item in read_list(doc, list) {
         let entity: T = serde_json::from_value(item)?;
         if collection.key_of(&entity) == key {
@@ -40,7 +40,7 @@ pub(super) fn convert_to_map<T: DeserializeOwned>(
     tx: &mut Transaction,
     list: &ObjId,
     collection: &Collection<T>,
-) -> Result<ObjId, AutomergeError> {
+) -> Result<ObjId, ContentError> {
     let mut entries = serde_json::Map::new();
     for item in read_list(tx, list) {
         let entity: T = serde_json::from_value(item.clone())?;

@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use flequit_infrastructure_automerge::signatures::{KeyId, KeyRole, SignedDocumentId};
+use flequit_automerge::signatures::{KeyId, KeyRole, SignedDocumentId};
 use flequit_model::types::id_types::UserId;
 use flequit_model::types::project_types::MemberRole;
 use flequit_sync::api::ChangeNeed;

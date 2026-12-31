@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use flequit_infrastructure_automerge::signatures::KeyEntry;
+use flequit_automerge::signatures::KeyEntry;
 use flequit_model::types::project_types::MemberRole;
 use flequit_server::store::{
     ConversionLimits, NewKeys, PushOutcome, RejectReason, Store, StoreError, WaitingReason,

@@ -4,11 +4,11 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use flequit_automerge::profile::user_in;
+use flequit_automerge::signatures::PublicKey;
 use flequit_core::facades::initialization_facades;
 use flequit_core::facades::server_sync_facades::LoginOutcome;
 use flequit_core::facades::web_access_facades::WebAccess;
-use flequit_infrastructure_automerge::infrastructure::users::user::user_in;
-use flequit_infrastructure_automerge::signatures::PublicKey;
 use flequit_server::documents::Documents;
 use flequit_server::store::{Identity, WaitingReason, recovery_message};
 use flequit_web_api::ProjectEdit;

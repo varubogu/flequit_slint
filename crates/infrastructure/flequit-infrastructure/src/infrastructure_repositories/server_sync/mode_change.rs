@@ -5,9 +5,9 @@
 //!
 //! 設計: `docs/ja/develop/design/data/server-content-modes.md`「所有者の準備」
 
+use flequit_automerge::signatures::ReceiveKey;
 use flequit_core::ports::server_sync::ServerSyncError;
 use flequit_core::ports::signing::SecretStore;
-use flequit_infrastructure_automerge::signatures::ReceiveKey;
 use flequit_repository::RepositoryError;
 use flequit_sync::api::{
     ChangeNeed, ConversionKey, ModeChange, ModeChangeStep, NewKeys, Preparation, PreparedChange,

@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use flequit_infrastructure_automerge::signatures::{KeyList, SignatureRecord, SignedDocumentId};
+use flequit_automerge::signatures::{KeyList, SignatureRecord, SignedDocumentId};
 use flequit_sync::{
     AccessList, ContentMode, DocumentKind, Principal, SpaceId, decode_changes, encode_changes,
 };

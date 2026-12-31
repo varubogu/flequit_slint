@@ -8,6 +8,7 @@ flequit-model.workspace = true
 flequit-repository.workspace = true
 flequit-core.workspace = true
 flequit-infrastructure-sqlite.workspace = true
+flequit-automerge.workspace = true
 flequit-infrastructure-automerge.workspace = true
 flequit-infrastructure-remote.workspace = true
 flequit-sync.workspace = true

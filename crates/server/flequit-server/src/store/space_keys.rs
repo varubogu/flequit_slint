@@ -5,7 +5,7 @@
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap};
 
-use flequit_infrastructure_automerge::signatures::{KeyId, ReceiveKey};
+use flequit_automerge::signatures::{KeyId, ReceiveKey};
 use flequit_model::types::id_types::UserId;
 use flequit_model::types::project_types::MemberRole;
 use flequit_sync::{ContentMode, KeyEpoch, KeyWrap, PreviousKey, Principal, SpaceId};

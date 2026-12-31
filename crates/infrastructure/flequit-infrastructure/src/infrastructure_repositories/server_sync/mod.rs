@@ -22,13 +22,13 @@ use std::path::{Path, PathBuf};
 use async_trait::async_trait;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use flequit_automerge::DocumentType;
+use flequit_automerge::signatures::{KeyEntry, KeyId, KeyList, SignedDocumentId};
 use flequit_core::ports::server_sync::{
     PendingJoin, ServerAccount, ServerConnection, ServerDeviceRequest, ServerIdentity,
     ServerPrivacy, ServerSyncError, ServerSyncPort, ServerSyncReport,
 };
 use flequit_core::ports::signing::SecretStore;
-use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
-use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyId, KeyList, SignedDocumentId};
 use flequit_model::types::id_types::{DeviceId, ProjectId, UserId};
 use flequit_model::types::project_types::MemberRole;
 use flequit_repository::RepositoryError;

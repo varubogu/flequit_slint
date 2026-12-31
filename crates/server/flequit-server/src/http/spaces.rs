@@ -1,7 +1,7 @@
 //! 置き場、アクセスの一覧、荷の送受信
 
 use axum::extract::{Path, Query, State};
-use flequit_infrastructure_automerge::signatures::SignedDocumentId;
+use flequit_automerge::signatures::SignedDocumentId;
 use flequit_sync::api::{
     AccessLists, AddKeyWraps, CreateSpace, CreatedSpace, Done, ModeChange, ModeChangeStep,
     OVER_LIMIT, PreparedChange, PushItems, PushResult, PushResults, PutAccess, ReceivedItem,

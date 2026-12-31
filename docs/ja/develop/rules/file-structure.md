@@ -11,6 +11,14 @@
 │   ├── shared/                     # アプリと同期サーバの両方が使う
 │   │   ├── flequit-model/               # ドメインモデル構造体、ID 型・enum
 │   │   ├── flequit-query/               # 検索・繰り返し・予定表の純粋な計算（アプリと同期サーバの共通部分）
+│   │   ├── flequit-automerge/           # Automerge の文書の形、読み書き、変更の署名と検証
+│   │   │   └── src/
+│   │   │       ├── project/             # プロジェクトの文書（集合、まとめて読む）
+│   │   │       ├── profile.rs, preferences.rs
+│   │   │       ├── collection/          # エンティティの集合を置く形
+│   │   │       ├── json/                # Automerge と JSON の相互変換
+│   │   │       ├── draft.rs, mirror.rs  # 変更を 1 つ書く、SQLite の内容に合わせる
+│   │   │       └── signatures/          # 鍵、記録、検証
 │   │   ├── flequit-sync/                # アプリと同期サーバの共通部分（荷、アクセスの一覧、封）
 │   │   └── flequit-web-api/             # ブラウザと同期サーバの間の型
 │   ├── client/                     # アプリとブラウザの画面

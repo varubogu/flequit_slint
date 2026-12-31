@@ -6,20 +6,18 @@
 //! 追記に失敗した変更はメモリに残し、同じ文書の次の反映で一緒に書く（再起動すると失われ、その変更は
 //! 署名の無いままになる。エラーとして記録する）。鍵が有効でない間は何もしない。
 
+use flequit_automerge::signatures::{
+    ChangeHash, Membership, RecordKind, SecretKey, SignatureError, SignatureLog, SignatureRecord,
+    SignatureWriter, SignedDocumentId, is_signable, signatures_dir,
+};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock};
 
-use automerge::{Automerge, ObjType, ROOT, ReadDoc, Value};
+use automerge::ReadDoc;
 use flequit_model::types::id_types::UserId;
-use serde_json::Value as Json;
 
-use super::SignatureError;
-use super::keys::SecretKey;
-use super::log::{SignatureLog, SignatureWriter, signatures_dir};
-use super::record::{ChangeHash, RecordKind, SignatureRecord, SignedDocumentId};
 use crate::infrastructure::document::Document;
-use crate::infrastructure::document_manager::DocumentType;
-use crate::infrastructure::json::read::read_map_at;
+use flequit_automerge::DocumentType;
 
 /// 署名に使うこの端末の鍵。起動後にアプリが資格情報ストアから読んで有効にする
 #[derive(Clone, Debug, Default)]
@@ -114,14 +112,6 @@ impl SigningState {
     }
 }
 
-/// 署名する文書: 他の端末や他の人と同期するもの。端末に閉じる文書（①、設定）には付けない
-pub fn is_signable(doc_type: &DocumentType) -> bool {
-    matches!(
-        doc_type,
-        DocumentType::Project(_) | DocumentType::Profile(_) | DocumentType::Preferences(_)
-    )
-}
-
 /// この鍵の記録がまだ無い文書なら、今の先頭を引き受ける
 fn adopt_if_first(
     key: &SecretKey,
@@ -160,41 +150,6 @@ fn adopt_as_owner(
         SignatureWriter::new(key, document.signed_id(), &dir).append_adopt(heads)?;
     }
     Ok(())
-}
-
-/// ある時点のプロジェクトの所有者とメンバー
-#[derive(PartialEq, Debug)]
-pub struct Membership {
-    owner: Option<String>,
-    members: Json,
-}
-
-impl Membership {
-    pub fn at(document: &Automerge, heads: &[ChangeHash]) -> Self {
-        let heads: Vec<automerge::ChangeHash> = heads
-            .iter()
-            .map(|hash| automerge::ChangeHash(*hash))
-            .collect();
-        let get = |key: &str| document.get_at(ROOT, key, &heads).ok().flatten();
-        Self {
-            owner: get("owner_id").and_then(|(value, _)| value.to_str().map(str::to_string)),
-            members: match get("members") {
-                Some((Value::Object(ObjType::Map), members)) => {
-                    read_map_at(document, &members, &heads)
-                }
-                _ => Json::Null,
-            },
-        }
-    }
-
-    pub fn is_owned_by(&self, user: &UserId) -> bool {
-        self.owner.as_deref() == Some(user.to_string().as_str())
-    }
-
-    /// だれかと共有したことがあるか
-    pub fn has_members(&self) -> bool {
-        !self.members.is_null()
-    }
 }
 
 impl Document {

@@ -2,7 +2,7 @@
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use flequit_infrastructure_automerge::signatures::PublicKey;
+use flequit_automerge::signatures::PublicKey;
 use flequit_model::types::id_types::UserId;
 use flequit_server::store::recovery_message;
 use serde_json::Value;
@@ -388,9 +388,7 @@ pub async fn browsers_end_with_the_key_of_the_server(database: &TestDatabase) {
     let device = first_device(&server, &person).await;
     let user = person.principal.user;
     let public_key = |entry: &KeyEntry| match &entry.op {
-        flequit_infrastructure_automerge::signatures::KeyEntryOp::Add { public_key, .. } => {
-            *public_key
-        }
+        flequit_automerge::signatures::KeyEntryOp::Add { public_key, .. } => *public_key,
         _ => unreachable!(),
     };
     let key = delegate(&device, &person).await;

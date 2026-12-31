@@ -1,7 +1,7 @@
 //! 参加の依頼と、共有している相手の鍵の一覧
 
 use axum::extract::{Path, State};
-use flequit_infrastructure_automerge::signatures::KeyId;
+use flequit_automerge::signatures::KeyId;
 use flequit_model::types::id_types::UserId;
 use flequit_sync::api::{Added, AskToJoin, Done, Keys, MemberRequest, MemberRequests};
 use flequit_sync::{Principal, SpaceId};

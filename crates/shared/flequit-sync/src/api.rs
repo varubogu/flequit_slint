@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use flequit_infrastructure_automerge::signatures::{KeyId, ReceiveKey, SignatureRecord};
+use flequit_automerge::signatures::{KeyId, ReceiveKey, SignatureRecord};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
@@ -585,7 +585,7 @@ pub struct CalendarFeedUrl {
 
 #[cfg(test)]
 mod tests {
-    use flequit_infrastructure_automerge::signatures::{RecordKind, SecretKey, SignedDocumentId};
+    use flequit_automerge::signatures::{RecordKind, SecretKey, SignedDocumentId};
 
     use super::*;
 

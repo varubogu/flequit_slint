@@ -10,19 +10,17 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use automerge::{Automerge, Change, ChangeHash, ObjType, ReadDoc, Value};
-use flequit_infrastructure_automerge::errors::automerge_error::AutomergeError;
-use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
-use flequit_infrastructure_automerge::infrastructure::draft::{Draft, write_at};
-use flequit_infrastructure_automerge::infrastructure::json::read::read_map;
-use flequit_infrastructure_automerge::infrastructure::server_spaces::{
-    JoinStage, ServerSpace, server_spaces_in,
-};
-use flequit_infrastructure_automerge::infrastructure::signing_roots::signing_roots_in;
-use flequit_infrastructure_automerge::infrastructure::task_projects::contents::ProjectContents;
-use flequit_infrastructure_automerge::signatures::{
+use flequit_automerge::ContentError;
+use flequit_automerge::DocumentType;
+use flequit_automerge::draft::{Draft, write_at};
+use flequit_automerge::json::read::read_map;
+use flequit_automerge::project::ProjectContents;
+use flequit_automerge::server_spaces::{JoinStage, ServerSpace, server_spaces_in};
+use flequit_automerge::signatures::{
     Authentication, ChangeClaim, KeyId, KeyList, KeyRole, Membership, RecordKind, SignatureRecord,
     SignedDocumentId, authenticate, document_rules, verify_incoming,
 };
+use flequit_automerge::signing_roots::signing_roots_in;
 use flequit_model::models::task_projects::project::ProjectTree;
 use flequit_model::models::task_projects::task::Task;
 use flequit_model::types::id_types::{ProjectId, TaskId, UserId};
@@ -138,7 +136,7 @@ impl Documents {
         &self,
         space: SpaceId,
         patience: Duration,
-        read: impl FnOnce(&Automerge) -> Result<T, AutomergeError> + Send + 'static,
+        read: impl FnOnce(&Automerge) -> Result<T, ContentError> + Send + 'static,
     ) -> Result<T, DocumentError> {
         self.visit(space, patience, |assembled| {
             read(&assembled.document).map_err(unreadable)
@@ -156,7 +154,7 @@ impl Documents {
         base: Vec<ChangeHash>,
         user: UserId,
         patience: Duration,
-        write: impl FnOnce(&mut Draft<'_>) -> Result<T, AutomergeError> + Send + 'static,
+        write: impl FnOnce(&mut Draft<'_>) -> Result<T, ContentError> + Send + 'static,
     ) -> Result<(Option<Change>, T), DocumentError> {
         self.visit(space, patience, move |assembled| {
             let document = &assembled.document;
@@ -178,7 +176,7 @@ impl Documents {
         &self,
         doc_type: DocumentType,
         user: UserId,
-        write: impl FnOnce(&mut Draft<'_>) -> Result<T, AutomergeError> + Send + 'static,
+        write: impl FnOnce(&mut Draft<'_>) -> Result<T, ContentError> + Send + 'static,
     ) -> Result<(Option<Change>, T), DocumentError> {
         tokio::task::spawn_blocking(move || {
             draft_in(&Automerge::new(), &[], user, &doc_type, write)
@@ -573,7 +571,7 @@ fn draft_in<T>(
     base: &[ChangeHash],
     user: UserId,
     doc_type: &DocumentType,
-    write: impl FnOnce(&mut Draft<'_>) -> Result<T, AutomergeError>,
+    write: impl FnOnce(&mut Draft<'_>) -> Result<T, ContentError>,
 ) -> Result<(Option<Change>, T), DocumentError> {
     let mut written = document.clone();
     let mut result = None;

@@ -1,9 +1,10 @@
-use crate::infrastructure::collection::Collection;
 use crate::infrastructure::document::Document;
+use flequit_automerge::project::collections::DATE_CONDITIONS;
 
-use super::super::document_manager::{DocumentManager, DocumentType};
+use crate::infrastructure::document_manager::DocumentManager;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
+use flequit_automerge::DocumentType;
 use flequit_model::models::task_projects::date_condition::DateCondition;
 use flequit_model::types::id_types::{DateConditionId, ProjectId, UserId};
 use flequit_repository::RepositoryError;
@@ -11,10 +12,6 @@ use flequit_repository::repositories::project_repository_trait::ProjectRepositor
 use flequit_repository::repositories::task_projects::date_condition_repository_trait::DateConditionRepositoryTrait;
 use std::path::PathBuf;
 use std::sync::Arc;
-
-/// プロジェクトドキュメント内の日付条件（キーは日付条件 ID）
-pub(crate) const DATE_CONDITIONS: Collection<DateCondition> =
-    Collection::new("date_conditions", |condition| condition.id.to_string());
 
 /// Automerge実装の日付条件リポジトリ
 ///

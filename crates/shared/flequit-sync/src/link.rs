@@ -1,6 +1,6 @@
 //! ②の結び付け: サーバのアカウントに、鍵を持つ端末が②を結び付けるための署名
 
-use flequit_infrastructure_automerge::signatures::{PublicKey, SecretKey};
+use flequit_automerge::signatures::{PublicKey, SecretKey};
 
 use crate::Principal;
 

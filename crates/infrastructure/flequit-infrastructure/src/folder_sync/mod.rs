@@ -12,19 +12,19 @@ mod rebuild;
 mod rebuild_mark;
 mod requests;
 
+use flequit_infrastructure_automerge::infrastructure::signing::SigningState;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use automerge::{Automerge, Change};
-use flequit_infrastructure_automerge::infrastructure::document_manager::{
-    DocumentManager, DocumentType,
+use flequit_automerge::DocumentType;
+use flequit_automerge::signatures::{
+    KeyEntry, KeyId, KeyList, QuarantineReason, QuarantinedChange, SignatureLog, document_rules,
+    signatures_dir,
 };
-use flequit_infrastructure_automerge::signatures::{
-    KeyEntry, KeyId, KeyList, QuarantineReason, QuarantinedChange, SignatureLog, SigningState,
-    document_rules, signatures_dir,
-};
+use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentManager;
 use flequit_model::models::users::user::User;
 use flequit_model::types::id_types::{DeviceId, ProjectId, UserId};
 use flequit_repository::RepositoryError;
@@ -234,10 +234,7 @@ pub fn users_in_profile(bytes: &[u8]) -> Vec<User> {
     let Ok(doc) = Automerge::load(bytes) else {
         return Vec::new();
     };
-    let root = flequit_infrastructure_automerge::infrastructure::json::read::read_map(
-        &doc,
-        &automerge::ROOT,
-    );
+    let root = flequit_automerge::json::read::read_map(&doc, &automerge::ROOT);
     root.get("users")
         .and_then(|users| users.as_object())
         .map(|users| {
@@ -405,9 +402,7 @@ pub fn users_in_folder(folder: &SyncFolder, me: &DeviceId) -> Result<Vec<User>, 
 mod tests {
     use automerge::transaction::Transactable;
     use automerge::{AutoCommit, ROOT};
-    use flequit_infrastructure_automerge::signatures::{
-        KeyRole, SecretKey, SignatureWriter, SignedDocumentId,
-    };
+    use flequit_automerge::signatures::{KeyRole, SecretKey, SignatureWriter, SignedDocumentId};
     use flequit_testing::TestPathGenerator;
 
     use super::*;

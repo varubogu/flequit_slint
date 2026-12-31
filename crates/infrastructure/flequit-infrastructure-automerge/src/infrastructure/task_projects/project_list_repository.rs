@@ -1,8 +1,9 @@
 //! プロジェクト一覧管理用Automergeリポジトリ
 
-use super::super::document_manager::{DocumentManager, DocumentType};
-use crate::infrastructure::collection::Collection;
 use crate::infrastructure::document::Document;
+use crate::infrastructure::document_manager::DocumentManager;
+use flequit_automerge::DocumentType;
+use flequit_automerge::collection::Collection;
 use flequit_model::models::task_projects::project::Project;
 use flequit_model::traits::Trackable;
 use flequit_model::types::id_types::ProjectId;

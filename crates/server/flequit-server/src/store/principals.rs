@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use flequit_infrastructure_automerge::signatures::{KeyEntry, KeyEntryOp, KeyId, KeyList};
+use flequit_automerge::signatures::{KeyEntry, KeyEntryOp, KeyId, KeyList};
 use flequit_model::types::id_types::UserId;
 use flequit_sync::Principal;
 use sea_orm::sea_query::Expr;

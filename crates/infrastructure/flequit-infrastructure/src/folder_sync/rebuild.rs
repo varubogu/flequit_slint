@@ -7,9 +7,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use chrono::Utc;
-use flequit_infrastructure_automerge::infrastructure::document_manager::{
-    DocumentManager, DocumentType,
-};
+use flequit_automerge::DocumentType;
+use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentManager;
 use flequit_infrastructure_automerge::infrastructure::task_projects::{
     project::ProjectLocalAutomergeRepository,
     recurrence_rule::RecurrenceRuleLocalAutomergeRepository,

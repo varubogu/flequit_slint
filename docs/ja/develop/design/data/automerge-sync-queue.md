@@ -243,7 +243,7 @@ Automerge にしか無いデータを読む処理は、キューが未反映だ�
 | Automerge への適用 | `crates/infrastructure/flequit-infrastructure/src/automerge_sync/apply.rs` |
 | トランザクションとキュー登録 | `crates/infrastructure/flequit-infrastructure/src/automerge_sync/queue.rs` |
 | ワーカー・再試行・掃除・再投入 | `crates/infrastructure/flequit-infrastructure/src/automerge_sync/worker.rs` |
-| 保存済みの内容で直す | `crates/infrastructure/flequit-infrastructure/src/automerge_sync/repair.rs`、`crates/infrastructure/flequit-infrastructure-automerge/src/infrastructure/mirror.rs` |
+| 保存済みの内容で直す | `crates/infrastructure/flequit-infrastructure/src/automerge_sync/repair.rs`、`crates/shared/flequit-automerge/src/mirror.rs` |
 | 診断の Port と実装 | `crates/client/flequit-core/src/ports/infrastructure_repositories.rs` の `SyncDiagnosticsPort`、`crates/infrastructure/flequit-infrastructure/src/infrastructure_repositories/sync_diagnostics.rs` |
 | 診断画面 | `crates/client/flequit-ui/ui/views/settings/data-sync-settings.slint`、`crates/client/flequit-ui/src/viewmodels/app/sync_diagnostics.rs` |
 | 削除と復元 | `crates/infrastructure/flequit-infrastructure/src/infrastructure_repositories/transaction/` |

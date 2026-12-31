@@ -5,12 +5,12 @@ use std::fs;
 use std::path::Path;
 
 use automerge::{Automerge, Change};
-use flequit_infrastructure_automerge::infrastructure::document::Document;
-use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
-use flequit_infrastructure_automerge::infrastructure::json::read::read_map;
-use flequit_infrastructure_automerge::signatures::{
+use flequit_automerge::DocumentType;
+use flequit_automerge::json::read::read_map;
+use flequit_automerge::signatures::{
     KeyId, SignatureLog, SignatureRecord, SignedDocumentId, signatures_dir,
 };
+use flequit_infrastructure_automerge::infrastructure::document::Document;
 use flequit_model::types::id_types::ProjectId;
 use flequit_repository::RepositoryError;
 use flequit_sync::api::ReceivedItem;

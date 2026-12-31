@@ -3,7 +3,7 @@
 use std::collections::{BTreeSet, HashSet};
 
 use automerge::{Automerge, Change, ReadDoc};
-use flequit_infrastructure_automerge::signatures::{ChangeHash, RecordKind, SignatureRecord};
+use flequit_automerge::signatures::{ChangeHash, RecordKind, SignatureRecord};
 
 use crate::{ContentMode, SyncError};
 
@@ -156,7 +156,7 @@ impl DocumentBuilder {
 #[cfg(test)]
 mod tests {
     use automerge::{AutoCommit, ROOT, transaction::Transactable};
-    use flequit_infrastructure_automerge::signatures::{SecretKey, SignedDocumentId};
+    use flequit_automerge::signatures::{SecretKey, SignedDocumentId};
 
     use super::*;
 

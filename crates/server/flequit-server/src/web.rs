@@ -11,16 +11,14 @@ use std::time::{Duration, Instant};
 
 use automerge::ChangeHash;
 use chrono::Utc;
-use flequit_infrastructure_automerge::errors::automerge_error::AutomergeError;
-use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
-use flequit_infrastructure_automerge::infrastructure::draft::Draft;
-use flequit_infrastructure_automerge::infrastructure::server_spaces::{
-    JoinStage, ServerSpace, server_spaces_in,
-};
-use flequit_infrastructure_automerge::infrastructure::task_projects::contents::ProjectRecords;
-use flequit_infrastructure_automerge::infrastructure::user_preferences::tag_bookmark::tag_bookmarks_in;
-use flequit_infrastructure_automerge::infrastructure::users::user::user_in;
-use flequit_infrastructure_automerge::signatures::{self, KeyId};
+use flequit_automerge::ContentError;
+use flequit_automerge::DocumentType;
+use flequit_automerge::draft::Draft;
+use flequit_automerge::preferences::tag_bookmarks_in;
+use flequit_automerge::profile::user_in;
+use flequit_automerge::project::ProjectRecords;
+use flequit_automerge::server_spaces::{JoinStage, ServerSpace, server_spaces_in};
+use flequit_automerge::signatures::{self, KeyId};
 use flequit_model::models::users::user::User;
 use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_model::types::project_types::MemberRole;
@@ -1023,7 +1021,7 @@ fn apply(
     draft: &mut Draft<'_>,
     actor: &Principal,
     edits: &Edits,
-) -> Result<Vec<Membership>, AutomergeError> {
+) -> Result<Vec<Membership>, ContentError> {
     let mut members = Vec::new();
     match edits {
         Edits::Project { edits, .. } => edits.iter().try_for_each(|edit| match edit {
@@ -1077,9 +1075,9 @@ fn give_membership(
     user: &UserId,
     role: MemberRole,
     root: Option<&str>,
-) -> Result<Membership, AutomergeError> {
+) -> Result<Membership, ContentError> {
     let root = KeyId::from_hex(&draft.vouch_for(user, root)?)
-        .map_err(|error| AutomergeError::InvalidOperation(error.to_string()))?;
+        .map_err(|error| ContentError::InvalidOperation(error.to_string()))?;
     Ok(Membership::Given {
         person: Principal { user: *user, root },
         role,

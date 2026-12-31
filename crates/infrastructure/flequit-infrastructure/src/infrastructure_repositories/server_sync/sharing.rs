@@ -4,16 +4,17 @@ use std::collections::{HashMap, HashSet};
 
 use async_trait::async_trait;
 use chrono::Utc;
+use flequit_automerge::DocumentType;
+use flequit_automerge::server_spaces::{JoinStage, ServerSpace};
+use flequit_automerge::signatures::KeyId;
 use flequit_core::ports::folder_sync::MemberRequest;
 use flequit_core::ports::server_sharing::{AskedProject, ServerInvite, ServerSharingPort};
 use flequit_core::ports::server_sync::{ServerConnection, ServerIdentity, ServerSyncError};
 use flequit_core::ports::signing::SecretStore;
-use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
 use flequit_infrastructure_automerge::infrastructure::server_spaces::{
-    JoinStage, ServerSpace, read_server_spaces, write_server_spaces,
+    read_server_spaces, write_server_spaces,
 };
 use flequit_infrastructure_automerge::infrastructure::task_projects::member::read_members;
-use flequit_infrastructure_automerge::signatures::KeyId;
 use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_repository::RepositoryError;
 use flequit_sync::api::AskToJoin;

@@ -8,6 +8,9 @@
 //! 移す先にすでに同じキーがあれば書かないので、途中で止まってもやり直せる。
 //! 旧サブタスクの繰り返しの関連は UI から書いていなかったため移さずに消す。
 
+use flequit_automerge::project::collections::{
+    TASK_ASSIGNMENTS, TASK_TAGS, TASKS, TaskAssignmentRelation, TaskTagRelation,
+};
 use std::collections::HashSet;
 
 use chrono::{DateTime, Utc};
@@ -19,11 +22,8 @@ use flequit_model::types::id_types::{ProjectId, TagId, TaskId, UserId};
 use flequit_model::types::task_types::TaskStatus;
 use flequit_repository::RepositoryError;
 
-use super::task::TASKS;
-use super::task_assignments::{TASK_ASSIGNMENTS, TaskAssignmentRelation};
-use super::task_tag::{TASK_TAGS, TaskTagRelation};
-use crate::infrastructure::collection::{Collection, relation_key};
 use crate::infrastructure::document::Document;
+use flequit_automerge::collection::{Collection, relation_key};
 
 /// 旧サブタスク
 ///
@@ -257,7 +257,8 @@ pub(crate) async fn migrate(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::infrastructure::document_manager::{DocumentManager, DocumentType};
+    use crate::infrastructure::document_manager::DocumentManager;
+    use flequit_automerge::DocumentType;
     use serde_json::json;
     use tempfile::TempDir;
 

@@ -1,7 +1,7 @@
 //! メールアドレスの変更と、アカウントの削除のテスト
 
 use axum::http::StatusCode;
-use flequit_infrastructure_automerge::signatures::SignedDocumentId;
+use flequit_automerge::signatures::SignedDocumentId;
 use flequit_model::types::project_types::MemberRole;
 use flequit_server::store::StoreError;
 use flequit_sync::{ContentMode, DocumentKind, Item, SpaceId};

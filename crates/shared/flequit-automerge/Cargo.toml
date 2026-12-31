@@ -1,0 +1,28 @@
+[package]
+name = "flequit-automerge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The Automerge documents that the Flequit app and the sync server share: their layout, reading, writing and signatures."
+
+[lib]
+name = "flequit_automerge"
+
+[dependencies]
+flequit-model.workspace = true
+
+automerge = "0.7"
+base64 = "0.22"
+chrono.workspace = true
+ed25519-dalek = "3"
+getrandom = "0.3"
+hex = "0.4"
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+thiserror.workspace = true
+tracing.workspace = true
+uuid = { workspace = true, features = ["v5"] }
+
+[dev-dependencies]
+tempfile.workspace = true

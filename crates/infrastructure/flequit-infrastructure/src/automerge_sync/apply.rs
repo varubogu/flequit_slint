@@ -8,11 +8,11 @@ use std::sync::Arc;
 
 use tokio::sync::Mutex;
 
+use flequit_automerge::DocumentType;
 use flequit_infrastructure_automerge::infrastructure::accounts::account::AccountLocalAutomergeRepository;
 use flequit_infrastructure_automerge::infrastructure::document::Document;
-use flequit_infrastructure_automerge::infrastructure::document_manager::{
-    DocumentManager, DocumentType,
-};
+use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentManager;
+use flequit_infrastructure_automerge::infrastructure::signing::SigningState;
 use flequit_infrastructure_automerge::infrastructure::task_projects::{
     project::ProjectLocalAutomergeRepository,
     recurrence_rule::RecurrenceRuleLocalAutomergeRepository, tag::TagLocalAutomergeRepository,
@@ -23,7 +23,6 @@ use flequit_infrastructure_automerge::infrastructure::task_projects::{
 };
 use flequit_infrastructure_automerge::infrastructure::user_preferences::tag_bookmark::TagBookmarkLocalAutomergeRepository;
 use flequit_infrastructure_automerge::infrastructure::users::user::UserLocalAutomergeRepository;
-use flequit_infrastructure_automerge::signatures::SigningState;
 use flequit_repository::RepositoryError;
 use flequit_repository::repositories::base_repository_trait::Repository;
 use flequit_repository::repositories::project_relation_repository_trait::ProjectRelationRepository;

@@ -2,7 +2,7 @@
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ROOT};
-use flequit_infrastructure_automerge::signatures::SignedDocumentId;
+use flequit_automerge::signatures::SignedDocumentId;
 use flequit_server::store::{Membership, WebBatch, WebChange, WebPlace};
 use uuid::Uuid;
 

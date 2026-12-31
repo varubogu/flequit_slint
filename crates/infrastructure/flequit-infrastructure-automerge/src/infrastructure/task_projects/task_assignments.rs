@@ -1,35 +1,22 @@
 //! TaskAssignment用Automergeリポジトリ
 
-use crate::infrastructure::collection::{Collection, relation_key};
 use crate::infrastructure::document::Document;
+use flequit_automerge::collection::relation_key;
+use flequit_automerge::project::collections::{
+    TASK_ASSIGNMENTS, TaskAssignmentRelation, to_task_assignment,
+};
 
-use super::super::document_manager::{DocumentManager, DocumentType};
+use crate::infrastructure::document_manager::DocumentManager;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
+use flequit_automerge::DocumentType;
 use flequit_model::models::task_projects::task_assignment::TaskAssignment;
 use flequit_model::types::id_types::{ProjectId, TaskId, UserId};
 use flequit_repository::RepositoryError;
 use flequit_repository::repositories::project_relation_repository_trait::ProjectRelationRepository;
 use flequit_repository::repositories::task_projects::task_assignment_repository_trait::TaskAssignmentRepositoryTrait;
-use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::Arc};
 use tokio::sync::Mutex;
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct TaskAssignmentRelation {
-    pub(crate) task_id: String,
-    pub(crate) user_id: String,
-    pub(crate) created_at: chrono::DateTime<Utc>,
-    pub(crate) updated_at: chrono::DateTime<Utc>,
-    pub(crate) updated_by: String,
-    pub(crate) deleted: bool,
-}
-
-/// プロジェクトドキュメント内のタスクとユーザーの割り当て（キーは `{task_id}:{user_id}`）
-pub(crate) const TASK_ASSIGNMENTS: Collection<TaskAssignmentRelation> =
-    Collection::new("task_assignments", |relation| {
-        relation_key(&relation.task_id, &relation.user_id)
-    });
 
 #[derive(Debug)]
 pub struct TaskAssignmentLocalAutomergeRepository {
@@ -310,16 +297,5 @@ impl ProjectRelationRepository<TaskAssignment, TaskId, UserId>
     ) -> Result<Vec<TaskAssignment>, RepositoryError> {
         let assignments = self.load_all(project_id).await?;
         Ok(assignments.into_iter().map(to_task_assignment).collect())
-    }
-}
-
-pub(crate) fn to_task_assignment(relation: TaskAssignmentRelation) -> TaskAssignment {
-    TaskAssignment {
-        task_id: TaskId::from(relation.task_id),
-        user_id: UserId::from(relation.user_id),
-        created_at: relation.created_at,
-        updated_at: relation.updated_at,
-        updated_by: UserId::from(relation.updated_by),
-        deleted: relation.deleted,
     }
 }

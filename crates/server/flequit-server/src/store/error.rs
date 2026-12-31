@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use flequit_infrastructure_automerge::signatures::SignatureError;
+use flequit_automerge::signatures::SignatureError;
 use flequit_sync::SyncError;
 use sea_orm::DbErr;
 use thiserror::Error;

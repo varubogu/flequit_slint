@@ -1,10 +1,13 @@
 //! タスク繰り返しルール用Automergeリポジトリ
 
-use super::super::document_manager::{DocumentManager, DocumentType};
-use crate::infrastructure::collection::Collection;
 use crate::infrastructure::document::Document;
+use crate::infrastructure::document_manager::DocumentManager;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
+use flequit_automerge::DocumentType;
+use flequit_automerge::project::collections::{
+    TASK_RECURRENCES, TaskRecurrenceRelation, to_task_recurrence,
+};
 use flequit_model::models::task_projects::task_recurrence::TaskRecurrence;
 use flequit_model::types::id_types::{
     ProjectId, RecurrenceRuleId, TaskId, TaskRecurrenceId, UserId,
@@ -13,23 +16,8 @@ use flequit_repository::RepositoryError;
 use flequit_repository::repositories::base_repository_trait::Repository;
 use flequit_repository::repositories::project_relation_repository_trait::ProjectRelationRepository;
 use flequit_repository::repositories::task_projects::task_recurrence_repository_trait::TaskRecurrenceRepositoryTrait;
-use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::Arc};
 use tokio::sync::Mutex;
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct TaskRecurrenceRelation {
-    pub(crate) task_id: String,
-    pub(crate) recurrence_rule_id: String,
-    pub(crate) created_at: chrono::DateTime<Utc>,
-    pub(crate) updated_at: chrono::DateTime<Utc>,
-    pub(crate) updated_by: String,
-    pub(crate) deleted: bool,
-}
-
-/// プロジェクトドキュメント内のタスクと繰り返しルールの関連（キーはタスク ID。1 タスクに 1 ルール）
-pub(crate) const TASK_RECURRENCES: Collection<TaskRecurrenceRelation> =
-    Collection::new("task_recurrences", |relation| relation.task_id.clone());
 
 #[derive(Debug)]
 pub struct TaskRecurrenceLocalAutomergeRepository {
@@ -229,16 +217,5 @@ impl ProjectRelationRepository<TaskRecurrence, TaskId, RecurrenceRuleId>
         Ok(found
             .filter(|x| x.recurrence_rule_id == r)
             .map(to_task_recurrence))
-    }
-}
-
-pub(crate) fn to_task_recurrence(relation: TaskRecurrenceRelation) -> TaskRecurrence {
-    TaskRecurrence {
-        task_id: TaskId::from(relation.task_id),
-        recurrence_rule_id: RecurrenceRuleId::from(relation.recurrence_rule_id),
-        created_at: relation.created_at,
-        updated_at: relation.updated_at,
-        updated_by: UserId::from(relation.updated_by),
-        deleted: relation.deleted,
     }
 }

@@ -6,7 +6,7 @@
 //! 設計: `docs/ja/develop/design/data/server-events.md`
 
 #[cfg(any(test, feature = "postgres"))]
-use flequit_infrastructure_automerge::signatures::KeyId;
+use flequit_automerge::signatures::KeyId;
 #[cfg(any(test, feature = "postgres"))]
 use flequit_model::types::id_types::UserId;
 use flequit_sync::{Principal, SpaceId};

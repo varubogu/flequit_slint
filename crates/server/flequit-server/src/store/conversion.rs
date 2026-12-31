@@ -7,7 +7,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::time::{Duration, Instant};
 
-use flequit_infrastructure_automerge::signatures::{KeyRole, ReceiveKey};
+use flequit_automerge::signatures::{KeyRole, ReceiveKey};
 use flequit_model::types::project_types::MemberRole;
 use flequit_sync::api::{ChangeNeed, Preparation, WirePreviousKey};
 use flequit_sync::{

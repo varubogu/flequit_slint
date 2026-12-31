@@ -4,6 +4,7 @@ globs:
   - "crates/client/flequit-core/**/*.rs"
   - "crates/client/flequit-repository/**/*.rs"
   - "crates/shared/flequit-model/**/*.rs"
+  - "crates/shared/flequit-automerge/**/*.rs"
   - "crates/infrastructure/flequit-infrastructure/**/*.rs"
   - "crates/infrastructure/flequit-infrastructure-sqlite/**/*.rs"
   - "crates/infrastructure/flequit-infrastructure-automerge/**/*.rs"

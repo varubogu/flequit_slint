@@ -91,7 +91,7 @@ const open = async (text, root) => {
 };
 
 // The entry of the key list, signed by the recovery key, that adds a key
-// (crates/infrastructure/flequit-infrastructure-automerge/src/signatures/key_list.rs).
+// (crates/shared/flequit-automerge/src/signatures/key_list.rs).
 const ROLES = { server: 0x02, recovery: 0x03 };
 const add = async (sign, user, root, role, publicKey) => {
   const sig = await sign(

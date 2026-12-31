@@ -24,7 +24,7 @@ postgres = ["sea-orm/sqlx-postgres", "sea-orm-migration/sqlx-postgres"]
 [dependencies]
 flequit-model.workspace = true
 flequit-query.workspace = true
-flequit-infrastructure-automerge.workspace = true
+flequit-automerge.workspace = true
 flequit-sync.workspace = true
 flequit-web-api.workspace = true
 

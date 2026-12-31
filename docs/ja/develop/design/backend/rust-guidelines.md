@@ -35,11 +35,12 @@ flequit-platform (横断: ほかのクレートに依存しない)
 | --- | --- |
 | `flequit-app` | `flequit-ui`, `flequit-infrastructure`, `flequit-settings`, `flequit-platform` |
 | `flequit-ui` | `flequit-core`, `flequit-platform`, `flequit-query`, `flequit-model` |
-| `flequit-infrastructure` | `flequit-infrastructure-*`, `flequit-sync`, `flequit-core`, `flequit-repository`, `flequit-model` |
-| `flequit-infrastructure-*` | `flequit-repository`, `flequit-model`, `flequit-platform` |
+| `flequit-infrastructure` | `flequit-infrastructure-*`, `flequit-automerge`, `flequit-sync`, `flequit-core`, `flequit-repository`, `flequit-model` |
+| `flequit-infrastructure-*` | `flequit-automerge`（Automerge の実装だけ）, `flequit-repository`, `flequit-model`, `flequit-platform` |
 | `flequit-infrastructure-remote` | `flequit-sync`, `flequit-web-api` |
-| `flequit-sync` | `flequit-infrastructure-automerge`, `flequit-model` |
-| `flequit-server` | `flequit-sync`, `flequit-web-api`, `flequit-infrastructure-automerge`, `flequit-query`, `flequit-model` |
+| `flequit-automerge` | `flequit-model` |
+| `flequit-sync` | `flequit-automerge`, `flequit-model` |
+| `flequit-server` | `flequit-sync`, `flequit-web-api`, `flequit-automerge`, `flequit-query`, `flequit-model` |
 | `flequit-core` | `flequit-repository`, `flequit-query`, `flequit-model` |
 | `flequit-repository` | `flequit-model` |
 | `flequit-query` | `flequit-model` |

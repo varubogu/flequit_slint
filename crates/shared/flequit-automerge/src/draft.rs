@@ -28,27 +28,23 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value as Json;
 
-use crate::errors::automerge_error::AutomergeError;
-use crate::infrastructure::collection::{
-    Collection, delete_entries, put_entries, read_collection, relation_key,
-};
-use crate::infrastructure::document::Document;
-use crate::infrastructure::json::reconcile::reconcile_prop;
-use crate::infrastructure::server_spaces::{SERVER_SPACES, ServerSpace};
-use crate::infrastructure::signing_roots::{SIGNING_ROOTS, SigningRoot, signing_roots_of};
-use crate::infrastructure::task_projects::contents::read_project;
-use crate::infrastructure::task_projects::member::MEMBERS;
-use crate::infrastructure::task_projects::project::project_fields;
-use crate::infrastructure::task_projects::recurrence_rule::RECURRENCE_RULES;
-use crate::infrastructure::task_projects::tag::TAGS;
-use crate::infrastructure::task_projects::task::TASKS;
-use crate::infrastructure::task_projects::task_assignments::TASK_ASSIGNMENTS;
-use crate::infrastructure::task_projects::task_list::TASK_LISTS;
-use crate::infrastructure::task_projects::task_recurrence::TASK_RECURRENCES;
-use crate::infrastructure::task_projects::task_tag::TASK_TAGS;
-use crate::infrastructure::user_preferences::tag_bookmark::TAG_BOOKMARKS;
-use crate::infrastructure::users::user::USERS;
-use crate::signatures::ChangeHash as SignedHash;
+use crate::ContentError;
+use crate::collection::{Collection, delete_entries, put_entries, read_collection, relation_key};
+use crate::json::reconcile::reconcile_prop;
+use crate::preferences::TAG_BOOKMARKS;
+use crate::profile::USERS;
+use crate::project::collections::MEMBERS;
+use crate::project::collections::RECURRENCE_RULES;
+use crate::project::collections::TAGS;
+use crate::project::collections::TASK_ASSIGNMENTS;
+use crate::project::collections::TASK_LISTS;
+use crate::project::collections::TASK_RECURRENCES;
+use crate::project::collections::TASK_TAGS;
+use crate::project::collections::TASKS;
+use crate::project::project_fields;
+use crate::project::read_project;
+use crate::server_spaces::{SERVER_SPACES, ServerSpace};
+use crate::signing_roots::{SIGNING_ROOTS, SigningRoot, signing_roots_of};
 
 const UPDATED_BY: &str = "updated_by";
 
@@ -65,13 +61,13 @@ pub fn write_at(
     doc: &mut Automerge,
     base: &[ChangeHash],
     user: UserId,
-    write: impl FnOnce(&mut Draft<'_>) -> Result<(), AutomergeError>,
-) -> Result<Option<Change>, AutomergeError> {
+    write: impl FnOnce(&mut Draft<'_>) -> Result<(), ContentError>,
+) -> Result<Option<Change>, ContentError> {
     if base
         .iter()
         .any(|hash| doc.get_change_meta_by_hash(hash).is_none())
     {
-        return Err(AutomergeError::NotFound("the version to write at".into()));
+        return Err(ContentError::NotFound("the version to write at".into()));
     }
     // 同じ文書に並行して書いても、書き手の連番が重ならないようにする
     doc.set_actor(ActorId::random());
@@ -85,24 +81,9 @@ pub fn write_at(
     Ok(hash.and_then(|hash| doc.get_change_by_hash(&hash)))
 }
 
-impl Document {
-    /// [`write_at`] を、この文書に行う
-    pub fn write_at(
-        &self,
-        base: &[SignedHash],
-        user: UserId,
-        write: impl FnOnce(&mut Draft<'_>) -> Result<(), AutomergeError>,
-    ) -> Result<bool, AutomergeError> {
-        let base: Vec<ChangeHash> = base.iter().map(|hash| ChangeHash(*hash)).collect();
-        self.handle
-            .with_doc_mut(|doc| write_at(doc, &base, user, write))
-            .map(|change| change.is_some())
-    }
-}
-
 impl Draft<'_> {
     /// まだ何も無い文書に、`user` の所有するプロジェクトを作る
-    pub fn create_project(&mut self, project: &Project) -> Result<(), AutomergeError> {
+    pub fn create_project(&mut self, project: &Project) -> Result<(), ContentError> {
         self.write_project(&Project {
             owner_id: Some(self.user),
             updated_by: self.user,
@@ -111,7 +92,7 @@ impl Draft<'_> {
     }
 
     /// プロジェクトの基本情報。作成時の値と所有者は変えない
-    pub fn put_project(&mut self, project: &Project) -> Result<(), AutomergeError> {
+    pub fn put_project(&mut self, project: &Project) -> Result<(), ContentError> {
         let existing = read_project(&self.tx)?.ok_or_else(|| missing("the project"))?;
         self.write_project(&Project {
             id: existing.id,
@@ -122,58 +103,58 @@ impl Draft<'_> {
         })
     }
 
-    pub(super) fn write_project(&mut self, project: &Project) -> Result<(), AutomergeError> {
+    pub(super) fn write_project(&mut self, project: &Project) -> Result<(), ContentError> {
         for (key, value) in &project_fields(project)? {
             reconcile_prop(&mut self.tx, &ROOT, key, value)?;
         }
         Ok(())
     }
 
-    pub fn put_task_list(&mut self, task_list: &TaskList) -> Result<(), AutomergeError> {
+    pub fn put_task_list(&mut self, task_list: &TaskList) -> Result<(), ContentError> {
         self.put(&TASK_LISTS, task_list.id.to_string(), task_list)
     }
 
-    pub fn remove_task_list(&mut self, id: &TaskListId) -> Result<(), AutomergeError> {
+    pub fn remove_task_list(&mut self, id: &TaskListId) -> Result<(), ContentError> {
         self.remove(&TASK_LISTS, id.to_string())
     }
 
-    pub fn put_tag(&mut self, tag: &Tag) -> Result<(), AutomergeError> {
+    pub fn put_tag(&mut self, tag: &Tag) -> Result<(), ContentError> {
         self.put(&TAGS, tag.id.to_string(), tag)
     }
 
-    pub fn remove_tag(&mut self, id: &TagId) -> Result<(), AutomergeError> {
+    pub fn remove_tag(&mut self, id: &TagId) -> Result<(), ContentError> {
         self.remove(&TAGS, id.to_string())
     }
 
-    pub fn put_task(&mut self, task: &Task) -> Result<(), AutomergeError> {
+    pub fn put_task(&mut self, task: &Task) -> Result<(), ContentError> {
         self.put(&TASKS, task.id.to_string(), task)
     }
 
-    pub fn remove_task(&mut self, id: &TaskId) -> Result<(), AutomergeError> {
+    pub fn remove_task(&mut self, id: &TaskId) -> Result<(), ContentError> {
         self.remove(&TASKS, id.to_string())
     }
 
-    pub fn put_recurrence_rule(&mut self, rule: &RecurrenceRule) -> Result<(), AutomergeError> {
+    pub fn put_recurrence_rule(&mut self, rule: &RecurrenceRule) -> Result<(), ContentError> {
         self.put(&RECURRENCE_RULES, rule.id.to_string(), rule)
     }
 
-    pub fn remove_recurrence_rule(&mut self, id: &RecurrenceRuleId) -> Result<(), AutomergeError> {
+    pub fn remove_recurrence_rule(&mut self, id: &RecurrenceRuleId) -> Result<(), ContentError> {
         self.remove(&RECURRENCE_RULES, id.to_string())
     }
 
-    pub fn put_task_tag(&mut self, relation: &TaskTag) -> Result<(), AutomergeError> {
+    pub fn put_task_tag(&mut self, relation: &TaskTag) -> Result<(), ContentError> {
         let key = relation_key(&relation.task_id.to_string(), &relation.tag_id.to_string());
         self.put(&TASK_TAGS, key, relation)
     }
 
-    pub fn remove_task_tag(&mut self, task: &TaskId, tag: &TagId) -> Result<(), AutomergeError> {
+    pub fn remove_task_tag(&mut self, task: &TaskId, tag: &TagId) -> Result<(), ContentError> {
         self.remove(
             &TASK_TAGS,
             relation_key(&task.to_string(), &tag.to_string()),
         )
     }
 
-    pub fn put_task_assignment(&mut self, relation: &TaskAssignment) -> Result<(), AutomergeError> {
+    pub fn put_task_assignment(&mut self, relation: &TaskAssignment) -> Result<(), ContentError> {
         let key = relation_key(&relation.task_id.to_string(), &relation.user_id.to_string());
         self.put(&TASK_ASSIGNMENTS, key, relation)
     }
@@ -182,18 +163,18 @@ impl Draft<'_> {
         &mut self,
         task: &TaskId,
         user: &UserId,
-    ) -> Result<(), AutomergeError> {
+    ) -> Result<(), ContentError> {
         self.remove(
             &TASK_ASSIGNMENTS,
             relation_key(&task.to_string(), &user.to_string()),
         )
     }
 
-    pub fn put_task_recurrence(&mut self, relation: &TaskRecurrence) -> Result<(), AutomergeError> {
+    pub fn put_task_recurrence(&mut self, relation: &TaskRecurrence) -> Result<(), ContentError> {
         self.put(&TASK_RECURRENCES, relation.task_id.to_string(), relation)
     }
 
-    pub fn remove_task_recurrence(&mut self, task: &TaskId) -> Result<(), AutomergeError> {
+    pub fn remove_task_recurrence(&mut self, task: &TaskId) -> Result<(), ContentError> {
         self.remove(&TASK_RECURRENCES, task.to_string())
     }
 
@@ -202,7 +183,7 @@ impl Draft<'_> {
         &mut self,
         user: &UserId,
         role: Option<MemberRole>,
-    ) -> Result<bool, AutomergeError> {
+    ) -> Result<bool, ContentError> {
         let now = Utc::now();
         let existing = read_collection(&self.tx, &MEMBERS)?
             .into_iter()
@@ -234,21 +215,15 @@ impl Draft<'_> {
     /// メンバーどうしが互いの変更を確かめるための起点を書く。`root` が無ければ、すでにあるものを使う
     ///
     /// 1 度書いた起点は変えない。
-    pub fn vouch_for(
-        &mut self,
-        user: &UserId,
-        root: Option<&str>,
-    ) -> Result<String, AutomergeError> {
+    pub fn vouch_for(&mut self, user: &UserId, root: Option<&str>) -> Result<String, ContentError> {
         let written = signing_roots_of(&self.tx)?
             .into_iter()
             .find(|entry| entry.user_id == *user)
             .map(|entry| entry.root);
         match (written, root) {
-            (Some(written), Some(root)) if written != root => {
-                Err(AutomergeError::InvalidOperation(
-                    "the keys of the member are not the known ones".into(),
-                ))
-            }
+            (Some(written), Some(root)) if written != root => Err(ContentError::InvalidOperation(
+                "the keys of the member are not the known ones".into(),
+            )),
             (Some(written), _) => Ok(written),
             (None, None) => Err(missing("the keys of the member")),
             (None, Some(root)) => {
@@ -265,7 +240,7 @@ impl Draft<'_> {
     }
 
     /// 自分のプロフィール。鍵の一覧と作成日時は変えない
-    pub fn put_user(&mut self, user: &User) -> Result<(), AutomergeError> {
+    pub fn put_user(&mut self, user: &User) -> Result<(), ContentError> {
         let existing = read_collection(&self.tx, &USERS)?
             .into_iter()
             .find(|existing| existing.id == self.user)
@@ -281,7 +256,7 @@ impl Draft<'_> {
     }
 
     /// まだ何も無い文書に、`user` のプロフィールを、鍵の一覧ごと作る
-    pub fn create_user(&mut self, user: &User) -> Result<(), AutomergeError> {
+    pub fn create_user(&mut self, user: &User) -> Result<(), ContentError> {
         let user = User {
             id: self.user,
             ..user.clone()
@@ -290,7 +265,7 @@ impl Draft<'_> {
     }
 
     /// 自分のプロフィールの鍵の一覧に、足りない項目を足す
-    pub fn add_signing_keys(&mut self, entries: &[String]) -> Result<(), AutomergeError> {
+    pub fn add_signing_keys(&mut self, entries: &[String]) -> Result<(), ContentError> {
         let mut user = read_collection(&self.tx, &USERS)?
             .into_iter()
             .find(|existing| existing.id == self.user)
@@ -309,16 +284,16 @@ impl Draft<'_> {
     }
 
     /// まだ何も無い文書に、空の個人設定を作る
-    pub fn create_preferences(&mut self) -> Result<(), AutomergeError> {
+    pub fn create_preferences(&mut self) -> Result<(), ContentError> {
         self.map_in(&ROOT, TAG_BOOKMARKS).map(drop)
     }
 
     /// 自分の個人設定に、参加を頼んだ置き場を書く
-    pub fn put_server_space(&mut self, entry: &ServerSpace) -> Result<(), AutomergeError> {
+    pub fn put_server_space(&mut self, entry: &ServerSpace) -> Result<(), ContentError> {
         self.put(&SERVER_SPACES, entry.space_id.to_string(), entry)
     }
 
-    pub fn put_tag_bookmark(&mut self, bookmark: &TagBookmark) -> Result<(), AutomergeError> {
+    pub fn put_tag_bookmark(&mut self, bookmark: &TagBookmark) -> Result<(), ContentError> {
         let bookmark = TagBookmark {
             user_id: self.user,
             ..bookmark.clone()
@@ -334,7 +309,7 @@ impl Draft<'_> {
         &mut self,
         project: &ProjectId,
         tag: &TagId,
-    ) -> Result<(), AutomergeError> {
+    ) -> Result<(), ContentError> {
         let mut parent = ROOT;
         for key in [TAG_BOOKMARKS.to_string(), project.to_string()] {
             match self.tx.get(&parent, key)? {
@@ -355,7 +330,7 @@ impl Draft<'_> {
         collection: &Collection<T>,
         key: String,
         entity: &impl Serialize,
-    ) -> Result<(), AutomergeError> {
+    ) -> Result<(), ContentError> {
         let mut entry = serde_json::to_value(entity)?;
         entry[UPDATED_BY] = Json::String(self.user.to_string());
         put_entries(
@@ -369,12 +344,12 @@ impl Draft<'_> {
         &mut self,
         collection: &Collection<T>,
         key: String,
-    ) -> Result<(), AutomergeError> {
+    ) -> Result<(), ContentError> {
         delete_entries(&mut self.tx, collection, &[key]).map(drop)
     }
 
     /// `parent` の `key` の Map。無ければ作る
-    fn map_in(&mut self, parent: &ObjId, key: &str) -> Result<ObjId, AutomergeError> {
+    fn map_in(&mut self, parent: &ObjId, key: &str) -> Result<ObjId, ContentError> {
         match self.tx.get(parent, key)? {
             Some((Value::Object(ObjType::Map), map)) => Ok(map),
             _ => Ok(self.tx.put_object(parent, key, ObjType::Map)?),
@@ -382,16 +357,16 @@ impl Draft<'_> {
     }
 }
 
-fn missing(what: &str) -> AutomergeError {
-    AutomergeError::NotFound(what.into())
+fn missing(what: &str) -> ContentError {
+    ContentError::NotFound(what.into())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::infrastructure::json::read::read_map;
-    use crate::infrastructure::task_projects::contents::ProjectRecords;
-    use crate::infrastructure::users::user::user_in;
+    use crate::json::read::read_map;
+    use crate::profile::user_in;
+    use crate::project::ProjectRecords;
 
     /// 基本情報だけのプロジェクト
     fn project(owner: UserId) -> (Automerge, Project) {
@@ -541,7 +516,7 @@ mod tests {
         // ほかの人のプロフィールには書けない
         let stranger = UserId::new();
         let refused = write_at(&mut doc, &base, stranger, |draft| draft.put_user(&wanted));
-        assert!(matches!(refused, Err(AutomergeError::NotFound(_))));
+        assert!(matches!(refused, Err(ContentError::NotFound(_))));
     }
 
     #[test]
@@ -562,7 +537,7 @@ mod tests {
         });
         assert!(nothing.unwrap().is_none());
         let unknown = write_at(&mut doc, &[ChangeHash([9; 32])], ann, |_| Ok(()));
-        assert!(matches!(unknown, Err(AutomergeError::NotFound(_))));
+        assert!(matches!(unknown, Err(ContentError::NotFound(_))));
         assert_eq!(doc.save(), before);
     }
 

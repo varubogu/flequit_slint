@@ -1,15 +1,14 @@
-use crate::infrastructure::collection::Collection;
+use crate::errors::automerge_error::AutomergeError;
 use crate::infrastructure::document::Document;
+use flequit_automerge::collection::Collection;
+use flequit_automerge::project::collections::{MEMBERS, TAGS, TASK_LISTS, TASKS};
+use flequit_automerge::project::{project_fields, read_project};
 
-use super::super::document_manager::{DocumentManager, DocumentType};
-use super::contents::read_project;
 use super::legacy_subtasks::{self, LegacySubtaskMigration};
-use super::member::MEMBERS;
-use super::tag::TAGS;
-use super::task::TASKS;
-use super::task_list::TASK_LISTS;
+use crate::infrastructure::document_manager::DocumentManager;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
+use flequit_automerge::DocumentType;
 use flequit_model::models::task_projects::member::Member;
 use flequit_model::models::task_projects::{
     project::Project, tag::Tag, task::Task, task_list::TaskList,
@@ -956,7 +955,10 @@ impl ProjectLocalAutomergeRepository {
 
 /// [`read_project`] を、開いているドキュメントから行う
 async fn load_project(document: &Document) -> Result<Option<Project>, RepositoryError> {
-    Ok(document.handle.with_doc(read_project)?)
+    Ok(document
+        .handle
+        .with_doc(read_project)
+        .map_err(AutomergeError::from)?)
 }
 
 /// ドキュメント直下にプロジェクト基本情報を 1 つの変更で書く。変わった値だけが書かれる
@@ -965,28 +967,6 @@ async fn save_project(document: &Document, project: &Project) -> Result<(), Repo
         project_fields(project).map_err(|e| RepositoryError::SerializationError(e.to_string()))?;
     document.save_root_fields(&fields).await?;
     Ok(())
-}
-
-/// ドキュメント直下に置く、プロジェクトの基本情報
-pub(crate) fn project_fields(
-    project: &Project,
-) -> Result<[(&'static str, serde_json::Value); 12], serde_json::Error> {
-    use serde_json::to_value as json;
-
-    Ok([
-        ("id", json(project.id.to_string())?),
-        ("name", json(&project.name)?),
-        ("description", json(&project.description)?),
-        ("color", json(&project.color)?),
-        ("order_index", json(project.order_index)?),
-        ("is_archived", json(project.is_archived)?),
-        ("status", json(&project.status)?),
-        ("owner_id", json(project.owner_id)?),
-        ("created_at", json(project.created_at)?),
-        ("updated_at", json(project.updated_at)?),
-        ("updated_by", json(project.updated_by)?),
-        ("deleted", json(project.deleted)?),
-    ])
 }
 
 /// 削除済みなら復元して真を返す

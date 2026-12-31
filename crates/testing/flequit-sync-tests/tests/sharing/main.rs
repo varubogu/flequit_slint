@@ -11,13 +11,11 @@ mod web_joining;
 mod web_only;
 mod web_storage;
 
+use flequit_automerge::DocumentType;
+use flequit_automerge::signatures::{KeyEntry, KeyId, KeyRole, SecretKey, SignedDocumentId};
 use flequit_core::facades::project_sharing_facades as sharing;
 use flequit_core::facades::server_sharing_facades::{self as server_sharing, ServerSharedProject};
 use flequit_core::facades::server_sync_facades::{self as server_sync, ServerSyncError};
-use flequit_infrastructure_automerge::infrastructure::document_manager::DocumentType;
-use flequit_infrastructure_automerge::signatures::{
-    KeyEntry, KeyId, KeyRole, SecretKey, SignedDocumentId,
-};
 use flequit_model::types::id_types::{ProjectId, UserId};
 use flequit_model::types::project_types::MemberRole;
 use flequit_repository::repositories::base_repository_trait::Repository;
