@@ -115,6 +115,9 @@ pub struct Settings {
     /// 外部カレンダー用の `.ics` の書き出し。端末ごと
     #[serde(default, alias = "calendar_feeds")]
     pub calendar_feeds: Vec<CalendarFeed>,
+    /// アプリロック。起動時と、しばらく離れて戻ったときに OS の認証を求める。端末ごと
+    #[serde(default, alias = "app_lock")]
+    pub app_lock: bool,
 }
 
 // `partially` forwards serde attributes to Option-wrapped fields. A missing
@@ -182,6 +185,7 @@ impl Default for Settings {
             manual_sync_projects: vec![],
             shared_project_folders: Default::default(),
             calendar_feeds: vec![],
+            app_lock: false,
         }
     }
 }

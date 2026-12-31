@@ -76,6 +76,10 @@ export global SettingsState {
     in-out property <string> signing-recovery-code;
     in-out property <bool> signing-busy: false;
 
+    // Ask who is there at startup and after a while away. This device only.
+    in-out property <bool> app-lock: false;
+    in-out property <bool> app-lock-busy: false;
+
     // --- Sync folder (docs/ja/develop/design/data/folder-sync.md) ---
     // The default user's sync folder; empty when none is set.
     in-out property <string> sync-folder;

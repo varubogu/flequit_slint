@@ -45,6 +45,16 @@ impl SettingsViewModel {
         (current.search_query, current.recent_add_targets)
     }
 
+    pub(crate) fn app_lock(&self) -> bool {
+        self.queue.current().app_lock
+    }
+
+    pub(crate) fn set_app_lock(&self, window: &AppWindow, is_on: bool) {
+        self.queue
+            .updater(window.as_weak())
+            .update(|settings| settings.app_lock = is_on);
+    }
+
     /// A handle that saves the search state without republishing settings.
     pub fn search_memory(&self, window: &AppWindow) -> SearchMemory {
         SearchMemory {

@@ -303,6 +303,10 @@ export global Actions {
     callback update-font-size(int /* size */);
     callback update-font-color(string /* color */);
     callback update-background-color(string /* color */);
+    // Opens the system's dialog that asks who is there.
+    callback unlock();
+    // Asks who is there first, whichever way it is changed.
+    callback update-app-lock(bool /* is_on */);
     callback dismiss-error();
     // Only while `AppState.error-retryable`.
     callback retry-last-action();

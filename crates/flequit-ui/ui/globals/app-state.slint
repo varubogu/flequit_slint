@@ -32,6 +32,14 @@ export global AppState {
     // project model is rebuilt when it changes.
     in-out property <bool> show-archived-projects: false;
 
+    // --- App lock ---
+    // Nothing but the lock screen is shown.
+    in-out property <bool> locked: false;
+    // The system is asking who is there.
+    in-out property <bool> unlocking: false;
+    // It could not ask, which says nothing about the user.
+    in-out property <bool> unlock-failed: false;
+
     // --- Selection ---
     // The project the tag manager and "new list" work on. Derived by the
     // ViewModel from the search query, the selected task or the add target:

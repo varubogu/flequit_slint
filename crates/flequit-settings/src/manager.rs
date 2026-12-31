@@ -250,5 +250,8 @@ impl SettingsManager {
         if let Some(calendar_feeds) = &partial.calendar_feeds {
             target.calendar_feeds = calendar_feeds.clone();
         }
+        if let Some(app_lock) = partial.app_lock {
+            target.app_lock = app_lock;
+        }
     }
 }

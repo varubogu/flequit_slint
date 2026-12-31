@@ -4961,6 +4961,8 @@ fn the_shell_responds_to_user_actions() {
     an_error_over_a_dialog_is_operable_at_every_width();
     an_error_can_be_handled_with_the_keyboard();
     a_busy_button_ignores_the_keyboard();
+    the_app_lock_hides_everything_until_it_is_opened();
+    the_app_lock_setting_asks_its_handler();
 }
 
 /// The colour tokens once ignored `Theme.mode`: nothing derived `Theme.dark`
@@ -5748,4 +5750,95 @@ fn the_browser_offers_only_what_works_there() {
         *calls.borrow(),
         ["p1 u3", "copy FLQS1-WORK", "leave p2", "join FLQS1-BAND"]
     );
+}
+
+fn the_app_lock_hides_everything_until_it_is_opened() {
+    let window = window_with_content();
+    let asked = Rc::new(RefCell::new(0));
+    let seen = Rc::clone(&asked);
+    let actions = window.global::<Actions>();
+    actions.on_unlock(move || *seen.borrow_mut() += 1);
+    let settings_opened = Rc::new(RefCell::new(0));
+    let seen = Rc::clone(&settings_opened);
+    actions.on_open_settings(move || *seen.borrow_mut() += 1);
+    let state = window.global::<AppState>();
+    settle();
+    assert!(accessible_labels(&window).contains(&"Open account menu".to_string()));
+
+    // A popup is open while the app locks.
+    assert!(activate(&window, "Open account menu"));
+    settle();
+    state.set_locked(true);
+    settle();
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(300));
+    assert_eq!(*asked.borrow(), 1, "the dialog opens by itself, once");
+    let labels = accessible_labels(&window);
+    assert!(
+        labels
+            .iter()
+            .all(|label| { ["Flequit", "Flequit is locked", "Unlock"].contains(&label.as_str()) }),
+        "{labels:?}"
+    );
+
+    // Neither the shortcuts nor Tab reach what is hidden.
+    let control = SharedString::from(slint::platform::Key::Control);
+    let press = |text: SharedString| {
+        window
+            .window()
+            .dispatch_event(slint::platform::WindowEvent::KeyPressed { text });
+    };
+    press(control.clone());
+    press_key(&window, ',');
+    window
+        .window()
+        .dispatch_event(slint::platform::WindowEvent::KeyReleased { text: control });
+    assert_eq!(*settings_opened.borrow(), 0);
+    for _ in 0..5 {
+        press_key(&window, slint::platform::Key::Tab.into());
+        press_key(&window, ' ');
+    }
+    assert_eq!(*asked.borrow(), 6, "Tab stays on the button");
+    assert_eq!(*settings_opened.borrow(), 0);
+
+    state.set_unlocking(true);
+    settle();
+    assert!(activate(&window, "Unlock"));
+    assert_eq!(*asked.borrow(), 6, "the dialog is open already");
+    state.set_unlocking(false);
+    state.set_unlock_failed(true);
+    settle();
+    assert!(
+        accessible_labels(&window)
+            .contains(&"Your device could not ask who you are. Try again.".to_string())
+    );
+
+    state.set_locked(false);
+    settle();
+    assert!(accessible_labels(&window).contains(&"Open account menu".to_string()));
+}
+
+fn the_app_lock_setting_asks_its_handler() {
+    let window = window_with_content();
+    let changes = Rc::new(RefCell::new(Vec::new()));
+    let seen = Rc::clone(&changes);
+    window
+        .global::<Actions>()
+        .on_update_app_lock(move |is_on| seen.borrow_mut().push(is_on));
+    let settings = window.global::<SettingsState>();
+    settings.set_selected_category(SettingsCategory::Account);
+    settings.set_open(true);
+    settle();
+    assert!(!activate(&window, "Turn on app lock"));
+
+    window.global::<Capabilities>().set_os_authentication(true);
+    settle();
+    scroll_settings_to(&window, "Turn on app lock");
+    assert!(activate(&window, "Turn on app lock"));
+    // It stays off until the ViewModel says otherwise.
+    assert!(activate(&window, "Turn on app lock"));
+    settings.set_app_lock(true);
+    settle();
+    scroll_settings_to(&window, "Turn off app lock");
+    assert!(activate(&window, "Turn off app lock"));
+    assert_eq!(*changes.borrow(), [true, true, false]);
 }

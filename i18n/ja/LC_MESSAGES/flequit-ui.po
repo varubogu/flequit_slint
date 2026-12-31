@@ -2510,8 +2510,8 @@ msgstr "クラウドストレージやサーバのユーザーの追加は、今
 
 #: crates/flequit-ui/ui/views/settings/settings-categories.slint
 msgctxt "Settings"
-msgid "Account Users Display name Local Cloud storage Server Email"
-msgstr "アカウント ユーザー 表示名 ローカル クラウドストレージ サーバ メール"
+msgid "Account Users Display name Local Cloud storage Server Email App lock"
+msgstr "アカウント ユーザー 表示名 ローカル クラウドストレージ サーバ メール アプリロック"
 
 #: crates/flequit-ui/ui/views/settings/account-settings.slint
 msgctxt "Settings"
@@ -3593,3 +3593,68 @@ msgstr "ブラウザがコピーを許可しませんでした。"
 msgctxt "ErrorBanner"
 msgid "Dismiss the error"
 msgstr "エラーを閉じる"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "AppLock"
+msgid "Unlock Flequit"
+msgstr "Flequit のロックを解除"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "AppLock"
+msgid "Change the app lock"
+msgstr "アプリロックの設定を変更"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "Set up a PIN or password on this device first."
+msgstr "先に、この端末に PIN かパスワードを設定してください。"
+
+#: crates/flequit-ui/ui/globals/i18n.slint
+msgctxt "Error"
+msgid "Your device could not ask who you are. The app lock was not changed."
+msgstr "端末の本人確認を開けませんでした。アプリロックの設定は変えていません。"
+
+#: crates/flequit-ui/ui/views/lock/lock-screen.slint
+msgctxt "AppLock"
+msgid "Your device could not ask who you are. Try again."
+msgstr "端末の本人確認を開けませんでした。もう一度お試しください。"
+
+#: crates/flequit-ui/ui/views/lock/lock-screen.slint
+msgctxt "AppLock"
+msgid "Flequit is locked"
+msgstr "Flequit はロックされています"
+
+#: crates/flequit-ui/ui/views/lock/lock-screen.slint
+msgctxt "AppLock"
+msgid "Unlock"
+msgstr "ロックを解除"
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "App lock"
+msgstr "アプリロック"
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "On. Flequit asks for your fingerprint, face or device PIN when it starts and when you come back after 5 minutes."
+msgstr "オン。起動したときと、5 分以上離れて戻ったときに、指紋・顔・端末の PIN などでの本人確認を求めます。"
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Off. When it is on, Flequit asks for your fingerprint, face or device PIN when it starts and when you come back after 5 minutes."
+msgstr "オフ。オンにすると、起動したときと、5 分以上離れて戻ったときに、指紋・顔・端末の PIN などでの本人確認を求めます。"
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "It hides the screen only. The data on this device is not encrypted, and notifications still show task names."
+msgstr "隠すのは画面だけです。端末のデータは暗号化されず、通知にはタスク名が表示されます。"
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Turn off app lock"
+msgstr "ロックをオフにする"
+
+#: crates/flequit-ui/ui/views/settings/account-settings.slint
+msgctxt "Settings"
+msgid "Turn on app lock"
+msgstr "ロックをオンにする"
