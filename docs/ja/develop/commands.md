@@ -284,7 +284,7 @@ sync.example.com {
 ### テスト（ブラウザ）
 
 サーバのログイン画面とアカウントのページを、本物のブラウザ（Chromium の仮想の認証器つき）と一時の IdP で確かめる。
-Node.js の Playwright と Chromium が要る。CI では走らない。
+Node.js の Playwright と Chromium が要る。CI では `build.yml` の Web のジョブが、下の Web 版の分と一緒に走らせる。
 
 ```bash
 cargo build -p flequit-server

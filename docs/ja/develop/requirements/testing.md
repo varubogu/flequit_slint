@@ -11,7 +11,7 @@ GitHub Actions が push (main) と PR で実行する。ワークフローの実
 | --- | --- |
 | `lint` | `cargo fmt --check`, `cargo clippy -D warnings` |
 | `test` | `cargo test -j 4`（Linux / macOS / Windows） |
-| `build` | 各ターゲットのビルド確認 |
+| `build` | 各ターゲットのビルド確認。Web 版は、本物のブラウザでのログインと承認も確かめる |
 | `audit` | `cargo audit`（push / PR + 毎週月曜） |
 | `i18n` | `.pot` 差分チェック、未翻訳エントリ数の集計 |
 
