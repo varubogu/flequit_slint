@@ -19,7 +19,7 @@ getrandom = "0.4"
 hex = "0.4"
 serde.workspace = true
 serde_json.workspace = true
-sha2 = "0.10"
+sha2 = "0.11"
 thiserror.workspace = true
 tracing.workspace = true
 uuid = { workspace = true, features = ["v5"] }

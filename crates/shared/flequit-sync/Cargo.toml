@@ -21,7 +21,7 @@ hex = "0.4"
 hpke = { version = "0.15", default-features = false, features = ["aes", "alloc", "getrandom", "x25519"] }
 serde.workspace = true
 serde_json.workspace = true
-sha2 = "0.10"
+sha2 = "0.11"
 thiserror.workspace = true
 uuid.workspace = true
 zeroize = "1"

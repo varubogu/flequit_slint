@@ -57,7 +57,7 @@ serde_json.workspace = true
 ring = "0.17"
 # With `ring`, as in flequit-infrastructure-remote.
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
-sha2 = "0.10"
+sha2 = "0.11"
 # Creates files that only the owner may read, for the storage key.
 tempfile.workspace = true
 thiserror.workspace = true
