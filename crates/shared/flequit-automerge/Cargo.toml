@@ -12,7 +12,7 @@ name = "flequit_automerge"
 flequit-model.workspace = true
 
 automerge = "0.7"
-base64 = "0.22"
+base64 = "0.23"
 chrono.workspace = true
 ed25519-dalek = "3"
 getrandom = "0.3"
