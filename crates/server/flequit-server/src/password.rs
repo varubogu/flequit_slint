@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use argon2::Argon2;
-use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
+use argon2::password_hash::phc::PasswordHash;
+use argon2::password_hash::{PasswordHasher, PasswordVerifier};
 use tokio::sync::Semaphore;
 
 use crate::secret::random_bytes;
@@ -73,9 +74,9 @@ impl Passwords {
 
 fn hash(password: &str) -> Result<String, StoreError> {
     let failed = |e| StoreError::Invalid(format!("password: {e}"));
-    let salt = SaltString::encode_b64(&random_bytes::<16>()).map_err(failed)?;
+    let salt = random_bytes::<16>();
     Argon2::default()
-        .hash_password(password.as_bytes(), &salt)
+        .hash_password_with_salt(password.as_bytes(), &salt)
         .map(|hash| hash.to_string())
         .map_err(failed)
 }
@@ -95,5 +96,24 @@ mod tests {
         assert!(verify("correct horse", Some(stored.clone())).await);
         assert!(!verify("wrong horse", Some(stored)).await);
         assert!(!verify("correct horse", None).await);
+    }
+
+    /// argon2 0.5.3 が既定のパラメータで作った PHC 文字列。更新後も照合できること。
+    #[tokio::test]
+    async fn a_hash_from_argon2_0_5_still_matches() {
+        let passwords = Passwords::new().unwrap();
+        let stored = "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHRzYWx0c2FsdA$AdweBLwcflnNX2HVW8i1Mtu7frrn4Ki7h/rYSGuU7Is";
+        assert!(
+            passwords
+                .verify("correct horse".into(), Some(stored.into()))
+                .await
+                .unwrap()
+        );
+        assert!(
+            !passwords
+                .verify("wrong horse".into(), Some(stored.into()))
+                .await
+                .unwrap()
+        );
     }
 }
