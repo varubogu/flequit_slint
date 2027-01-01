@@ -2356,7 +2356,7 @@ name = "flequit-automerge"
 version = "0.1.0"
 dependencies = [
  "automerge",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "ed25519-dalek",
  "flequit-model",
@@ -2397,7 +2397,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "automerge",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "dirs",
  "flequit-automerge",
@@ -2446,7 +2446,7 @@ dependencies = [
 name = "flequit-infrastructure-remote"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "digest 0.10.7",
  "flequit-sync",
  "flequit-web-api",
@@ -2599,7 +2599,7 @@ dependencies = [
  "async-trait",
  "automerge",
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "clap",
  "ctrlc",
@@ -2656,7 +2656,7 @@ version = "0.1.0"
 dependencies = [
  "aes-gcm",
  "automerge",
- "base64 0.22.1",
+ "base64 0.23.1",
  "flequit-automerge",
  "flequit-model",
  "getrandom 0.3.4",
@@ -2675,7 +2675,7 @@ name = "flequit-sync-tests"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "flequit-automerge",
  "flequit-core",
