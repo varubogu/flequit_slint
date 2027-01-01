@@ -13,7 +13,7 @@ flequit-sync.workspace = true
 flequit-web-api.workspace = true
 
 base64 = "0.23"
-getrandom = "0.3"
+getrandom = "0.4"
 # Not used here: they only turn on the features flequit-server uses, so that
 # the app and the workspace build one copy (scripts/check-crate-deps.sh, 4).
 http = "1"
