@@ -16,7 +16,7 @@ flequit-automerge.workspace = true
 aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
 automerge = "0.7"
 base64 = "0.23"
-getrandom = "0.3"
+getrandom = "0.4"
 hex = "0.4"
 hpke = { version = "0.15", default-features = false, features = ["aes", "alloc", "getrandom", "x25519"] }
 serde.workspace = true
