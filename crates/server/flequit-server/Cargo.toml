@@ -35,7 +35,7 @@ flequit-web-api.workspace = true
 aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "password-hash"] }
 async-trait.workspace = true
-automerge = "0.7"
+automerge = "0.12"
 axum = { version = "0.8", default-features = false, features = ["form", "http1", "json", "query", "tokio", "tracing"] }
 base64 = "0.23"
 chrono.workspace = true
