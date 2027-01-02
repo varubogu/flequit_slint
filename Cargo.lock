@@ -1942,7 +1942,6 @@ checksum = "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292"
 dependencies = [
  "block-buffer 0.10.4",
  "crypto-common 0.1.7",
- "subtle",
 ]
 
 [[package]]
@@ -2454,7 +2453,6 @@ name = "flequit-infrastructure-remote"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
- "digest 0.10.7",
  "flequit-sync",
  "flequit-web-api",
  "getrandom 0.4.3",
