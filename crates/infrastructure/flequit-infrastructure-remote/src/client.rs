@@ -93,9 +93,12 @@ type Nothing = ();
 
 impl Client {
     pub fn new(server: ServerUrl) -> Self {
+        // 非推奨の理由は耐量子暗号が無いことだけ。代わりの aws-lc-rs は CMake が要るので使わない
+        #[allow(deprecated)]
+        let ring = rustls::crypto::ring::default_provider();
         let tls = TlsConfig::builder()
             .provider(TlsProvider::Rustls)
-            .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::ring::default_provider()))
+            .unversioned_rustls_crypto_provider(Arc::new(ring))
             .build();
         let mut config = Agent::config_builder()
             .tls_config(tls)
